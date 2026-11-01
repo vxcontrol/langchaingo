@@ -972,8 +972,13 @@ func (o *LLM) applySamplingPolicy(
 			req.Temperature = warn.ClampClaudeTemperature(model, req.Temperature)
 		}
 	}
-	if p := req.TopP; p != nil && (*p <= 0 || *p > 1) && mistral {
-		clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, 0.01), 1), "Mistral takes a top_p above 0 and up to 1")
+	if p := req.TopP; p != nil {
+		switch {
+		case (*p < 0.01 || *p > 1) && reasoning.ServedByZAI(model, o.host):
+			clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, 0.01), 1), "Z.ai takes a top_p from 0.01 to 1")
+		case (*p <= 0 || *p > 1) && mistral:
+			clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, 0.01), 1), "Mistral takes a top_p above 0 and up to 1")
+		}
 	}
 	before := takeSamplingSnapshot(req, opts)
 	reason := samplingReason(model, o.host, thinks)

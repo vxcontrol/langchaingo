@@ -147,9 +147,7 @@ func anthropicSamplingReason(model string, thinking *anthropicclient.ThinkingPay
 	switch {
 	case reasoning.ClaudeRejectsSampling(model):
 		return "the model rejects sampling parameters"
-	case thinking != nil && thinking.Type == "adaptive":
-		return "adaptive thinking takes no sampling parameters"
-	case thinking != nil && thinking.Type == "enabled":
+	case thinking != nil && (thinking.Type == "adaptive" || thinking.Type == "enabled"):
 		return "the model refuses sampling while thinking"
 	default:
 		return "the model does not accept this combination of sampling parameters"
