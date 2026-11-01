@@ -126,11 +126,7 @@ openai	gpt-4o	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4o-mini	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4.1	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4.1-mini	false	false	false	false	0		-	omit	0	false	-
-openai	gpt-4.1-nano	false	false	false	false	0		-	omit	0	false	-
-openai	o3-mini	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
-openai	o4-mini	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
 openai	o3	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
-openai	o1	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
 qwen	qwen3.8-max	true	false	false	false	0		-	effort-none	0	false	-
 qwen	qwen3.8-max-0902	true	false	false	false	0		-	effort-none	0	false	-
 qwen	qwen3.8-flash	true	false	false	false	0		-	effort-none	0	false	-
