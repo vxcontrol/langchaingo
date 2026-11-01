@@ -106,6 +106,41 @@ func TestGLMOnZAIIsSentTheTemperatureRangeZAIDocuments(t *testing.T) {
 	}
 }
 
+func TestGLMOnZAIIsSentTheTopPRangeZAIDocuments(t *testing.T) {
+	t.Parallel()
+
+	for _, route := range []struct{ baseURL, model string }{
+		{"https://api.z.ai/api/paas/v4", "glm-4-32b-0414-128k"},
+		{"https://open.bigmodel.cn/api/paas/v4", "glm-4.6"},
+		{"http://litellm.internal/v1", "zai/glm-4-32b-0414-128k"},
+	} {
+		for asked, sent := range map[float64]float64{0: 0.01, 0.005: 0.01, 1.2: 1} {
+			body, warnings := hostCall(t, route.baseURL, route.model, llms.WithTopP(asked))
+			assert.InDelta(t, sent, body["top_p"], 0, route)
+			if assert.Contains(t, warnings, "WithTopP", route) {
+				assert.Equal(t, llms.WarningClamp, warnings["WithTopP"].Kind)
+				assert.Equal(t, strconv.FormatFloat(asked, 'g', -1, 64), warnings["WithTopP"].Asked)
+				assert.Equal(t, strconv.FormatFloat(sent, 'g', -1, 64), warnings["WithTopP"].Sent)
+			}
+		}
+
+		for _, asked := range []float64{0.01, 0.5, 1} {
+			body, warnings := hostCall(t, route.baseURL, route.model, llms.WithTopP(asked))
+			assert.InDelta(t, asked, body["top_p"], 1e-9, route)
+			assert.NotContains(t, warnings, "WithTopP", route)
+		}
+	}
+
+	for _, route := range []struct{ baseURL, model string }{
+		{"http://litellm.internal/v1", "glm-4.6"},
+		{"https://ai-gateway.vercel.sh/v1", "zai/glm-4.6"},
+	} {
+		body, warnings := hostCall(t, route.baseURL, route.model, llms.WithTopP(0))
+		assert.InDelta(t, 0, body["top_p"], 1e-9, "another host decides its own range: %v", route)
+		assert.NotContains(t, warnings, "WithTopP", route)
+	}
+}
+
 func TestMistralIsSentTheSamplingRangeItsSchemaNames(t *testing.T) {
 	t.Parallel()
 
