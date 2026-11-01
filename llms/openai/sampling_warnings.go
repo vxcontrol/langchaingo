@@ -89,7 +89,7 @@ func samplingReason(model, host string, thinks func() bool) string {
 	case reasoning.ClaudeRejectsSampling(model):
 		return "the model rejects sampling parameters"
 	case reasoning.FixesSampling(model, host):
-		return "the model runs on fixed sampling and refuses any value for it"
+		return "the model runs on fixed sampling"
 	case refusesSamplingWhileThinking(model, thinks):
 		return "the model refuses sampling while thinking"
 	case reasoning.ServedByDeepSeek(model, host) && thinks() && !reasoning.DeepSeekTakesTopPWhileThinking(model):

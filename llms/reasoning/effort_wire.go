@@ -170,6 +170,12 @@ func FixesSampling(model, host string) bool {
 		}
 	case VendorDashScope:
 		return hasGeneration(dashScopeGuestSpelling(DashScopeRoute(model, host)), "kimi-k3")
+	case VendorMiniMax:
+		for _, form := range modelSpellings(model) {
+			if hasGeneration(form, "minimax-m3") {
+				return true
+			}
+		}
 	}
 	return false
 }
