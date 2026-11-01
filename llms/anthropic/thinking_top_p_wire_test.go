@@ -29,8 +29,8 @@ func TestAdaptiveThinkingOnClaude46KeepsTopPAboveTheFloor(t *testing.T) {
 			adaptive(llms.WithTopP(0.95)), 0.95},
 		{"below the floor is stripped", "claude-sonnet-4-6",
 			adaptive(llms.WithTopP(0.5)), nil},
-		{"caller set temperature too: neither is sent", "claude-opus-4-6",
-			adaptive(llms.WithTopP(0.97), llms.WithTemperature(0.3)), nil},
+		{"the caller's temperature does not cost the top_p", "claude-opus-4-6",
+			adaptive(llms.WithTopP(0.97), llms.WithTemperature(1)), 0.97},
 		{"Opus 4.7 rejects sampling", "claude-opus-4-7",
 			adaptive(llms.WithTopP(0.97)), nil},
 	} {

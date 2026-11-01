@@ -322,7 +322,7 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 	temperature, topP, topK, maxTokens := opts.Temperature, opts.TopP, opts.TopK, opts.GetMaxTokens()
 	switch {
 	case thinking != nil && thinking.Type == "adaptive":
-		if topP == nil || opts.Temperature != nil || !reasoning.ClaudeKeepsTopPWhileThinking(model, *topP) {
+		if topP == nil || !reasoning.ClaudeKeepsTopPWhileThinking(model, *topP) {
 			topP = nil
 		}
 		temperature = nil
