@@ -92,6 +92,8 @@ func samplingReason(model, host string, thinks func() bool) string {
 		return "the model runs on fixed sampling and refuses any value for it"
 	case refusesSamplingWhileThinking(model, thinks):
 		return "the model refuses sampling while thinking"
+	case reasoning.ServedByDeepSeek(model, host) && thinks() && !reasoning.DeepSeekTakesTopPWhileThinking(model):
+		return "the model ignores temperature and top_p while thinking"
 	case reasoning.ServedByDeepSeek(model, host) && thinks():
 		return "the model ignores temperature while thinking"
 	case reasoning.ServedByDeepSeek(model, host):

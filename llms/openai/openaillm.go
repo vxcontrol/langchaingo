@@ -1025,9 +1025,13 @@ func (o *LLM) enforceSamplingPolicy(req *openaiclient.ChatRequest, opts llms.Cal
 		req.LogProbs = false
 		req.TopLogProbs = 0
 	case reasoning.ServedByDeepSeek(model, o.host):
+		takesTopP := reasoning.DeepSeekTakesTopPWhileThinking(model)
 		if thinks() {
 			req.Temperature = nil
-		} else {
+			if !takesTopP {
+				req.TopP = nil
+			}
+		} else if takesTopP {
 			req.TopP = nil
 		}
 	case reasoning.ClaudeMutuallyExclusiveSampling(model) && req.Temperature != nil && req.TopP != nil:

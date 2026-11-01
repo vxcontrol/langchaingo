@@ -93,6 +93,10 @@ func ServedByDeepSeek(model, host string) bool {
 		onDeepSeekAPI(strings.TrimPrefix(strings.ToLower(model), "deepseek/"))
 }
 
+func DeepSeekTakesTopPWhileThinking(model string) bool {
+	return !slices.Contains(modelSpellings(model), "deepseek-v4-pro")
+}
+
 func namesFamily(model, prefix string) bool {
 	for _, form := range modelSpellings(model) {
 		if strings.HasPrefix(form, prefix) {
