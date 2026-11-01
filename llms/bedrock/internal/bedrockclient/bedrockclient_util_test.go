@@ -311,14 +311,16 @@ func TestLegacyAnthropic_StructuredOutput_UnsupportedModel(t *testing.T) {
 
 var (
 	claudeWithoutStructuredOutputOnBedrock = []string{
-		"us.anthropic.claude-opus-4-7", "us.anthropic.claude-opus-4-8", "us.anthropic.claude-opus-5",
-		"us.anthropic.claude-sonnet-5", "us.anthropic.claude-fable-5", "us.anthropic.claude-fable-5-1",
+		"anthropic.claude-opus-4-1-20250805-v1:0", "us.anthropic.claude-sonnet-4-20250514-v1:0",
 		"anthropic.claude-3-sonnet-20240229-v1:0",
 	}
 	claudeWithStructuredOutputOnBedrock = []string{
 		"us.anthropic.claude-opus-4-6-v1", "us.anthropic.claude-sonnet-4-6", "global.anthropic.claude-sonnet-4-6",
 		"anthropic.claude-sonnet-4-6", "anthropic.claude-sonnet-4-5-20250929-v1:0",
 		"us.anthropic.claude-opus-4-5-20251101-v1:0", "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+		"us.anthropic.claude-opus-4-7", "us.anthropic.claude-opus-4-8", "us.anthropic.claude-opus-5",
+		"us.anthropic.claude-opus-5-5", "us.anthropic.claude-sonnet-5", "us.anthropic.claude-sonnet-5-5",
+		"us.anthropic.claude-haiku-5-5", "us.anthropic.claude-fable-5", "us.anthropic.claude-fable-5-1",
 	}
 )
 

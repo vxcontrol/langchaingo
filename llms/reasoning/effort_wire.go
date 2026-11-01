@@ -93,6 +93,10 @@ func ServedByDeepSeek(model, host string) bool {
 		onDeepSeekAPI(strings.TrimPrefix(strings.ToLower(model), "deepseek/"))
 }
 
+func DeepSeekTakesTopPWhileThinking(model string) bool {
+	return !slices.Contains(modelSpellings(model), "deepseek-v4-pro")
+}
+
 func namesFamily(model, prefix string) bool {
 	for _, form := range modelSpellings(model) {
 		if strings.HasPrefix(form, prefix) {
@@ -166,6 +170,12 @@ func FixesSampling(model, host string) bool {
 		}
 	case VendorDashScope:
 		return hasGeneration(dashScopeGuestSpelling(DashScopeRoute(model, host)), "kimi-k3")
+	case VendorMiniMax:
+		for _, form := range modelSpellings(model) {
+			if hasGeneration(form, "minimax-m3") {
+				return true
+			}
+		}
 	}
 	return false
 }

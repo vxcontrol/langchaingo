@@ -17,15 +17,15 @@ bedrock	us.amazon.nova-2-lite-v1:0	true	true	false	false	1	low,medium,high	false
 bedrock	us.amazon.nova-pro-v1:0	false	false	false	false	0		-	omit	0	false	-
 bedrock	us.amazon.nova-lite-v1:0	false	false	false	false	0		-	omit	0	false	-
 bedrock	us.amazon.nova-micro-v1:0	false	false	false	false	0		-	omit	0	false	-
-bedrock	us.anthropic.claude-opus-5-5	true	true	true	true	1	low,medium,high	true	unsupported	0	false	-
-bedrock	us.anthropic.claude-sonnet-5-5	true	true	false	true	1	low,medium,high	true	between-tools-claude	0	false	-
+bedrock	us.anthropic.claude-opus-5-5	true	true	true	true	1	low,medium,high,xhigh,max	true	unsupported	0	false	-
+bedrock	us.anthropic.claude-sonnet-5-5	true	true	false	true	1	low,medium,high,xhigh,max	true	between-tools-claude	0	false	-
 bedrock	us.anthropic.claude-haiku-5-5	true	true	false	true	1	low,medium,high,xhigh,max	true	disable-claude	0	false	-
 bedrock	us.anthropic.claude-opus-5	true	true	false	true	1	low,medium,high,xhigh,max	true	disable-claude	0	false	-
 bedrock	us.anthropic.claude-fable-5-1	true	true	true	true	1	low,medium,high	true	unsupported	0	false	-
 bedrock	us.anthropic.claude-fable-5	true	true	true	true	1	low,medium,high	true	unsupported	0	false	-
-bedrock	us.anthropic.claude-opus-4-8	true	true	false	true	1	low,medium,high	false	omit	0	false	-
-bedrock	us.anthropic.claude-opus-4-7	true	true	false	true	1	low,medium,high	false	omit	0	false	-
-bedrock	us.anthropic.claude-sonnet-5	true	true	false	true	1	low,medium,high	true	disable-claude	0	false	-
+bedrock	us.anthropic.claude-opus-4-8	true	true	false	true	1	low,medium,high,xhigh,max	false	omit	0	false	-
+bedrock	us.anthropic.claude-opus-4-7	true	true	false	true	1	low,medium,high,xhigh,max	false	omit	0	false	-
+bedrock	us.anthropic.claude-sonnet-5	true	true	false	true	1	low,medium,high,xhigh,max	true	disable-claude	0	false	-
 bedrock	us.anthropic.claude-opus-4-6-v1	true	true	false	false	3	low,medium,high,max	false	omit	0	false	-
 bedrock	us.anthropic.claude-sonnet-4-6	true	true	false	false	3	low,medium,high,max	false	omit	0	false	-
 bedrock	us.anthropic.claude-opus-4-5-20251101-v1:0	true	true	false	false	2		false	omit	0	false	-
@@ -66,9 +66,7 @@ bedrock	nvidia.nemotron-super-3-120b	true	false	false	false	0		-	omit	0	false	-
 deepseek	deepseek-flash	true	false	false	false	0		-	disable-thinking-object	0	false	-
 deepseek	deepseek-v4-pro	true	false	false	false	0		-	disable-thinking-object	0	false	-
 gemini	gemini-3.8-flash	true	true	true	false	1		true	unsupported	0	false	-
-gemini	gemini-3.7-flash	true	true	true	false	1		true	unsupported	0	false	-
 gemini	gemini-3.6-flash	true	true	false	false	1		true	minimal-level	0	false	-
-gemini	gemini-3.5-flash	true	true	false	false	1		true	minimal-level	0	false	-
 gemini	gemini-3.5-flash-lite	true	true	false	false	1		true	minimal-level	0	false	-
 gemini	gemini-3.1-pro-preview	true	true	true	false	1		true	unsupported	0	false	-
 gemini	gemini-3.1-pro-preview-customtools	true	true	true	false	1		true	unsupported	0	false	-
@@ -107,7 +105,6 @@ mistral	mistral-large-4	true	true	false	false	1	high	-	effort-none	0	false	-
 mistral	mistral-large-latest	false	false	false	false	0		-	omit	0	false	-
 mistral	mistral-small-latest	true	true	false	false	1	high	-	omit	0	false	-
 mistral	codestral-latest	false	false	false	false	0		-	omit	0	false	-
-mistral	zai-glm-5-2	true	false	false	false	0		-	omit	0	false	-
 mistral	zai-glm-5-3	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
 openai	gpt-6-astra	true	true	true	true	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
 openai	gpt-6.1-sol	true	true	true	true	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
@@ -129,11 +126,7 @@ openai	gpt-4o	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4o-mini	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4.1	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4.1-mini	false	false	false	false	0		-	omit	0	false	-
-openai	gpt-4.1-nano	false	false	false	false	0		-	omit	0	false	-
-openai	o3-mini	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
-openai	o4-mini	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
 openai	o3	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
-openai	o1	true	true	true	true	1	low,medium,high	-	unsupported	0	false	-
 qwen	qwen3.8-max	true	false	false	false	0		-	effort-none	0	false	-
 qwen	qwen3.8-max-0902	true	false	false	false	0		-	effort-none	0	false	-
 qwen	qwen3.8-flash	true	false	false	false	0		-	effort-none	0	false	-

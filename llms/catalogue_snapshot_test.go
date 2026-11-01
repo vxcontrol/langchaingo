@@ -26,7 +26,7 @@ var catalogueProviders = map[string]reasoning.Provider{
 
 // catalogueHosts mirrors the default server URLs in PentAGI's config for the
 // catalogues whose host changes what the tables answer.
-var catalogueHosts = map[string]string{"qwen": "dashscope-us.aliyuncs.com"}
+var catalogueHosts = map[string]string{"qwen": "dashscope-intl.aliyuncs.com"}
 
 var offWireNames = []string{
 	"omit", "disable-claude", "zero-budget", "minimal-level", "effort-none", "disable-dashscope",

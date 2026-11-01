@@ -277,14 +277,14 @@ func TestBedrockServesTheTopEffortsOnlyWhereItsGuideSays(t *testing.T) {
 		{"us.anthropic.claude-opus-5", []string{"low", "medium", "high", "xhigh", "max"}},
 		{"us.anthropic.claude-opus-4-6-v1", []string{"low", "medium", "high", "max"}},
 		{"us.anthropic.claude-sonnet-4-6", []string{"low", "medium", "high", "max"}},
-		{"us.anthropic.claude-sonnet-5", []string{"low", "medium", "high"}},
-		{"us.anthropic.claude-opus-4-7", []string{"low", "medium", "high"}},
-		{"us.anthropic.claude-opus-4-8", []string{"low", "medium", "high"}},
+		{"us.anthropic.claude-sonnet-5", []string{"low", "medium", "high", "xhigh", "max"}},
+		{"us.anthropic.claude-opus-4-7", []string{"low", "medium", "high", "xhigh", "max"}},
+		{"us.anthropic.claude-opus-4-8", []string{"low", "medium", "high", "xhigh", "max"}},
 		{"us.anthropic.claude-fable-5", []string{"low", "medium", "high"}},
 		{"us.anthropic.claude-fable-5-1", []string{"low", "medium", "high"}},
 		{"us.anthropic.claude-haiku-5-5", []string{"low", "medium", "high", "xhigh", "max"}},
-		{"us.anthropic.claude-opus-5-5", []string{"low", "medium", "high"}},
-		{"us.anthropic.claude-sonnet-5-5", []string{"low", "medium", "high"}},
+		{"us.anthropic.claude-opus-5-5", []string{"low", "medium", "high", "xhigh", "max"}},
+		{"us.anthropic.claude-sonnet-5-5", []string{"low", "medium", "high", "xhigh", "max"}},
 	} {
 		if got := ClaudeEffortsFor(tc.model, ProviderBedrock); !slices.Equal(got, tc.want) {
 			t.Errorf("ClaudeEffortsFor(%q, Bedrock) = %v, want %v", tc.model, got, tc.want)
@@ -292,16 +292,16 @@ func TestBedrockServesTheTopEffortsOnlyWhereItsGuideSays(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ model, effort, want string }{
-		{"us.anthropic.claude-sonnet-5", "xhigh", "high"},
-		{"us.anthropic.claude-sonnet-5", "max", "high"},
-		{"us.anthropic.claude-opus-4-7", "max", "high"},
+		{"us.anthropic.claude-sonnet-5", "xhigh", "xhigh"},
+		{"us.anthropic.claude-sonnet-5", "max", "max"},
+		{"us.anthropic.claude-opus-4-7", "max", "max"},
 		{"us.anthropic.claude-fable-5-1", "xhigh", "high"},
 		{"us.anthropic.claude-opus-4-6-v1", "xhigh", "high"},
 		{"us.anthropic.claude-opus-4-6-v1", "max", "max"},
 		{"us.anthropic.claude-opus-5", "xhigh", "xhigh"},
 		{"us.anthropic.claude-opus-5", "max", "max"},
-		{"us.anthropic.claude-opus-5-5", "xhigh", "high"},
-		{"global.anthropic.claude-opus-5-5", "max", "high"},
+		{"us.anthropic.claude-opus-5-5", "xhigh", "xhigh"},
+		{"global.anthropic.claude-opus-5-5", "max", "max"},
 		{"us.anthropic.claude-haiku-5-5", "max", "max"},
 	} {
 		if got := ClaudeClampEffort(tc.model, tc.effort, ProviderBedrock); got != tc.want {

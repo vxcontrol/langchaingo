@@ -200,7 +200,7 @@ func TestAnUnlistedVersionOnBedrockIsSentASchemaItsReleaseWouldRefuse(t *testing
 	t.Parallel()
 
 	schema := llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: json.RawMessage(warnSchema)})
-	for _, model := range []string{"anthropic.claude-opus-6-0-v1:0", "us.anthropic.claude-sonnet-6-v1:0", "zai.glm-6"} {
+	for _, model := range []string{"anthropic.claude-opus-4-2-v1:0", "us.anthropic.claude-sonnet-4-1-v1:0", "zai.glm-6"} {
 		resp, body := bedrockWarningsSending(t, converseSchemaAnswer,
 			[]bedrock.Option{bedrock.WithModel(model), bedrock.WithConverseAPI()}, schema)
 		format, _ := body["outputConfig"].(map[string]any)
@@ -209,11 +209,11 @@ func TestAnUnlistedVersionOnBedrockIsSentASchemaItsReleaseWouldRefuse(t *testing
 	}
 
 	resp, body := bedrockWarningsSending(t, legacySchemaAnswer,
-		[]bedrock.Option{bedrock.WithModel("anthropic.claude-opus-6-0-v1:0")}, schema)
+		[]bedrock.Option{bedrock.WithModel("anthropic.claude-opus-4-2-v1:0")}, schema)
 	config, _ := body["output_config"].(map[string]any)
 	format, _ := config["format"].(map[string]any)
 	require.Equal(t, "json_schema", format["type"], "%v", body)
-	requireInheritedSchema(t, resp, "legacy anthropic.claude-opus-6-0-v1:0")
+	requireInheritedSchema(t, resp, "legacy anthropic.claude-opus-4-2-v1:0")
 
 	for _, model := range []string{"us.openai.gpt-6.1-luna", "openai.gpt-5.7-sol", "openai.gpt-6.1-astra"} {
 		resp, body := converseStreamSending(t, model, schema)
@@ -236,7 +236,7 @@ func TestAListedReleaseOnBedrockKeepsItsSchemaRefusal(t *testing.T) {
 		{converseSchemaAnswer, []bedrock.Option{bedrock.WithConverseAPI()}},
 	} {
 		for _, model := range []string{
-			"anthropic.claude-opus-5-5-v1:0", "us.anthropic.claude-opus-4-7-v1:0", "us.anthropic.claude-haiku-5-5",
+			"anthropic.claude-opus-4-1-20250805-v1:0", "us.anthropic.claude-sonnet-4-20250514-v1:0",
 		} {
 			llm, sent := legacyLLMCapturing(t, door.answer, append([]bedrock.Option{bedrock.WithModel(model)}, door.opts...)...)
 			_, err := llm.GenerateContent(t.Context(),
@@ -246,5 +246,27 @@ func TestAListedReleaseOnBedrockKeepsItsSchemaRefusal(t *testing.T) {
 			require.Contains(t, refused.Reason, "neither API", model)
 			require.Empty(t, *sent, "%s: refused before the network", model)
 		}
+	}
+}
+
+func TestClaudeFrom47OnBedrockIsSentTheSchema(t *testing.T) {
+	t.Parallel()
+
+	schema := llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: json.RawMessage(warnSchema)})
+	for _, model := range []string{
+		"anthropic.claude-opus-5-5-v1:0", "us.anthropic.claude-opus-4-7-v1:0", "us.anthropic.claude-haiku-5-5",
+		"us.anthropic.claude-sonnet-5", "us.anthropic.claude-opus-4-8",
+	} {
+		resp, body := bedrockWarningsSending(t, converseSchemaAnswer,
+			[]bedrock.Option{bedrock.WithModel(model), bedrock.WithConverseAPI()}, schema)
+		format, _ := body["outputConfig"].(map[string]any)
+		require.Contains(t, format, "textFormat", "%s: %v", model, body)
+		require.NotContains(t, bedrockWarningsByOption(resp.Warnings), "WithStructuredOutput", model)
+
+		resp, body = bedrockWarningsSending(t, legacySchemaAnswer, []bedrock.Option{bedrock.WithModel(model)}, schema)
+		config, _ := body["output_config"].(map[string]any)
+		legacy, _ := config["format"].(map[string]any)
+		require.Equal(t, "json_schema", legacy["type"], "%s: %v", model, body)
+		require.NotContains(t, bedrockWarningsByOption(resp.Warnings), "WithStructuredOutput", model)
 	}
 }

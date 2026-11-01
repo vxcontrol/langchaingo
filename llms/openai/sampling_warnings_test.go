@@ -374,16 +374,54 @@ func TestMiniMaxGetsNoTopKItsAPIHasNoFieldFor(t *testing.T) {
 		{"http://api.minimaxi.com/v1", "MiniMax-M2.7-highspeed"}, {gatewayBaseURL, "minimax/MiniMax-M3"},
 		{"http://api.minimax.cn/v1", "MiniMax-M3"},
 	} {
-		body, resp := sendToHost(t, route.baseURL, route.model, llms.WithTopK(40), llms.WithTopP(0.95))
+		body, resp := sendToHost(t, route.baseURL, route.model, llms.WithTopK(40))
 		if _, sent := body["top_k"]; sent {
 			t.Errorf("%s: MiniMax's API documents no top_k, got body: %v", route.model, body)
-		}
-		if body["top_p"] != 0.95 {
-			t.Errorf("%s: MiniMax documents top_p and must keep getting it, got body: %v", route.model, body)
 		}
 		w := warningFor(t, resp, "WithTopK")
 		if w.Kind != llms.WarningDrop || w.Asked != "40" || !strings.Contains(w.Reason, "no top_k") {
 			t.Errorf("%s: top-k warning = %+v", route.model, w)
+		}
+	}
+}
+
+func TestMiniMaxM3RunsOnFixedSampling(t *testing.T) {
+	t.Parallel()
+
+	sampling := []llms.CallOption{
+		llms.WithTemperature(0.3), llms.WithTopP(0),
+		llms.WithPresencePenalty(0.2), llms.WithFrequencyPenalty(0.1),
+	}
+	for _, route := range []struct{ baseURL, model string }{
+		{miniMaxHostURL, "MiniMax-M3"}, {miniMaxHostURL, "MiniMax-M3.1-Flash"},
+		{"http://api.minimax.cn/v1", "MiniMax-M3"}, {gatewayBaseURL, "minimax/MiniMax-M3"},
+	} {
+		body, resp := sendToHost(t, route.baseURL, route.model, sampling...)
+		for _, field := range []string{"temperature", "top_p", "presence_penalty", "frequency_penalty"} {
+			if _, sent := body[field]; sent {
+				t.Errorf("%s on %s: %s is fixed by MiniMax and must stay off the wire: %v",
+					route.model, route.baseURL, field, body)
+			}
+		}
+		for _, option := range []string{"WithTemperature", "WithTopP", "WithPresencePenalty", "WithFrequencyPenalty"} {
+			if got := warningFor(t, resp, option); got.Kind != llms.WarningDrop || !strings.Contains(got.Reason, "fixed sampling") {
+				t.Errorf("%s: %s warning = %+v", route.model, option, got)
+			}
+		}
+	}
+
+	for _, route := range []struct{ baseURL, model string }{
+		{miniMaxHostURL, "MiniMax-M2.7"}, {openRouterBaseURL, "minimax/minimax-m3"},
+	} {
+		body, resp := sendToHost(t, route.baseURL, route.model, llms.WithTemperature(0.3), llms.WithTopP(0.5))
+		if body["temperature"] != 0.3 || body["top_p"] != 0.5 {
+			t.Errorf("%s on %s: only M3 on MiniMax's API runs on fixed sampling, got body: %v",
+				route.model, route.baseURL, body)
+		}
+		for _, w := range resp.Warnings {
+			if strings.Contains(w.Reason, "fixed sampling") {
+				t.Errorf("%s on %s: the host does not fix the sampling, got %+v", route.model, route.baseURL, w)
+			}
 		}
 	}
 }

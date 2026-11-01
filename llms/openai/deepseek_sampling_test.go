@@ -124,16 +124,12 @@ func TestDeepSeekThinkingLeavesOutTheTemperatureItIgnores(t *testing.T) {
 		baseURL, model string
 		opts           []llms.CallOption
 	}{
-		"deepseek-v4-pro":                    {deepSeekBaseURL, "deepseek-v4-pro", sampling},
-		"deepseek/deepseek-v4-pro":           {gatewayBaseURL, "deepseek/deepseek-v4-pro", sampling},
-		"deepseek-v4-flash":                  {deepSeekBaseURL, "deepseek-v4-flash", sampling},
-		"deepseek-v4-pro with an effort":     {deepSeekBaseURL, "deepseek-v4-pro", append([]llms.CallOption{llms.WithReasoning(llms.ReasoningHigh, 0)}, sampling...)},
-		"deepseek-v4-pro thinking by object": {deepSeekBaseURL, "deepseek-v4-pro", append([]llms.CallOption{thinkingInExtraBody("enabled")}, sampling...)},
-		"deepseek-flash":                     {deepSeekBaseURL, "deepseek-flash", sampling},
-		"deepseek/deepseek-flash":            {gatewayBaseURL, "deepseek/deepseek-flash", sampling},
-		"deepseek-v5-flash":                  {deepSeekBaseURL, "deepseek-v5-flash", sampling},
-		"deepseek-v4.2-flash":                {deepSeekBaseURL, "deepseek-v4.2-flash", sampling},
-		"deepseek/deepseek-v5-flash":         {gatewayBaseURL, "deepseek/deepseek-v5-flash", sampling},
+		"deepseek-v4-flash":          {deepSeekBaseURL, "deepseek-v4-flash", sampling},
+		"deepseek-flash":             {deepSeekBaseURL, "deepseek-flash", sampling},
+		"deepseek/deepseek-flash":    {gatewayBaseURL, "deepseek/deepseek-flash", sampling},
+		"deepseek-v5-flash":          {deepSeekBaseURL, "deepseek-v5-flash", sampling},
+		"deepseek-v4.2-flash":        {deepSeekBaseURL, "deepseek-v4.2-flash", sampling},
+		"deepseek/deepseek-v5-flash": {gatewayBaseURL, "deepseek/deepseek-v5-flash", sampling},
 		"deepseek/deepseek-flash with an effort and thinking by object": {gatewayBaseURL, "deepseek/deepseek-flash",
 			append([]llms.CallOption{llms.WithReasoning(llms.ReasoningHigh, 0), thinkingInExtraBody("enabled")}, sampling...)},
 	} {
@@ -152,6 +148,57 @@ func TestDeepSeekThinkingLeavesOutTheTemperatureItIgnores(t *testing.T) {
 		for _, other := range resp.Warnings {
 			if other.Option == "WithTopP" {
 				t.Errorf("%s: top_p reached the wire, yet it is reported: %+v", name, other)
+			}
+		}
+	}
+}
+
+func TestDeepSeekV4ProThinkingLeavesOutTheTopPItIgnores(t *testing.T) {
+	t.Parallel()
+
+	sampling := []llms.CallOption{llms.WithTemperature(0.4), llms.WithTopP(0.97)}
+	for name, tc := range map[string]struct {
+		baseURL, model string
+		opts           []llms.CallOption
+	}{
+		"deepseek-v4-pro":                    {deepSeekBaseURL, "deepseek-v4-pro", sampling},
+		"deepseek/deepseek-v4-pro":           {gatewayBaseURL, "deepseek/deepseek-v4-pro", sampling},
+		"deepseek-v4-pro with an effort":     {deepSeekBaseURL, "deepseek-v4-pro", append([]llms.CallOption{llms.WithReasoning(llms.ReasoningHigh, 0)}, sampling...)},
+		"deepseek-v4-pro thinking by object": {deepSeekBaseURL, "deepseek-v4-pro", append([]llms.CallOption{thinkingInExtraBody("enabled")}, sampling...)},
+	} {
+		body, resp := sendToHost(t, tc.baseURL, tc.model, tc.opts...)
+		for _, field := range []string{"temperature", "top_p"} {
+			if _, ok := body[field]; ok {
+				t.Errorf("%s: thinking mode ignores %s on V4 Pro, got body: %v", name, field, body)
+			}
+		}
+		for option, asked := range map[string]string{"WithTemperature": "0.4", "WithTopP": "0.97"} {
+			w := warningFor(t, resp, option)
+			if w.Kind != llms.WarningDrop || w.Asked != asked || !strings.Contains(w.Reason, "ignores temperature and top_p") {
+				t.Errorf("%s: %s warning = %+v", name, option, w)
+			}
+		}
+	}
+}
+
+func TestDeepSeekV4ProOutOfThinkingTakesTheTopP(t *testing.T) {
+	t.Parallel()
+
+	for name, off := range map[string]llms.CallOption{
+		"reasoning disabled":          llms.WithReasoningDisabled(),
+		"thinking object in the body": thinkingInExtraBody("disabled"),
+		"effort none in the body":     llms.WithExtraBody(map[string]any{"reasoning_effort": "none"}),
+	} {
+		for _, target := range []struct{ baseURL, model string }{
+			{deepSeekBaseURL, "deepseek-v4-pro"},
+			{gatewayBaseURL, "deepseek/deepseek-v4-pro"},
+		} {
+			body, resp := sendToHost(t, target.baseURL, target.model, off, llms.WithTemperature(0.3), llms.WithTopP(0.9))
+			if body["top_p"] != 0.9 || body["temperature"] != 0.3 {
+				t.Errorf("%s, %s: non-thinking mode takes top_p and temperature, got body: %v", target.model, name, body)
+			}
+			if len(resp.Warnings) != 0 {
+				t.Errorf("%s, %s: nothing was lost, got %v", target.model, name, resp.Warnings)
 			}
 		}
 	}
@@ -184,7 +231,6 @@ func TestDeepSeekOutOfThinkingLeavesOutTheTopPItIgnores(t *testing.T) {
 		"effort none in the body":     llms.WithExtraBody(map[string]any{"reasoning_effort": "none"}),
 	}
 	for _, target := range []struct{ baseURL, model string }{
-		{deepSeekBaseURL, "deepseek-v4-pro"},
 		{deepSeekBaseURL, "deepseek-flash"},
 		{gatewayBaseURL, "deepseek/deepseek-flash"},
 		{deepSeekBaseURL, "deepseek-v5-flash"},
