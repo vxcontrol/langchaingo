@@ -147,38 +147,42 @@ func TestQwenCloudGuestsGetWhatQwenCloudDocumentsForThem(t *testing.T) {
 		{qwenCloudBaseURL, ""},
 		{privateGatewayBaseURL, "qwen_cloud/"},
 	} {
-		for _, model := range []string{"deepseek-v4.1-flash", "deepseek-v4-pro-0813", "kimi-k3", "glm-5.1", "glm-5"} {
+		for _, model := range []string{
+			"deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4-pro-0813", "deepseek-v4-pro",
+			"deepseek-v4-flash-0731", "kimi-k3", "glm-5.1", "glm-5",
+		} {
 			body, err := callWithoutModel(t, at.baseURL, at.prefix+model, llms.WithJSONMode())
 			require.NoError(t, err)
 			assert.Equal(t, map[string]any{"type": "json_object"}, body["response_format"],
 				"%s %s: QwenCloud lists json_object for it", at.baseURL, model)
 		}
-		for _, model := range []string{"deepseek-v4.1-flash", "deepseek-v4-pro-0813", "deepseek-v4-pro", "deepseek-v4-flash-0731"} {
+		for _, model := range []string{"deepseek-v4-pro-0813", "deepseek-v4-pro", "deepseek-v4-flash-0731"} {
 			body, err := callWithoutModel(t, at.baseURL, at.prefix+model, budget...)
 			require.NoError(t, err)
 			assert.InDelta(t, 5461, body["thinking_budget"], 0,
 				"%s %s: QwenCloud takes a thinking budget that shares the answer limit", at.baseURL, model)
 		}
-
-		body, err := callWithoutModel(t, at.baseURL, at.prefix+"deepseek-v4-pro", llms.WithJSONMode())
-		require.NoError(t, err)
-		assert.NotContains(t, body, "response_format", "%s: QwenCloud's own copies disagree on deepseek-v4-pro", at.baseURL)
+		for _, model := range []string{"deepseek-v4.1-flash", "deepseek-v4.1-flash-1017"} {
+			body, err := callWithoutModel(t, at.baseURL, at.prefix+model, budget...)
+			require.NoError(t, err)
+			assert.NotContains(t, body, "thinking_budget", "%s %s: QwenCloud lists no thinking budget for it", at.baseURL, model)
+		}
 
 		for _, model := range []string{"glm-5.3", "kimi-k3"} {
-			body, err = callWithoutModel(t, at.baseURL, at.prefix+model, llms.WithMaxTokens(1000))
+			body, err := callWithoutModel(t, at.baseURL, at.prefix+model, llms.WithMaxTokens(1000))
 			require.NoError(t, err)
 			assert.InDelta(t, 1000, body["max_tokens"], 0, "%s %s: QwenCloud documents max_tokens for it", at.baseURL, model)
 			assert.NotContains(t, body, "max_completion_tokens", at.baseURL)
 		}
 	}
 
-	body, err := callWithoutModel(t, modelStudioBaseURL, "deepseek-v4.1-flash", llms.WithJSONMode())
-	require.NoError(t, err)
-	assert.NotContains(t, body, "response_format", "Model Studio lists json_object only for deepseek-v4-pro")
-	body, err = callWithoutModel(t, modelStudioBaseURL, "deepseek-v4-pro", llms.WithJSONMode())
-	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"type": "json_object"}, body["response_format"])
-	body, err = callWithoutModel(t, modelStudioBaseURL, "glm-5.3", llms.WithMaxTokens(1000))
+	for _, model := range []string{"deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4-pro"} {
+		body, err := callWithoutModel(t, modelStudioBaseURL, model, llms.WithJSONMode())
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"type": "json_object"}, body["response_format"],
+			"Model Studio lists json_object for %s", model)
+	}
+	body, err := callWithoutModel(t, modelStudioBaseURL, "glm-5.3", llms.WithMaxTokens(1000))
 	require.NoError(t, err)
 	assert.InDelta(t, 1000, body["max_completion_tokens"], 0, "Model Studio lists max_completion_tokens for GLM")
 }

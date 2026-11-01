@@ -63,9 +63,12 @@ func dashScopeTakesNoJSONSchema(route string) bool {
 
 var dashScopeGuestJSONObject = []string{
 	"kimi-k3", "kimi-k2-thinking", "glm-5.1", "glm-5", "glm-4.7", "glm-4.6", "deepseek-v4-pro", "deepseek-v4-flash",
+	"deepseek-v4.1-flash",
 }
 
-var qwenCloudGuestJSONObject = []string{"kimi-k3", "glm-5.1", "glm-5", "deepseek-v4.1-flash", "deepseek-v4-pro-0813"}
+var qwenCloudGuestJSONObject = []string{
+	"kimi-k3", "glm-5.1", "glm-5", "deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-flash-0731",
+}
 
 func DashScopeTakesNoJSONObject(model, host string) bool {
 	route := DashScopeRoute(model, host)
@@ -153,7 +156,7 @@ var dashScopeGuestBudget = []string{
 
 var dashScopeDeepSeekBudget = []string{"deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-0731"}
 
-var qwenCloudDeepSeekBudget = []string{"deepseek-v4.1-flash", "deepseek-v4-pro-0813", "deepseek-v4-pro", "deepseek-v4-flash-0731"}
+var qwenCloudDeepSeekBudget = []string{"deepseek-v4-pro-0813", "deepseek-v4-pro", "deepseek-v4-flash-0731"}
 
 func DashScopeGuestEffort(route, effort string) string {
 	rest, ok := cutDashScopeRoute(strings.ToLower(route))
