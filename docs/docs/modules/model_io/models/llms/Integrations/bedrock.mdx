@@ -26,7 +26,7 @@ If no model is set, the client defaults to Claude Haiku 4.5. Model IDs are avail
 
 Useful options:
 
-- `bedrock.WithConverseAPI()` — use the unified Converse API. Claude gets tool use and reasoning on the default InvokeModel path as well, and Nova 2 Lite gets reasoning there; other providers need Converse for them. Structured output works on both paths for the Claude models Bedrock serves it for (Opus 4.6 and 4.5, Sonnet 4.6 and 4.5, Haiku 4.5 except through the `in.` inference profile).
+- `bedrock.WithConverseAPI()` — use the unified Converse API. Claude gets tool use and reasoning on the default InvokeModel path as well, and Nova 2 Lite gets reasoning there; other providers need Converse for them. Structured output works on both paths for the Claude models Bedrock serves it for (Opus and Sonnet from 4.5, Haiku 4.5 and 5.5, Fable 5 and 5.1; Haiku 4.5 not through the `in.` inference profile).
 - `bedrock.WithAutomaticCaching()` — enable Anthropic prompt caching on supported Claude models.
 - `bedrock.WithClient(...)` — supply a preconfigured `*bedrockruntime.Client`.
 
