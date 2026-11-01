@@ -4,8 +4,56 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/vxcontrol/langchaingo/llms"
 )
+
+func TestAdaptiveThinkingOnClaude46KeepsTopPAboveTheFloor(t *testing.T) {
+	t.Parallel()
+
+	adaptive := func(extra ...llms.CallOption) []llms.CallOption {
+		return append([]llms.CallOption{
+			llms.WithAdaptiveReasoning(llms.ReasoningHigh), llms.WithMaxTokens(4096),
+		}, extra...)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		model    string
+		opts     []llms.CallOption
+		wantTopP any
+	}{
+		{"Opus 4.6: top_p above the floor reaches the wire", "claude-opus-4-6",
+			adaptive(llms.WithTopP(0.97)), 0.97},
+		{"Sonnet 4.6: exactly at the floor", "claude-sonnet-4-6",
+			adaptive(llms.WithTopP(0.95)), 0.95},
+		{"below the floor is stripped", "claude-sonnet-4-6",
+			adaptive(llms.WithTopP(0.5)), nil},
+		{"caller set temperature too: neither is sent", "claude-opus-4-6",
+			adaptive(llms.WithTopP(0.97), llms.WithTemperature(0.3)), nil},
+		{"Opus 4.7 rejects sampling", "claude-opus-4-7",
+			adaptive(llms.WithTopP(0.97)), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			resp, body := generateForModelSending(t, tc.model, tc.opts...)
+			thinking, _ := body["thinking"].(map[string]any)
+			require.Equal(t, "adaptive", thinking["type"], "%v", body)
+			assert.NotContains(t, body, "temperature")
+			dropped := false
+			for _, w := range resp.Warnings {
+				dropped = dropped || w.Option == "WithTopP" && w.Kind == llms.WarningDrop
+			}
+			if tc.wantTopP == nil {
+				assert.NotContains(t, body, "top_p")
+				assert.True(t, dropped, "%v", resp.Warnings)
+			} else {
+				assert.Equal(t, tc.wantTopP, body["top_p"])
+				assert.False(t, dropped, "%v", resp.Warnings)
+			}
+		})
+	}
+}
 
 func TestThinkingKeepsTopPAboveTheFloor(t *testing.T) {
 	t.Parallel()
