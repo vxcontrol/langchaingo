@@ -208,8 +208,9 @@ func TestConverseSendsTheTopEffortsBedrockServesAndReportsTheOnesItLowers(t *tes
 		sent   string
 	}{
 		{"anthropic.claude-opus-4-6-v1:0", llms.ReasoningXHigh, "high"},
-		{"us.anthropic.claude-opus-5-5", llms.ReasoningXHigh, "high"},
-		{"us.anthropic.claude-opus-5-5", llms.ReasoningMax, "high"},
+		{"us.anthropic.claude-opus-5-5", llms.ReasoningXHigh, "xhigh"},
+		{"us.anthropic.claude-opus-5-5", llms.ReasoningMax, "max"},
+		{"us.anthropic.claude-fable-5-1", llms.ReasoningMax, "high"},
 		{"us.anthropic.claude-haiku-5-5", llms.ReasoningXHigh, "xhigh"},
 		{"us.anthropic.claude-haiku-5-5", llms.ReasoningMax, "max"},
 	} {
