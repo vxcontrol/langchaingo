@@ -229,7 +229,7 @@ func geminiReplay(model string, tools bool) Replay {
 }
 
 func geminiFrom(model string, major, minor int) bool {
-	asked, askedMinor, ok := generationAfter("gemini-", routedName(model))
+	asked, askedMinor, ok := generationAfter("gemini-", documentedAlias(routedName(model)))
 	return ok && (asked > major || asked == major && askedMinor >= minor)
 }
 

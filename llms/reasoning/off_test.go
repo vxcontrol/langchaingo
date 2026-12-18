@@ -52,6 +52,12 @@ func TestResolveOff(t *testing.T) {
 		{"gemini-3.7-flash", ProviderGoogleAI, OffUnsupported},
 		{"gemini-3.8-flash", ProviderGoogleAI, OffUnsupported},
 		{"gemini-3.5-pro", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-carbon", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-argon", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-hydrogen", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-neon", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-helium", ProviderGoogleAI, OffMinimalLevel},
+		{"gemini-helium", ProviderGoogleAI, OffMinimalLevel},
 		{"gemma-4-31b-it", ProviderGoogleAI, OffMinimalLevel},
 		{"gemma-4-26b-a4b-it", ProviderGoogleAI, OffMinimalLevel},
 		// Pre-thinking Gemini/Gemma never think: omit rather than send budget:0.

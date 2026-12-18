@@ -52,6 +52,8 @@ func routedName(model string) string {
 // vendorAliases entries must be backed by a vendor page that serves both names with one model.
 var vendorAliases = map[string]string{
 	"gemini-pro-latest": "gemini-3.1-pro-preview",
+	"gemini-4-argon":    "gemini-4-carbon",
+	"gemini-helium":     "gemini-4-helium",
 	"zai-glm-5":         "zai-glm-5-3", "zai-glm-latest": "zai-glm-5-3",
 	"qwen-plus-latest": "qwen-plus", "qwen-turbo-latest": "qwen-turbo",
 	"qwen3-max-2026-01-23": "qwen3-max", "qwen3-max-preview": "qwen3-max",
@@ -74,6 +76,14 @@ func ollamaLibrarySpelling(name string) string {
 func documentedAlias(bare string) string {
 	if alias, ok := vendorAliases[bare]; ok {
 		return alias
+	}
+	for _, pair := range [][2]string{
+		{"gemini-4-argon", "gemini-4-carbon"},
+		{"gemini-helium", "gemini-4-helium"},
+	} {
+		if rest, ok := strings.CutPrefix(bare, pair[0]); ok && len(rest) > 0 && (rest[0] == '-' || rest[0] == ':') {
+			return pair[1] + rest
+		}
 	}
 	for stable, first := range qwenSnapshotsFrom {
 		date, ok := strings.CutPrefix(bare, stable+"-")
