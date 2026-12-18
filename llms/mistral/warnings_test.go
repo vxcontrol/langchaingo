@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
 func generateForWarnings(t *testing.T, call ...llms.CallOption) *llms.ContentResponse {
@@ -72,14 +73,40 @@ func TestTheDoorReportsEveryIntentItCannotCarry(t *testing.T) {
 func TestSwitchingThinkingOffOnMistralIsNotALoss(t *testing.T) {
 	t.Parallel()
 
-	resp := generateForWarnings(t, llms.WithReasoningDisabled())
-	require.Empty(t, resp.Warnings,
-		"every mistral model disables by omission, so sending no field is the off wire, not a dropped intent")
+	for _, model := range []string{"mistral-small-latest", "mistral-medium-latest", "mistral-large-2512", "mistral-large-3"} {
+		resp := generateForWarnings(t, llms.WithModel(model), llms.WithReasoningDisabled())
+		require.Empty(t, resp.Warnings,
+			"%s does not think unless asked, so sending no field is the off wire, not a dropped intent", model)
 
-	off := chatBodyOnTheWire(t, llms.WithSeed(7), llms.WithReasoningDisabled())
-	require.NotContains(t, off, "reasoning_effort")
-	require.Equal(t, chatBodyOnTheWire(t, llms.WithSeed(7)), off,
-		"off by omission is the request a caller who named no reasoning sends")
+		off := chatBodyOnTheWire(t, llms.WithModel(model), llms.WithSeed(7), llms.WithReasoningDisabled())
+		require.NotContains(t, off, "reasoning_effort")
+		require.Equal(t, chatBodyOnTheWire(t, llms.WithModel(model), llms.WithSeed(7)), off,
+			"off by omission is the request a caller who named no reasoning sends")
+	}
+}
+
+func TestSwitchingOffAModelThatAlwaysReasonsIsRefusedBeforeTheRequest(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{
+		"mistral-large-4", "mistral-large-4-0", "mistral-large-latest", "mistral-large", "zai-glm-5-3",
+	} {
+		requests := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			w.WriteHeader(http.StatusBadRequest)
+		}))
+		m, err := New(WithAPIKey("k"), WithEndpoint(srv.URL), WithModel(model))
+		require.NoError(t, err)
+
+		_, err = m.GenerateContent(context.Background(),
+			[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, llms.WithReasoningDisabled())
+		srv.Close()
+		var refusal *reasoning.ErrReasoningOffUnsupported
+		require.ErrorAs(t, err, &refusal, model)
+		require.Equal(t, model, refusal.Model)
+		require.Zero(t, requests, "%s: the request must not be sent", model)
+	}
 }
 
 func TestAPlainMistralCallCarriesNoWarnings(t *testing.T) {

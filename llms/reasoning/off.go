@@ -34,7 +34,7 @@ const (
 	OffDisableClaude
 	// OffZeroBudget → Google thinkingBudget:0.
 	OffZeroBudget
-	// OffMinimalLevel → Google thinking_level:"minimal".
+	// OffMinimalLevel → the lowest level: Google thinking_level:"minimal", Ollama think:false.
 	OffMinimalLevel
 	// OffEffortNone → OpenAI reasoning_effort:"none".
 	OffEffortNone
@@ -89,7 +89,7 @@ func ResolveOff(model string, p Provider) OffWire {
 	switch p {
 	case ProviderOllama:
 		if IsGptOssModel(model) || ollamaThinksAlways(model) {
-			return OffUnsupported
+			return OffMinimalLevel
 		}
 		return OffDisableThinkBool
 	case ProviderGoogleAI:
@@ -220,7 +220,7 @@ func dashScopeKimiDisablesThinking(model string) bool {
 
 func ollamaThinksAlways(model string) bool {
 	for _, form := range modelSpellings(model) {
-		if strings.HasPrefix(form, "glm-5.3") || strings.HasPrefix(form, "minimax-m2.7") {
+		if strings.HasPrefix(form, "glm-5.3") || strings.HasPrefix(form, "glm-5.4") || strings.HasPrefix(form, "minimax-m2.7") {
 			return true
 		}
 	}
@@ -266,6 +266,7 @@ func mandatoryThinking(model string) bool {
 			strings.HasPrefix(form, "lfm-2.5") ||
 			strings.HasPrefix(form, "deepseek-r1") ||
 			strings.HasPrefix(form, "deepseek-reasoner") ||
+			strings.HasPrefix(form, "mistral-large-4") ||
 			strings.Contains(form, "trinity-large-thinking") {
 			return true
 		}

@@ -182,11 +182,7 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	}
 
 	reportOllamaOptions(warn, model, opts)
-	thinking, err := o.thinkingFor(ctx, model, opts, warn)
-	if err != nil {
-		return nil, err
-	}
-	req.Think = chooseThink(model, opts, thinking, warn)
+	req.Think = chooseThink(model, opts, o.thinkingFor(ctx, model, opts), warn)
 	if o.servesCloud(model) {
 		reportOllamaCloudFormat(warn, model, opts, o.options.format, emulated)
 	}

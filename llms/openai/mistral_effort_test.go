@@ -4,15 +4,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
 func TestMistralReasoningModelsTakeOnlyTheHighEffort(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{
-		"mistral-small-latest", "mistral-medium-latest", "mistral-medium-3-5", "mistral-large-4", "mistral-large-4-0",
-	} {
+	for _, model := range []string{"mistral-small-latest", "mistral-medium-latest", "mistral-medium-3-5"} {
 		for _, effort := range []llms.ReasoningEffort{llms.ReasoningLow, llms.ReasoningMedium, llms.ReasoningXHigh} {
 			if body := sendForWire(t, model, llms.WithReasoning(effort, 0)); !strings.Contains(body, `"reasoning_effort":"high"`) {
 				t.Errorf("%s at %s: Mistral documents only high, got body: %s", model, effort, body)
@@ -29,37 +31,70 @@ func TestMistralReasoningModelsTakeOnlyTheHighEffort(t *testing.T) {
 	}
 }
 
-func TestMistralLarge4IsTurnedOffWithTheNoneEffort(t *testing.T) {
+var mistralLarge4Routes = []struct{ baseURL, model string }{
+	{mistralHostURL, "mistral-large-4"},
+	{mistralHostURL, "mistral-large-4-0"},
+	{mistralHostURL, "mistral-large-latest"},
+	{mistralHostURL, "mistral-large"},
+	{gatewayBaseURL, "mistral/mistral-large-4"},
+	{gatewayBaseURL, "mistral/mistral-large-latest"},
+	{gatewayBaseURL, "mistral/mistral-large"},
+	{gatewayBaseURL, "mistral-large-latest"},
+}
+
+func TestMistralLarge4TakesTheThreeEffortsMistralDocuments(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"mistral-large-4", "mistral-large-4-0", "mistral/mistral-large-4"} {
-		if body := sendForWire(t, model, llms.WithReasoningDisabled()); !strings.Contains(body, `"reasoning_effort":"none"`) {
-			t.Errorf("%s: Mistral documents none as the lowest effort that leaves out the thinking chunk, got body: %s", model, body)
+	for _, route := range mistralLarge4Routes {
+		for asked, sent := range map[llms.ReasoningEffort]string{
+			llms.ReasoningLow: "low", llms.ReasoningMedium: "medium", llms.ReasoningHigh: "high",
+			llms.ReasoningMinimal: "low", llms.ReasoningXHigh: "high", llms.ReasoningMax: "high",
+		} {
+			body, warnings := hostCall(t, route.baseURL, route.model, llms.WithReasoning(asked, 0))
+			assert.Equal(t, sent, body["reasoning_effort"], "%v at %s", route, asked)
+
+			w, reported := warnings["WithReasoning"]
+			assert.Equal(t, sent != string(asked), reported, "%v at %s: %+v", route, asked, w)
+			if reported {
+				assert.Equal(t, llms.WarningClamp, w.Kind, "%v at %s", route, asked)
+				assert.Equal(t, sent, w.Sent, "%v at %s", route, asked)
+			}
+		}
+
+		for name, opts := range map[string][]llms.CallOption{
+			"nothing asked": nil, "the depth left to the model": {llms.WithAdaptiveReasoning("")},
+		} {
+			body, warnings := hostCall(t, route.baseURL, route.model, opts...)
+			assert.NotContains(t, body, "reasoning_effort", "%v, %s: the model reasons on its own", route, name)
+			assert.Empty(t, warnings, "%v, %s", route, name)
 		}
 	}
 }
 
-func TestMistralLarge4ReportsNoneAsItsLowestThinkingLevelOnlyOnMistral(t *testing.T) {
+func TestTurningOffMistralLarge4IsRefusedBeforeTheRequest(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		baseURL, model string
-		floor          bool
-	}{
-		{"http://api.mistral.ai/v1", "mistral-large-4", true},
-		{gatewayBaseURL, "mistral/mistral-large-4", true},
-		{"http://ollama.com/v1", "mistral-large-4", false},
-		{gatewayBaseURL, "gpt-5.1", false},
-		{gatewayBaseURL, "openai/gpt-5.1", false},
+	for _, route := range mistralLarge4Routes {
+		body, _, err := callRecording(t, route.baseURL, route.model, llms.WithReasoningDisabled())
+		var refusal *reasoning.ErrReasoningOffUnsupported
+		require.ErrorAs(t, err, &refusal, "%v: Mistral Large 4 always reasons and answers 400 to none", route)
+		assert.Equal(t, route.model, refusal.Model)
+		assert.Nil(t, body, "%v: the request must not be sent", route)
+	}
+}
+
+func TestAnOffSentAsNoneAwayFromMistralCarriesNoWarning(t *testing.T) {
+	t.Parallel()
+
+	for _, route := range []struct{ baseURL, model string }{
+		{"http://ollama.com/v1", "mistral-large-4"},
+		{"https://openrouter.ai/api/v1", "mistralai/mistral-large-4-0"},
+		{gatewayBaseURL, "gpt-5.1"},
+		{gatewayBaseURL, "openai/gpt-5.1"},
 	} {
-		body, warnings := hostCall(t, tc.baseURL, tc.model, llms.WithReasoningDisabled())
-		if body["reasoning_effort"] != "none" {
-			t.Errorf("%s on %s: reasoning_effort = %v, want none", tc.model, tc.baseURL, body["reasoning_effort"])
-		}
-		w, reported := warnings["WithReasoningDisabled"]
-		if reported != tc.floor || reported && (w.Kind != llms.WarningSubstitute || w.Sent != "none") {
-			t.Errorf("%s on %s: warning = %+v (reported %v), want a substitute only on Mistral", tc.model, tc.baseURL, w, reported)
-		}
+		body, warnings := hostCall(t, route.baseURL, route.model, llms.WithReasoningDisabled())
+		assert.Equal(t, "none", body["reasoning_effort"], "%v", route)
+		assert.NotContains(t, warnings, "WithReasoningDisabled", "%v", route)
 	}
 }
 
@@ -80,7 +115,9 @@ func TestAMistralNameOnAnotherPublicHostTakesTheEffortAsAsked(t *testing.T) {
 func TestMistralModelsThatDoNotReasonGetNoEffort(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"mistral-large-latest", "ministral-8b-latest", "codestral-latest", "devstral-medium-latest"} {
+	for _, model := range []string{
+		"mistral-large-2512", "mistral-large-3", "ministral-8b-latest", "codestral-latest", "devstral-medium-latest",
+	} {
 		for _, opt := range []llms.CallOption{llms.WithReasoning(llms.ReasoningHigh, 0), llms.WithReasoning("", 4096)} {
 			if body := sendForWire(t, model, opt); strings.Contains(body, `"reasoning_effort"`) {
 				t.Errorf("%s: Mistral names no effort for this model, got body: %s", model, body)

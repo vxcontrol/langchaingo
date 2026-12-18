@@ -387,11 +387,15 @@ func TestMistralAliasesOfTheSameModelAgree(t *testing.T) {
 	}
 
 	for _, model := range []string{
-		"mistral-medium-2505", "mistral-medium-2508", "mistral-large-latest", "mistral-large-2512",
+		"mistral-medium-2505", "mistral-medium-2508", "mistral-large-2512", "mistral-large-3",
 	} {
 		if IsReasoningModel(model) {
 			t.Errorf("IsReasoningModel(%q) = true, but the vendor answers 400 reasoning_effort is not enabled", model)
 		}
+	}
+
+	if ThinkingOptIn("mistral-large-4") {
+		t.Error("ThinkingOptIn(mistral-large-4) = true, but the vendor reasons on a call that names no effort")
 	}
 }
 

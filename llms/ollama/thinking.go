@@ -37,27 +37,22 @@ func (o *LLM) thinkingOf(ctx context.Context, name string) modelThinking {
 	return info
 }
 
-func (o *LLM) thinkingFor(
-	ctx context.Context, name string, opts llms.CallOptions, warn *llms.Warnings,
-) (modelThinking, error) {
+func (o *LLM) thinkingFor(ctx context.Context, name string, opts llms.CallOptions) modelThinking {
 	mode := opts.Reasoning.ResolveMode()
 	if mode != llms.ReasoningOn && mode != llms.ReasoningOff || opts.Reasoning.DelegatesDepth() {
-		return modelThinking{}, nil
+		return modelThinking{}
 	}
-	tableRefusesOff := mode == llms.ReasoningOff &&
-		reasoning.ResolveOff(name, reasoning.ProviderOllama) == reasoning.OffUnsupported
-	var info modelThinking
-	if _, inherited := reasoning.InheritedModel(name); !tableRefusesOff || inherited {
-		info = o.thinkingOf(ctx, name)
+	return o.thinkingOf(ctx, name)
+}
+
+func (t modelThinking) cannotStop(name string) bool {
+	switch {
+	case t.descriptor.Valid():
+		return !t.descriptor.Supports(false)
+	case t.reported && !t.thinks:
+		return false
 	}
-	if mode == llms.ReasoningOff && info.descriptor.Valid() && !info.descriptor.Supports(false) {
-		return modelThinking{}, &reasoning.ErrReasoningOffUnsupported{Model: name}
-	}
-	if tableRefusesOff && !info.descriptor.Valid() &&
-		warn.KeepOffRefusal(name, reasoning.InheritedOffWire(name, reasoning.ProviderOllama)) {
-		return modelThinking{}, &reasoning.ErrReasoningOffUnsupported{Model: name}
-	}
-	return info, nil
+	return reasoning.ResolveOff(name, reasoning.ProviderOllama) == reasoning.OffMinimalLevel
 }
 
 func chooseThink(name string, opts llms.CallOptions, info modelThinking, warn *llms.Warnings) *api.ThinkValue {
@@ -83,6 +78,9 @@ func chooseThink(name string, opts llms.CallOptions, info modelThinking, warn *l
 func describedOrNamedThink(name string, opts llms.CallOptions, info modelThinking, warn *llms.Warnings) *api.ThinkValue {
 	switch mode := opts.Reasoning.ResolveMode(); {
 	case mode == llms.ReasoningOff:
+		if info.cannotStop(name) {
+			warn.AddOffFloor(name, "false")
+		}
 		return &api.ThinkValue{Value: false}
 	case mode != llms.ReasoningOn, opts.Reasoning.DelegatesDepth():
 		return nil

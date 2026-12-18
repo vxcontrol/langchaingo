@@ -704,7 +704,7 @@ func TestDeepSeekFlashResolvesLikeTheNameItReplaced(t *testing.T) {
 func TestTheOllamaDoorKeepsTheOffControlItsVendorDocuments(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"deepseek-r1:7b", "qwen3:8b", "magistral-small:24b"} {
+	for _, model := range []string{"deepseek-r1:7b", "qwen3:8b", "magistral-small:24b", "gpt-oss:120b"} {
 		if ReasoningSupportFor(model, reasoning.ProviderOllama).CannotDisable {
 			t.Errorf("%s: the hint hides an off control the ollama door sends", model)
 		}
@@ -712,10 +712,6 @@ func TestTheOllamaDoorKeepsTheOffControlItsVendorDocuments(t *testing.T) {
 
 	if !ReasoningSupportFor("deepseek-r1", reasoning.ProviderOpenAI).CannotDisable {
 		t.Error("deepseek-r1 on its vendor door refuses an off, the hint should say so")
-	}
-
-	if !ReasoningSupportFor("gpt-oss:120b", reasoning.ProviderOllama).CannotDisable {
-		t.Error("gpt-oss ignores booleans and its trace cannot be disabled: the hint must say so")
 	}
 }
 
@@ -728,8 +724,8 @@ func TestTheOllamaHintOffersGPTOSSTheLevelsOllamaDocuments(t *testing.T) {
 		if !slices.Equal(s.Efforts, want) {
 			t.Errorf("%s Efforts = %v, want %v: a consumer offers only the levels the hint lists", model, s.Efforts, want)
 		}
-		if !s.Known || !s.Supported || !s.CannotDisable {
-			t.Errorf("%s = %+v, want a classified reasoning model whose thinking cannot be turned off", model, s)
+		if !s.Known || !s.Supported || s.CannotDisable {
+			t.Errorf("%s = %+v, want a classified reasoning model whose off the door sends", model, s)
 		}
 		if s.Mechanism != ReasoningMechanismAdaptive {
 			t.Errorf("%s Mechanism = %v, want adaptive: ollama takes a level, never a token budget", model, s.Mechanism)
@@ -896,21 +892,23 @@ func TestTheOllamaHintReadsGemmaByOllamasLibraryName(t *testing.T) {
 	}
 }
 
-func TestTheOllamaHintHidesOffWhereTheVendorAndOllamaForceThinking(t *testing.T) {
+func TestTheOllamaHintOffersOffWhereTheOtherDoorsRefuseIt(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"glm-5.3", "glm-5.3-flash", "glm-5.3:cloud", "minimax-m2.7"} {
-		if got := reasoning.ResolveOff(model, reasoning.ProviderOllama); got != reasoning.OffUnsupported {
-			t.Errorf("ResolveOff(%q, ProviderOllama) = %v: a consumer offers an off the ollama door refuses", model, got)
+	for model, want := range map[string]reasoning.OffWire{
+		"gpt-oss:120b": reasoning.OffMinimalLevel, "glm-5.3": reasoning.OffMinimalLevel,
+		"glm-5.3-flash": reasoning.OffMinimalLevel, "minimax-m2.7": reasoning.OffMinimalLevel,
+		"kimi-k3": reasoning.OffDisableThinkBool, "kimi-k2.7-code": reasoning.OffDisableThinkBool,
+		"mistral-large-4": reasoning.OffDisableThinkBool,
+	} {
+		if got := reasoning.ResolveOff(model, reasoning.ProviderOllama); got != want {
+			t.Errorf("ResolveOff(%q, ProviderOllama) = %v, want %v", model, got, want)
 		}
-		if !ReasoningSupportFor(model, reasoning.ProviderOllama).CannotDisable {
-			t.Errorf("%s: the hint offers an off the ollama door refuses", model)
+		if ReasoningSupportFor(model, reasoning.ProviderOllama).CannotDisable {
+			t.Errorf("%s: the hint hides an off the ollama door sends", model)
 		}
-	}
-
-	for _, model := range []string{"kimi-k3", "kimi-k2.7-code"} {
-		if got := reasoning.ResolveOff(model, reasoning.ProviderOllama); got != reasoning.OffDisableThinkBool {
-			t.Errorf("ResolveOff(%q, ProviderOllama) = %v: Ollama lists false among its think values", model, got)
+		if !ReasoningSupportFor(model, reasoning.ProviderOpenAI).CannotDisable {
+			t.Errorf("%s: the hint offers an off the openai door refuses", model)
 		}
 	}
 }

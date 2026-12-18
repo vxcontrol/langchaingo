@@ -20,6 +20,8 @@ var knownDrift = map[string]string{
 	"openai/gpt-realtime-2.1":                  "not chat: This is not a chat model",
 	"amazon-bedrock/qwen.qwen3-32b-v1:0":       "thinks only in a stream when asked, but the predicate answers the question about a bare call",
 
+	"mistral/mistral-large-latest": "the catalogue describes Mistral Large 3; the vendor's model page lists the alias under Mistral Large 4",
+
 	"amazon-bedrock/deepseek.v3-v1:0": "name is not on Bedrock: The provided model identifier is invalid; the V3 line was measured as non-reasoning",
 
 	"alibaba/qwen3-omni-flash":                              "not measured",

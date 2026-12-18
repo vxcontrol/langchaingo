@@ -134,7 +134,7 @@ func tableReasoningSupport(model string, p reasoning.Provider) ReasoningSupport 
 		return ReasoningSupport{
 			Supported:       true,
 			Known:           true,
-			CannotDisable:   !caps.CanDisable,
+			CannotDisable:   !caps.CanDisable && p != reasoning.ProviderOllama,
 			RejectsSampling: reasoning.RejectsSamplingWhileThinking(model),
 			Efforts:         toReasoningEfforts(caps.Efforts),
 			Mechanism:       ReasoningMechanismAdaptive,

@@ -14,7 +14,10 @@ type mistralEntry struct {
 
 const mistralSnapshot = "testdata/mistral_models.json"
 
-var mistralKnownDrift = map[string]string{}
+var mistralKnownDrift = map[string]string{
+	"mistral-large-latest": "the recorded listing gives the alias to Mistral Large 3; " +
+		"the vendor's model page lists it under Mistral Large 4",
+}
 
 func readMistralListing(t *testing.T) map[string]mistralEntry {
 	t.Helper()

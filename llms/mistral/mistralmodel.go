@@ -14,6 +14,7 @@ import (
 	"github.com/vxcontrol/langchaingo/internal/streamend"
 	"github.com/vxcontrol/langchaingo/internal/toolcall"
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
 
 	sdk "github.com/gage-technologies/mistral-go"
@@ -84,6 +85,11 @@ func (m *Model) GenerateContent(ctx context.Context, langchainMessages []llms.Me
 		return nil, err
 	}
 	callOptions.Tools = toolsSent
+	if model := callOptions.GetModel(); callOptions.Reasoning.IsDisabled() &&
+		reasoning.ResolveOff(model, reasoning.ProviderUnknown) == reasoning.OffUnsupported &&
+		warn.KeepOffRefusal(model, reasoning.OffOmit) {
+		return nil, &reasoning.ErrReasoningOffUnsupported{Model: model}
+	}
 
 	chatOpts, err := mistralChatParamsFromCallOptions(callOptions)
 	if err != nil {

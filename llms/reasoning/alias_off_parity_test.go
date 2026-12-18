@@ -19,9 +19,13 @@ func TestOneModelOneWayToDisableThinking(t *testing.T) {
 
 	var split []string
 	for _, id := range ids {
+		if _, drifted := mistralKnownDrift[id]; drifted {
+			continue
+		}
 		want := ResolveOff(id, ProviderOpenAI)
 		for _, alias := range snapshot[id].Aliases {
-			if _, known := snapshot[alias]; !known {
+			_, known := snapshot[alias]
+			if _, drifted := mistralKnownDrift[alias]; !known || drifted {
 				continue
 			}
 			if got := ResolveOff(alias, ProviderOpenAI); got != want {

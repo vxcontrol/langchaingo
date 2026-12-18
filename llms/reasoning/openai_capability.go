@@ -135,7 +135,7 @@ func openAICapsForForm(m string) OpenAIReasoningCaps {
 		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high", "xhigh"}}
 	case hasGeneration(m, "grok-4.6") || hasGeneration(m, "grok-4.7"):
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high", "xhigh"}}
-	case hasGeneration(m, "grok-4.5"):
+	case hasGeneration(m, "grok-4.5") || IsMistralLarge4(m):
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high"}}
 	case hasGeneration(m, "grok-4.3"):
 		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high"}}
@@ -288,7 +288,7 @@ func ReportedCaps(efforts []string) OpenAIReasoningCaps {
 	return OpenAIReasoningCaps{Known: true, CanDisable: slices.Contains(efforts, OpenAIDisableEffort), Efforts: levels}
 }
 
-// MistralReasoningCaps is what Mistral's own API takes from a model that reasons.
+// MistralReasoningCaps is what Mistral's own API takes from a reasoning model other than Large 4.
 func MistralReasoningCaps() OpenAIReasoningCaps {
 	return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"high"}}
 }
