@@ -23,6 +23,8 @@ func TestStopWordsAreRefusedBeforeTheNetworkWhereTheVendorRefusesThem(t *testing
 		{"https://api.x.ai/v1", "grok-4.7"},
 		{"https://api.x.ai/v1", "grok-4.6"},
 		{"https://us.api.x.ai/v1", "grok-4.7"},
+		{"https://api.grok.com/v1", "grok-4.7"},
+		{"https://us.api.grok.com/v1", "grok-4.7"},
 		{"https://us.api.x.ai/v1", "grok-4.6"},
 	} {
 		doer := &bodyDoer{}
