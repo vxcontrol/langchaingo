@@ -10,6 +10,7 @@ const (
 	MechanismNovaReasoningConfig
 	MechanismGrokEffort
 	MechanismGptOssEffort
+	MechanismGLMEffort
 )
 
 // ResolveMechanism picks the thinking mechanism for a model the caller asked to
@@ -32,6 +33,8 @@ func ResolveMechanism(model string, adaptive, claudeFamily, reasons bool) Mechan
 		return MechanismGrokEffort
 	case IsGptOssModel(model):
 		return MechanismGptOssEffort
+	case len(BedrockGLMEfforts(model)) > 0:
+		return MechanismGLMEffort
 	case IsBedrockAlwaysReasoningModel(model):
 		return MechanismNone
 	case reasons && claudeFamily:

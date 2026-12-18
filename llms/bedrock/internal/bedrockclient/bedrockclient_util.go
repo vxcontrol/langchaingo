@@ -103,6 +103,8 @@ func isSimpleType(t reflect.Type) bool {
 	}
 }
 
+var schemaLimits = structuredoutput.Limits{Vendor: "Amazon Bedrock", OptionalProperties: 12, UnionTypedProperties: 16}
+
 func modelNamedByID(modelID string) (string, bool) {
 	if !strings.HasPrefix(modelID, "arn:") {
 		return modelID, true
@@ -139,6 +141,9 @@ func applyConverseStructuredOutput(input *ConverseInput, converseInput *bedrockr
 	// Bedrock rejects an object schema that omits additionalProperties:false;
 	// surface that documented, locally-detectable requirement as a typed error.
 	if err := structuredoutput.RequireClosedObjects(so.Schema); err != nil {
+		return err
+	}
+	if err := structuredoutput.RequireWithinLimits(so.Schema, schemaLimits); err != nil {
 		return err
 	}
 	if named && reasoning.BedrockStructuredOutputNeedsStrict(model) {
@@ -208,6 +213,9 @@ func applyAnthropicStructuredOutput(
 	// Bedrock rejects an object schema that omits additionalProperties:false;
 	// surface that documented, locally-detectable requirement as a typed error.
 	if err := structuredoutput.RequireClosedObjects(so.Schema); err != nil {
+		return err
+	}
+	if err := structuredoutput.RequireWithinLimits(so.Schema, schemaLimits); err != nil {
 		return err
 	}
 	if input.OutputConfig == nil {

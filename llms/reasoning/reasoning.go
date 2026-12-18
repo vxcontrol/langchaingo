@@ -428,6 +428,7 @@ func namesReasoningModel(modelLower string) bool { //nolint:funlen // a flat cat
 	if (strings.Contains(modelLower, "aion-") && !strings.Contains(modelLower, "aion-rp")) ||
 		(strings.Contains(modelLower, "olmo-") && strings.Contains(modelLower, "-think")) ||
 		strings.Contains(modelLower, "nova-2-lite") ||
+		hasGeneration(modelLower, "amazon-ergo-1.0") ||
 		strings.Contains(modelLower, "trinity-mini") ||
 		strings.Contains(modelLower, "ernie-4.5") ||
 		strings.Contains(modelLower, "seed-1.6") ||

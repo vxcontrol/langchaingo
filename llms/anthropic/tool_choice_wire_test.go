@@ -344,3 +344,29 @@ func TestAForcedChoiceOnOpus55IsRefusedBeforeTheRequest(t *testing.T) {
 	require.ErrorAs(t, err, &refused)
 	assert.False(t, called)
 }
+
+func TestAForcedChoiceOnFable52AndMythos52IsRefusedBeforeTheNetwork(t *testing.T) {
+	t.Parallel()
+
+	named := llms.ToolChoice{Type: "function", Function: &llms.FunctionReference{Name: "get_weather"}}
+	for _, model := range []string{
+		"claude-fable-5-2", "claude-mythos-5-2", "claude-fable-5.2", "claude-fable-5-2@20261109", "anthropic/claude-mythos-5-2",
+	} {
+		for _, tc := range []struct {
+			choice any
+			named  string
+		}{
+			{"required", "any"}, {llms.ToolChoice{Type: "any"}, "any"}, {named, "get_weather"},
+		} {
+			llm, requests := listedReleaseLLM(t, model)
+			_, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+				llms.WithTools([]llms.Tool{weatherTool()}), llms.WithToolChoice(tc.choice), llms.WithMaxTokens(64))
+
+			var refused *reasoning.ErrForcedToolChoiceUnsupported
+			require.ErrorAs(t, err, &refused, "%s with %v", model, tc.choice)
+			require.Equal(t, tc.named, refused.Choice, model)
+			require.Empty(t, *requests, "%s with %v: refused before the network", model, tc.choice)
+		}
+	}
+}

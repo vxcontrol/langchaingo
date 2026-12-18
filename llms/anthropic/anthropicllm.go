@@ -958,6 +958,8 @@ func extractBetaHeaders(opts *llms.CallOptions, thinking *anthropicclient.Thinki
 	return betaHeaders
 }
 
+var schemaLimits = structuredoutput.Limits{Vendor: "Anthropic", OptionalProperties: 24, UnionTypedProperties: 16}
+
 // applyAnthropicStructuredOutput folds a per-call structured-output schema into
 // output_config.format, preserving any effort already set on cfg. It rejects a
 // known-unsupported model and message prefilling (a trailing assistant message)
@@ -993,6 +995,11 @@ func applyAnthropicStructuredOutput(
 	// turn that documented, locally-detectable requirement into a typed error.
 	if err := structuredoutput.RequireClosedObjects(so.Schema); err != nil {
 		return nil, err
+	}
+	if reasoning.IsClaude(model) {
+		if err := structuredoutput.RequireWithinLimits(so.Schema, schemaLimits); err != nil {
+			return nil, err
+		}
 	}
 	if cfg == nil {
 		cfg = &anthropicclient.OutputConfig{}

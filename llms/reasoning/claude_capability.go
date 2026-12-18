@@ -130,10 +130,14 @@ var bedrockTopEfforts = map[string][]string{
 	"xhigh": {
 		"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
 		"claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+		"claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
 	},
 	"max": {
 		"claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
 		"claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+		"claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
 	},
 }
 
@@ -259,6 +263,7 @@ func ClaudeMaxTokensForBudget(budget, maxTokens int) int {
 
 var budgetInterleavingClaude = []string{
 	"claude-opus-4-0", "claude-opus-4-1", "claude-opus-4-5", "claude-sonnet-4-0", "claude-sonnet-4-5", "claude-sonnet-4-6",
+	"claude-haiku-4-5",
 }
 
 // ClaudeInterleavesOnBudget reports whether budget thinking on the model
@@ -291,7 +296,7 @@ func ClaudeSupportsEffortWithBudget(model string, p Provider) bool {
 var noPrefillClaude = []string{"claude-mythos-preview"}
 
 var noForcedToolClaude = []string{
-	"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1",
+	"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5-2", "claude-mythos-5-2",
 }
 
 // ClaudeRejectsForcedToolUse reports whether the model answers a forced tool
@@ -349,7 +354,7 @@ func ClaudeSupportsStructuredOutput(model string) bool {
 var bedrockStructuredClaude = []string{
 	"claude-opus-4-5", "claude-opus-4-6", "claude-sonnet-4-5", "claude-sonnet-4-6", "claude-haiku-4-5",
 	"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5",
-	"claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1",
+	"claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2", "claude-mythos-5-1", "claude-mythos-5-2",
 }
 
 // ClaudeSupportsStructuredOutputOnBedrock reports whether Amazon Bedrock serves
