@@ -296,7 +296,7 @@ func keptOnRequest(t ReplayTarget) Replay {
 
 var (
 	dashScopeKeepsByDefault = []string{
-		"qwen3.8-flash", "qwen3.8-omni-flash", "kimi-k2.7-code", "kimi/kimi-k2.7-code", "kimi/kimi-k2.7-code-highspeed",
+		"qwen4-max", "qwen3.8-flash", "qwen3.8-omni-flash", "kimi-k2.7-code", "kimi/kimi-k2.7-code", "kimi/kimi-k2.7-code-highspeed",
 		"glm-5.2", "glm-5.1", "glm-5", "glm-4.7",
 	}
 	dashScopeKeepsWhenAsked = []string{

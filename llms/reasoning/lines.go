@@ -204,15 +204,20 @@ var lineFamilies = []lineFamily{
 				{5, 6, map[string]string{"": "gpt-5.6"}},
 				{6, 0, map[string]string{"": "gpt-6-sol"}},
 				{6, 1, map[string]string{"": "gpt-6.1-sol"}},
+				{6, 2, map[string]string{"": "gpt-6.2-sol"}},
 			},
 			"sol": {
 				{5, 6, map[string]string{"": "gpt-5.6-sol"}},
 				{6, 0, map[string]string{"": "gpt-6-sol"}},
 				{6, 1, map[string]string{"": "gpt-6.1-sol"}},
+				{6, 2, map[string]string{"": "gpt-6.2-sol"}},
 			},
 			"luna":  {{5, 6, map[string]string{"": "gpt-5.6-luna"}}, {6, 0, map[string]string{"": "gpt-6-luna"}}},
-			"terra": {{5, 6, map[string]string{"": "gpt-5.6-terra"}}},
-			"astra": {{6, 0, map[string]string{"": "gpt-6-astra"}}},
+			"terra": {{5, 6, map[string]string{"": "gpt-5.6-terra"}}, {6, 1, map[string]string{"": "gpt-6.1-terra"}}},
+			"astra": {
+				{6, 0, map[string]string{"": "gpt-6-astra"}}, {6, 2, map[string]string{"": "gpt-6.2-astra"}},
+				{6, 3, map[string]string{"": "gpt-6.3-astra"}},
+			},
 			"cyber": {{5, 6, map[string]string{"": "gpt-5.6-cyber"}}},
 			"pro": {
 				{5, 0, map[string]string{"": "gpt-5-pro"}}, {5, 2, map[string]string{"": "gpt-5.2-pro"}},
@@ -284,6 +289,7 @@ var lineFamilies = []lineFamily{
 			{3, 6, map[string]string{"plus": "qwen3.6-plus", "flash": "qwen3.6-flash"}},
 			{3, 7, map[string]string{"max": "qwen3.7-max", "plus": "qwen3.7-plus", "flash": "qwen3.7-flash"}},
 			{3, 8, map[string]string{"max": "qwen3.8-max", "flash": "qwen3.8-flash"}},
+			{4, 0, map[string]string{"": "qwen4-35b-a3b", "max": "qwen4-max"}},
 		}},
 		products:   []string{"thinking", "instruct", "vl", "omni", "coder", "next"},
 		qualifiers: []string{"max", "plus", "flash", "turbo"},
@@ -381,11 +387,13 @@ func (f *lineFamily) follow(name string) (p parsedName, line []generation, g gen
 
 func (f *lineFamily) inherit(name string) (string, bool) {
 	p, _, g, listed, ok := f.follow(name)
-	if !ok || listed && p.qualifier != "" {
+	if !ok {
 		return "", false
 	}
 	documented := p.spell(g)
-	if release, _ := f.parse(documented); documented == "" || documented == name || release.core == p.core {
+	release, _ := f.parse(documented)
+	if documented == "" || documented == name || release.core == p.core ||
+		listed && p.qualifier != "" && release.product == p.product {
 		return "", false
 	}
 	return documented, true

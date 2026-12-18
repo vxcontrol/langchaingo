@@ -61,6 +61,38 @@ func TestQwenIsSentAJSONSchemaOnlyWhereDashScopeDocumentsIt(t *testing.T) {
 		format, _ := body["response_format"].(map[string]any)
 		assert.Equal(t, "json_schema", format["type"], tc.model)
 	}
+
+	for _, at := range []struct{ baseURL, prefix string }{
+		{modelStudioBaseURL, ""}, {qwenCloudBaseURL, ""},
+		{privateGatewayBaseURL, "dashscope/"}, {privateGatewayBaseURL, "qwen_cloud/"},
+	} {
+		for _, id := range []string{"qwen4-max", "qwen4-35b-a3b", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214"} {
+			model := at.prefix + id
+			t.Run(at.baseURL+"/"+model, func(t *testing.T) {
+				body, err := call(at.baseURL, model)
+				if id == "qwen4-35b-a3b" {
+					var refused *llms.ErrStructuredOutputUnsupported
+					require.ErrorAs(t, err, &refused)
+					require.Nil(t, body)
+					return
+				}
+				require.NoError(t, err)
+				format, _ := body["response_format"].(map[string]any)
+				assert.Equal(t, "json_schema", format["type"])
+				schema, _ := format["json_schema"].(map[string]any)
+				assert.Equal(t, true, schema["strict"])
+				assert.Equal(t, "answer", schema["name"])
+			})
+		}
+	}
+	for _, baseURL := range []string{"http://vllm.internal:8000/v1", "https://openrouter.ai/api/v1", "https://api.deepinfra.com/v1/openai"} {
+		for _, model := range []string{"qwen4-35b-a3b", "Qwen/Qwen4-35B-A3B"} {
+			body, err := call(baseURL, model)
+			require.NoError(t, err, "%s on %s", model, baseURL)
+			format, _ := body["response_format"].(map[string]any)
+			assert.Equal(t, "json_schema", format["type"])
+		}
+	}
 }
 
 func TestModelStudioModelsWithoutJSONObjectAreSentNone(t *testing.T) {

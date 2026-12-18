@@ -139,14 +139,14 @@ func TestAnOpenRouterRouterAliasAnswersEveryTableLikeTheReleaseItLeadsTo(t *test
 	t.Parallel()
 
 	for alias, target := range map[string]string{
-		"~openai/gpt-sol-latest": "gpt-6.1-sol", "~openai/gpt-astra-latest": "gpt-6-astra",
-		"~openai/gpt-luna-latest": "gpt-6-luna", "~openai/gpt-terra-latest": "gpt-5.6-terra",
+		"~openai/gpt-sol-latest": "gpt-6.2-sol", "~openai/gpt-astra-latest": "gpt-6.3-astra",
+		"~openai/gpt-luna-latest": "gpt-6-luna", "~openai/gpt-terra-latest": "gpt-6.1-terra",
 		"~openai/gpt-mini-latest": "gpt-5.4-mini", "~deepseek/deepseek-pro-latest": "deepseek-v4-pro",
 		"~deepseek/deepseek-flash-latest": "deepseek-v4.1-flash", "~deepseek/deepseek-v4-flash-latest": "deepseek-v4-flash",
 		"~moonshotai/kimi-latest": "kimi-k3", "~x-ai/grok-latest": "grok-4.7", "~z-ai/glm-latest": "glm-5.3",
 		"~z-ai/glm-flash-latest": "glm-5.3-flash", "~google/gemini-pro-latest": "gemini-3.1-pro-preview",
-		"~google/gemini-flash-latest": "gemini-3.8-flash", "openrouter/~openai/gpt-sol-latest": "gpt-6.1-sol",
-		"~openai/gpt-sol-latest:nitro": "gpt-6.1-sol", "~x-ai/grok-latest:online": "grok-4.7",
+		"~google/gemini-flash-latest": "gemini-3.8-flash", "openrouter/~openai/gpt-sol-latest": "gpt-6.2-sol",
+		"~openai/gpt-sol-latest:nitro": "gpt-6.2-sol", "~x-ai/grok-latest:online": "grok-4.7",
 	} {
 		route := alias[:strings.LastIndex(alias, "/")+1]
 		assert.Equal(t, tableAnswers(route+target), tableAnswers(alias), alias)
@@ -169,15 +169,16 @@ func TestAnUnlistedVersionAnswersEveryTableLikeTheReleaseItFollows(t *testing.T)
 	t.Parallel()
 
 	for name, documented := range map[string]string{
-		"gpt-5.7": "gpt-5.6", "gpt-6.1": "gpt-6.1-sol", "gpt-6.2-sol": "gpt-6.1-sol", "gpt-6.2-astra": "gpt-6-astra",
-		"gpt-5.7-pro": "gpt-5.5-pro", "openai/gpt-5.7": "gpt-5.6",
+		"gpt-5.7": "gpt-5.6", "gpt-6.1": "gpt-6.1-sol", "gpt-6.3-sol": "gpt-6.2-sol", "gpt-6.4-astra": "gpt-6.3-astra",
+		"gpt-6.2-terra": "gpt-6.1-terra",
+		"gpt-5.7-pro":   "gpt-5.5-pro", "openai/gpt-5.7": "gpt-5.6",
 		"glm-5.4": "glm-5.3", "glm-6": "glm-5.3", "glm-5.31": "glm-5.3", "glm-5.4-flash": "glm-5.3-flash",
 		"dashscope/glm-5.4": "dashscope/glm-5.3", "dashscope/glm-6": "dashscope/glm-5.3",
 		"zai-glm-5-4": "zai-glm-5-3", "zai-glm-5": "zai-glm-5-3", "zai-glm-latest": "zai-glm-5-3",
 		"kimi-k4": "kimi-k3", "kimi-k2.8": "kimi-k2.6", "moonshot/kimi-k4": "moonshot/kimi-k3",
 		"deepseek-v5": "deepseek-flash", "deepseek-v5-pro": "deepseek-flash", "deepseek/deepseek-v5": "deepseek/deepseek-flash",
 		"minimax-m4": "minimax-m3", "MiniMax-M4": "MiniMax-M3",
-		"qwen3.9-max": "qwen3.8-max", "qwen4-max": "qwen3.8-max", "dashscope/qwen3.9-max": "dashscope/qwen3.8-max",
+		"qwen3.9-max": "qwen3.8-max", "qwen4.1-max": "qwen4-max", "dashscope/qwen3.9-max": "dashscope/qwen3.8-max",
 		"grok-4.8": "grok-4.7", "grok-5": "grok-4.7",
 		"claude-opus-6": "claude-opus-5-5", "claude-opus-4-10": "claude-opus-4-8", "claude-opus-6[1m]": "claude-opus-5-5",
 		"gemini-4-pro": "gemini-3.1-pro-preview", "gemini-4-flash": "gemini-3.8-flash",
@@ -297,7 +298,8 @@ func TestEveryWordALineReadsChangesWhatTheNameFollows(t *testing.T) {
 		"gemini-4-pro-preview":               "gemini-3.1-pro-preview",
 		"gemini-3.9-flash-lite":              "gemini-3.5-flash-lite",
 		"gemma-5-27b-it":                     "gemma-4-26b-a4b-it",
-		"gpt-6.2-sol":                        "gpt-6.1-sol",
+		"gpt-6.3-sol":                        "gpt-6.2-sol",
+		"gpt-6.2-mini":                       "gpt-6.2-sol",
 		"gpt-6.2-luna":                       "gpt-6-luna",
 		"gpt-5.7-terra":                      "gpt-5.6-terra",
 		"gpt-6.1-astra":                      "gpt-6-astra",
@@ -326,6 +328,7 @@ func TestEveryWordALineReadsChangesWhatTheNameFollows(t *testing.T) {
 		"minimax-m2.8-highspeed":             "minimax-m2.7",
 		"minimax-m2.8-stable":                "minimax-m2.7",
 		"minimax-m3.2-preview":               "minimax-m3",
+		"qwen4.1-35b-a3b":                    "qwen4-35b-a3b",
 		"qwen3.9-max":                        "qwen3.8-max",
 		"qwen3.9-plus":                       "qwen3.8-max",
 		"qwen3.9-flash":                      "qwen3.8-flash",
@@ -362,6 +365,11 @@ func TestAHiddenNewestReleaseReadsAsTheOneBeforeItInItsOwnLine(t *testing.T) {
 					continue
 				}
 				documented, inherited := hidden.inherit(id)
+				if id == "qwen4-35b-a3b" {
+					require.False(t, inherited, "the first open-weight release has no predecessor")
+					require.Empty(t, documented)
+					continue
+				}
 				require.True(t, inherited, "%s with its release hidden", id)
 				require.Equal(t, previous.member(qualifier), documented, "%s with its release hidden", id)
 			}

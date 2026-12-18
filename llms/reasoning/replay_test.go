@@ -129,6 +129,8 @@ func TestTheReplayPolicyFollowsTheTargetModelAndItsHost(t *testing.T) { //nolint
 		{"MiniMax through a gateway's route", on("minimax/MiniMax-M3", gateway, ReplayChat), everyTurn},
 		{"MiniMax without tools", withoutTools(on("MiniMax-M3", "api.minimax.io", ReplayChat)), asSent},
 		{"Qwen 3.8", on("qwen3.8-max", dashscope, ReplayChat), everyTurn},
+		{"Qwen 4 Max", on("qwen4-max", dashscope, ReplayChat), everyTurn},
+		{"Qwen 4 Max on QwenCloud", on("qwen4-max", "maas.qwencloudapi.com", ReplayChat), everyTurn},
 		{"Qwen 3.8 through a gateway's route", on("dashscope/qwen3.8-max", gateway, ReplayChat), everyTurn},
 		{"Qwen 3.8 on QwenCloud", on("qwen3.8-max", "maas.qwencloudapi.com", ReplayChat), everyTurn},
 		{"Qwen 3.8 through a gateway's QwenCloud route", on("qwen_cloud/qwen3.8-max", gateway, ReplayChat), everyTurn},

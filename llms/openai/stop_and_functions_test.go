@@ -20,6 +20,16 @@ func TestStopWordsAreRefusedBeforeTheNetworkWhereTheVendorRefusesThem(t *testing
 		{"https://api.openai.com/v1", "o3-2025-04-16"},
 		{"https://api.openai.com/v1", "o4-mini"},
 		{"https://api.openai.com/v1", "o4-mini-2025-04-16"},
+		{"https://api.openai.com/v1", "gpt-5.1"},
+		{"https://api.openai.com/v1", "gpt-5.2"},
+		{"https://api.openai.com/v1", "gpt-5.4-mini"},
+		{"https://api.openai.com/v1", "gpt-5.5"},
+		{"https://api.openai.com/v1", "gpt-5.6-terra"},
+		{"https://api.openai.com/v1", "gpt-6-luna"},
+		{"https://api.openai.com/v1", "gpt-6.1-terra"},
+		{"https://api.openai.com/v1", "gpt-6.2-sol"},
+		{"https://api.openai.com/v1", "gpt-6.2-astra"},
+		{"https://api.openai.com/v1", "gpt-6.3-astra"},
 		{"https://api.x.ai/v1", "grok-4.7"},
 		{"https://api.x.ai/v1", "grok-4.6"},
 		{"https://us.api.x.ai/v1", "grok-4.7"},
@@ -51,6 +61,8 @@ func TestStopWordsAreRefusedBeforeTheNetworkWhereTheVendorRefusesThem(t *testing
 		{"https://ai-gateway.vercel.sh/v1", "spacexai/grok-4.7"},
 		{"https://zenmux.ai/api/v1", "xai/grok-4.7"},
 		{"https://openrouter.ai/api/v1", "openai/o3"},
+		{"https://openrouter.ai/api/v1", "openai/gpt-6.2-sol"},
+		{"http://vllm.internal:8000/v1", "gpt-oss-120b"},
 	} {
 		body, _ := hostCall(t, tc.baseURL, tc.model, llms.WithStopWords([]string{"END"}))
 		assert.Equal(t, []any{"END"}, body["stop"], tc.model)

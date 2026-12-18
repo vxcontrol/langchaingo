@@ -122,6 +122,14 @@ func tableReasoningSupport(model string, p reasoning.Provider) ReasoningSupport 
 		return ReasoningSupport{Known: true, DefaultOn: boolPtr(false)}
 	}
 
+	if p == reasoning.ProviderOpenAI && reasoning.DashScopeQwen4(model) {
+		return ReasoningSupport{
+			Supported: true, Known: true, DefaultOn: boolPtr(true),
+			Efforts:   []ReasoningEffort{ReasoningLow, ReasoningHigh, ReasoningXHigh},
+			Mechanism: ReasoningMechanismAdaptiveAndBudget,
+		}
+	}
+
 	if caps := reasoning.OpenAIReasoningCapsFor(model); caps.Known {
 		return ReasoningSupport{
 			Supported:       true,
