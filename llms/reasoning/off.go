@@ -155,7 +155,7 @@ var magistralSpellings = []string{"magistral", "mistral-medium", "mistral-small"
 
 func disablesByThinkingObject(model string) bool {
 	for _, form := range modelSpellings(model) {
-		if hasGeneration(form, "minimax-m3") {
+		if hasGeneration(form, "minimax-m3") && !hasGeneration(form, "minimax-m3.1-flash") {
 			return true
 		}
 		for _, generation := range []string{
@@ -184,6 +184,9 @@ func openAIOffWire(model string) OffWire {
 	if !IsReasoningModel(model) {
 		return OffOmit // non-reasoning model does not think
 	}
+	if dashScopeKimiDisablesThinking(model) {
+		return OffDisableDashScope
+	}
 	if mandatoryThinking(model) {
 		return OffUnsupported
 	}
@@ -205,6 +208,14 @@ func openAIOffWire(model string) OffWire {
 		return OffUnsupported
 	}
 	return OffEffortNone
+}
+
+func dashScopeKimiDisablesThinking(model string) bool {
+	route := dashScopeGuestRoute(model)
+	if route == "" || strings.HasPrefix(route, "kimi/") {
+		return false
+	}
+	return hasGeneration(route, "kimi-k3")
 }
 
 func ollamaThinksAlways(model string) bool {
@@ -230,6 +241,10 @@ func mandatoryThinking(model string) bool {
 		if strings.HasPrefix(form, "glm-5.3") ||
 			strings.HasPrefix(form, "qvq") ||
 			hasGeneration(form, "glm-5-3") ||
+			hasGeneration(form, "glm-5.4") ||
+			hasGeneration(form, "glm-5-4") ||
+			hasGeneration(form, "minimax-m3.1-flash") ||
+			hasGeneration(form, "minimax-m4") ||
 			form == "grok-build-latest" ||
 			strings.HasPrefix(form, "grok-4.5") ||
 			strings.HasPrefix(form, "grok-4.6") ||

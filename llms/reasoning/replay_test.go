@@ -196,7 +196,7 @@ func TestAnUnlistedVersionReplaysAsTheReleaseItFollows(t *testing.T) {
 		{"kimi-k3.1", "kimi-k3", "api.moonshot.ai", ReplayChat},
 		{"qwen3.9-max", "qwen3.8-max", dashscope, ReplayChat},
 		{"gemini-3.9-flash", "gemini-3.8-flash", "", ReplayGemini},
-		{"glm-5.4", "glm-5.3", "api.z.ai", ReplayChat},
+		{"glm-5.5", "glm-5.4", "api.z.ai", ReplayChat},
 	} {
 		got := ReplayPolicy(on(tc.unlisted, tc.host, tc.api))
 		require.Equal(t, tc.listed, got.Inherits, tc.unlisted)

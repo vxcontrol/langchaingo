@@ -240,7 +240,7 @@ func TestTheClosedEnumReachesALaterGenerationOnlyThroughTheReleaseItFollows(t *t
 	t.Parallel()
 
 	for model, documented := range map[string]string{
-		"glm-5.31": "glm-5.3", "glm-5.4": "glm-5.3", "zai-glm-5-31": "glm-5-3", "zai-glm-5-4": "glm-5-3",
+		"glm-5.31": "glm-5.4", "glm-5.5": "glm-5.4", "zai-glm-5-31": "glm-5-4", "zai-glm-5-5": "glm-5-4",
 		"kimi-k30": "kimi-k3", "kimi-k4": "kimi-k3",
 	} {
 		got, inherited := InheritedModel(model)

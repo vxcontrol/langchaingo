@@ -60,12 +60,29 @@ func (c OpenAIReasoningCaps) ClampEffort(effort string) string {
 // release it follows; a model outside every line returns Known=false and the API
 // arbitrates.
 func OpenAIReasoningCapsFor(model string) OpenAIReasoningCaps {
+	if caps := dashScopeGuestReasoningCaps(model); caps.Known {
+		return caps
+	}
 	for _, form := range modelSpellings(model) {
 		if caps := openAICapsForForm(form); caps.Known {
 			return caps
 		}
 	}
 	return OpenAIReasoningCaps{Known: false}
+}
+
+func dashScopeGuestReasoningCaps(model string) OpenAIReasoningCaps {
+	route := dashScopeGuestRoute(model)
+	if route == "" || strings.HasPrefix(route, "kimi/") {
+		return OpenAIReasoningCaps{}
+	}
+	if hasGeneration(route, "kimi-k3.1-pro") {
+		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high", "max"}}
+	}
+	if hasGeneration(route, "kimi-k3") {
+		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "high", "max"}}
+	}
+	return OpenAIReasoningCaps{}
 }
 
 // OpenAIChatEffort lowers an effort the model takes only on the Responses API to
@@ -122,6 +139,8 @@ func openAICapsForForm(m string) OpenAIReasoningCaps {
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high"}}
 	case hasGeneration(m, "grok-4.3"):
 		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high"}}
+	case miniMaxTunesEffort(m):
+		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high", "xhigh", "max"}}
 	case nonOpenAILowHighMax(m):
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "high", "max"}}
 	case mistralReasons(m):
@@ -141,7 +160,12 @@ func openAIGPT5Base(m string) bool {
 }
 
 func nonOpenAILowHighMax(m string) bool {
-	return hasGeneration(m, "kimi-k3") || hasGeneration(m, "glm-5.3") || hasGeneration(m, "glm-5-3")
+	return hasGeneration(m, "kimi-k3") || hasGeneration(m, "glm-5.3") || hasGeneration(m, "glm-5-3") ||
+		hasGeneration(m, "glm-5.4") || hasGeneration(m, "glm-5-4")
+}
+
+func miniMaxTunesEffort(m string) bool {
+	return hasGeneration(m, "minimax-m3.1-flash") || hasGeneration(m, "minimax-m4")
 }
 
 func openAIGPT56(m string) bool {

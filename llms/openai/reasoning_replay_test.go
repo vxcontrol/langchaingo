@@ -122,7 +122,7 @@ func TestPreservedThinkingGetsBackTheReasoningOfEveryAssistantTurn(t *testing.T)
 func TestMiniMaxGetsBackTheReasoningOfEveryAssistantTurnInThinkTags(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M2.7"} {
+	for _, model := range []string{"MiniMax-M2.7"} {
 		turns := assistantTurnsSent(t, model)
 		require.Len(t, turns, 2, model)
 
@@ -135,6 +135,14 @@ func TestMiniMaxGetsBackTheReasoningOfEveryAssistantTurnInThinkTags(t *testing.T
 	}
 }
 
+func TestMiniMaxM3GetsBackTheReasoningOfEveryAssistantTurnInReasoningContent(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M3"} {
+		assert.Equal(t, []any{"text turn thought", "tool turn thought"}, replayedReasoning(t, model), model)
+	}
+}
+
 func TestMiniMaxTurnThatAlreadyHoldsItsThinkBlockGoesBackAsItIs(t *testing.T) {
 	t.Parallel()
 
@@ -143,7 +151,7 @@ func TestMiniMaxTurnThatAlreadyHoldsItsThinkBlockGoesBackAsItIs(t *testing.T) {
 	textContent := "<think>\n" + textThought + "\n</think>\n\nPONG"
 	toolContent := "<think>\n" + toolThought + "\n</think>\n\nI'll get the current weather for Paris for you."
 
-	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M2.7"} {
+	for _, model := range []string{"MiniMax-M2.7"} {
 		turns := assistantTurnsSentFor(t, model, []llms.MessageContent{
 			llms.TextParts(llms.ChatMessageTypeHuman, "Reply with the single word PONG."),
 			{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
@@ -166,12 +174,31 @@ func TestMiniMaxTurnThatAlreadyHoldsItsThinkBlockGoesBackAsItIs(t *testing.T) {
 			assert.NotContains(t, turn, "reasoning_content", model)
 		}
 	}
+
+	turns := assistantTurnsSentFor(t, "minimax/MiniMax-M3", []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "Reply with the single word PONG."),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.TextPartWithReasoning(textContent, &reasoning.ContentReasoning{Content: textThought}),
+		}},
+		llms.TextParts(llms.ChatMessageTypeHuman, "Call get_weather for Paris."),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.TextPartWithReasoning(toolContent, &reasoning.ContentReasoning{Content: toolThought}),
+			llms.ToolCall{ID: "c1", Type: "function", FunctionCall: &llms.FunctionCall{Name: "f", Arguments: "{}"}},
+		}},
+		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "done"},
+		}},
+	})
+	require.Len(t, turns, 2)
+	assert.Equal(t, textContent, turns[0]["content"])
+	assert.Equal(t, textThought, turns[0]["reasoning_content"])
+	assert.Equal(t, toolThought, turns[1]["reasoning_content"])
 }
 
 func TestMiniMaxTurnWithoutReasoningGoesBackWithoutThinkTags(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M2.7"} {
+	for _, model := range []string{"MiniMax-M2.7"} {
 		turns := assistantTurnsSentFor(t, model, []llms.MessageContent{
 			llms.TextParts(llms.ChatMessageTypeHuman, "first"),
 			llms.TextParts(llms.ChatMessageTypeAI, "summary without reasoning"),
@@ -192,6 +219,22 @@ func TestMiniMaxTurnWithoutReasoningGoesBackWithoutThinkTags(t *testing.T) {
 			assert.NotContains(t, turn, "reasoning_content", model)
 		}
 	}
+
+	turns := assistantTurnsSentFor(t, "minimax/MiniMax-M3", []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "first"),
+		llms.TextParts(llms.ChatMessageTypeAI, "summary without reasoning"),
+		llms.TextParts(llms.ChatMessageTypeHuman, "second"),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.ToolCall{ID: "c1", Type: "function", FunctionCall: &llms.FunctionCall{Name: "f", Arguments: "{}"}},
+		}},
+		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "done"},
+		}},
+	})
+	require.Len(t, turns, 2)
+	assert.Equal(t, "summary without reasoning", turns[0]["content"])
+	assert.Equal(t, "", turns[1]["content"])
+	assert.NotContains(t, turns[0]["content"], "<think>")
 }
 
 func TestOtherVendorsGetBackOnlyTheReasoningOfToolTurns(t *testing.T) {

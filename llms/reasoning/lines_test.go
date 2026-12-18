@@ -143,7 +143,7 @@ func TestAnOpenRouterRouterAliasAnswersEveryTableLikeTheReleaseItLeadsTo(t *test
 		"~openai/gpt-luna-latest": "gpt-6-luna", "~openai/gpt-terra-latest": "gpt-5.6-terra",
 		"~openai/gpt-mini-latest": "gpt-5.4-mini", "~deepseek/deepseek-pro-latest": "deepseek-v4-pro",
 		"~deepseek/deepseek-flash-latest": "deepseek-v4.1-flash", "~deepseek/deepseek-v4-flash-latest": "deepseek-v4-flash",
-		"~moonshotai/kimi-latest": "kimi-k3", "~x-ai/grok-latest": "grok-4.7", "~z-ai/glm-latest": "glm-5.3",
+		"~moonshotai/kimi-latest": "kimi-k3", "~x-ai/grok-latest": "grok-4.7", "~z-ai/glm-latest": "glm-5.4",
 		"~z-ai/glm-flash-latest": "glm-5.3-flash", "~google/gemini-pro-latest": "gemini-3.1-pro-preview",
 		"~google/gemini-flash-latest": "gemini-3.8-flash", "openrouter/~openai/gpt-sol-latest": "gpt-6.1-sol",
 		"~openai/gpt-sol-latest:nitro": "gpt-6.1-sol", "~x-ai/grok-latest:online": "grok-4.7",
@@ -171,12 +171,12 @@ func TestAnUnlistedVersionAnswersEveryTableLikeTheReleaseItFollows(t *testing.T)
 	for name, documented := range map[string]string{
 		"gpt-5.7": "gpt-5.6", "gpt-6.1": "gpt-6.1-sol", "gpt-6.2-sol": "gpt-6.1-sol", "gpt-6.2-astra": "gpt-6-astra",
 		"gpt-5.7-pro": "gpt-5.5-pro", "openai/gpt-5.7": "gpt-5.6",
-		"glm-5.4": "glm-5.3", "glm-6": "glm-5.3", "glm-5.31": "glm-5.3", "glm-5.4-flash": "glm-5.3-flash",
-		"dashscope/glm-5.4": "dashscope/glm-5.3", "dashscope/glm-6": "dashscope/glm-5.3",
-		"zai-glm-5-4": "zai-glm-5-3", "zai-glm-5": "zai-glm-5-3", "zai-glm-latest": "zai-glm-5-3",
+		"glm-6": "glm-5.4", "glm-5.31": "glm-5.4",
+		"dashscope/glm-6": "dashscope/glm-5.4",
+		"zai-glm-5":       "zai-glm-5-3", "zai-glm-latest": "zai-glm-5-3",
 		"kimi-k4": "kimi-k3", "kimi-k2.8": "kimi-k2.6", "moonshot/kimi-k4": "moonshot/kimi-k3",
 		"deepseek-v5": "deepseek-flash", "deepseek-v5-pro": "deepseek-flash", "deepseek/deepseek-v5": "deepseek/deepseek-flash",
-		"minimax-m4": "minimax-m3", "MiniMax-M4": "MiniMax-M3",
+		"minimax-m5": "minimax-m4", "MiniMax-M5": "MiniMax-M4",
 		"qwen3.9-max": "qwen3.8-max", "qwen4-max": "qwen3.8-max", "dashscope/qwen3.9-max": "dashscope/qwen3.8-max",
 		"grok-4.8": "grok-4.7", "grok-5": "grok-4.7",
 		"claude-opus-6": "claude-opus-5-5", "claude-opus-4-10": "claude-opus-4-8", "claude-opus-6[1m]": "claude-opus-5-5",
@@ -266,6 +266,7 @@ func TestAVersionIsReadTheWayItsVendorWritesIt(t *testing.T) {
 		"grok-4.25", "grok-4.20", "grok-4.30", "grok-4.7-latest", "kimi-k3:free", "gemini-2.0-flash-001",
 		"qwen3:32b", "deepseek-v3.1:671b-cloud", "qwen3:30b-a3b", "qwen3:8b-q4_K_M", "qwen3.5:397b-a17b",
 		"qwen3", "qwen3.5", "qwen3:latest", "qwen3.9",
+		"glm-5.4", "zai-glm-5-4", "minimax-m4", "MiniMax-M4", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed",
 	} {
 		documented, inherited := InheritedModel(own)
 		assert.False(t, inherited, "%s reads as %s", own, documented)
@@ -276,10 +277,10 @@ func TestTheReleasesBelowAreWrittenInTheCallersSpelling(t *testing.T) {
 	t.Parallel()
 
 	require.Equal(t, []string{
-		"zai-glm-5.3", "zai-glm-5.2", "zai-glm-5.1", "zai-glm-5", "zai-glm-4.7", "zai-glm-4.6", "zai-glm-4.5",
+		"zai-glm-5.4", "zai-glm-5.3", "zai-glm-5.2", "zai-glm-5.1", "zai-glm-5", "zai-glm-4.7", "zai-glm-4.6", "zai-glm-4.5",
 	}, releasesBelow("zai-glm-6"))
-	require.Equal(t, []string{"glm-5-3", "glm-5-2", "glm-5-1", "glm-5", "glm-4-7", "glm-4-6", "glm-4-5"},
-		releasesBelow("glm-5-4"))
+	require.Equal(t, []string{"glm-5-4", "glm-5-3", "glm-5-2", "glm-5-1", "glm-5", "glm-4-7", "glm-4-6", "glm-4-5"},
+		releasesBelow("glm-5-5"))
 	require.Equal(t, []string{
 		"us.anthropic.claude-opus-5-5", "us.anthropic.claude-opus-5", "us.anthropic.claude-opus-4-8",
 		"us.anthropic.claude-opus-4-7", "us.anthropic.claude-opus-4-6", "us.anthropic.claude-opus-4-5",
@@ -305,15 +306,15 @@ func TestEveryWordALineReadsChangesWhatTheNameFollows(t *testing.T) {
 		"gpt-5.6-pro":                        "gpt-5.5-pro",
 		"gpt-5.7-mini":                       "gpt-5.6",
 		"gpt-5.7-nano":                       "gpt-5.6",
-		"glm-5.4-air":                        "glm-5.3",
-		"glm-5.4-airx":                       "glm-5.3",
-		"glm-5.4-x":                          "glm-5.3",
-		"glm-5.4-flash":                      "glm-5.3-flash",
-		"glm-5.4-flashx":                     "glm-5.3-flashx",
-		"glm-5.4-turbo":                      "glm-5.3",
-		"glm-5.4-fast":                       "glm-5.3",
-		"glm-5.4-prime":                      "glm-5.3",
-		"glm-5.4-preview":                    "glm-5.3",
+		"glm-5.5-air":                        "glm-5.4",
+		"glm-5.5-airx":                       "glm-5.4",
+		"glm-5.5-x":                          "glm-5.4",
+		"glm-5.5-flash":                      "glm-5.4",
+		"glm-5.5-flashx":                     "glm-5.4",
+		"glm-5.5-turbo":                      "glm-5.4",
+		"glm-5.5-fast":                       "glm-5.4",
+		"glm-5.5-prime":                      "glm-5.4",
+		"glm-5.5-preview":                    "glm-5.4",
 		"kimi-k2.1-thinking":                 "kimi-k2-thinking",
 		"kimi-k2.8-code":                     "kimi-k2.7-code",
 		"kimi-k3.1-highspeed":                "kimi-k3",
@@ -322,7 +323,7 @@ func TestEveryWordALineReadsChangesWhatTheNameFollows(t *testing.T) {
 		"deepseek-v4.2-pro":                  "deepseek-flash",
 		"deepseek-v4.2-preview":              "deepseek-flash",
 		"deepseek-v4.2-exp":                  "deepseek-flash",
-		"minimax-m3.2-flash":                 "minimax-m3.1-flash-preview",
+		"minimax-m3.2-flash":                 "minimax-m3.1-flash",
 		"minimax-m2.8-highspeed":             "minimax-m2.7",
 		"minimax-m2.8-stable":                "minimax-m2.7",
 		"minimax-m3.2-preview":               "minimax-m3",
@@ -463,7 +464,7 @@ func TestADocumentedIDReadsAsItsLineAndVersionOnEveryHost(t *testing.T) {
 		}},
 		{"kimi-k2.7-code", modelLine{"kimi", "code", "", "2.7"}, []string{"moonshot/kimi-k2.7-code"}},
 		{"MiniMax-M2-her", modelLine{"minimax", "her", "", "2.0"}, []string{"minimax/MiniMax-M2-her"}},
-		{"MiniMax-M3.1-Flash-Preview", modelLine{"minimax", "flash", "", "3.1"}, []string{"minimax/MiniMax-M3.1-Flash-Preview"}},
+		{"MiniMax-M3.1-Flash", modelLine{"minimax", "flash", "", "3.1"}, []string{"minimax/MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash-Preview"}},
 		{"deepseek-v4-pro", modelLine{"deepseek", "", "pro", "4.0"}, []string{
 			"deepseek/deepseek-v4-pro", "dashscope/deepseek-v4-pro", "deepseek-v4-pro:cloud",
 			"deepseek-ai/DeepSeek-V4-Pro:together",

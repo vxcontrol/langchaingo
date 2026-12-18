@@ -37,6 +37,7 @@ var vendorHosts = map[string]Vendor{
 	"cn-hongkong.dashscope.aliyuncs.com": VendorDashScope,
 	"maas.qwencloudapi.com":              VendorDashScope,
 	"api.minimax.io":                     VendorMiniMax,
+	"api-us.minimax.io":                  VendorMiniMax,
 	"api.minimax.cn":                     VendorMiniMax,
 	"api.minimaxi.com":                   VendorMiniMax,
 }

@@ -62,12 +62,12 @@ func dashScopeTakesNoJSONSchema(route string) bool {
 }
 
 var dashScopeGuestJSONObject = []string{
-	"kimi-k3", "kimi-k2-thinking", "glm-5.1", "glm-5", "glm-4.7", "glm-4.6", "deepseek-v4-pro", "deepseek-v4-flash",
+	"kimi-k3.1-pro", "kimi-k3", "kimi-k2-thinking", "glm-5.1", "glm-5", "glm-4.7", "glm-4.6", "deepseek-v4-pro", "deepseek-v4-flash",
 	"deepseek-v4.1-flash",
 }
 
 var qwenCloudGuestJSONObject = []string{
-	"kimi-k3", "glm-5.1", "glm-5", "deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-flash-0731",
+	"kimi-k3.1-pro", "kimi-k3", "glm-5.1", "glm-5", "deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-flash-0731",
 }
 
 func DashScopeTakesNoJSONObject(model, host string) bool {
@@ -163,7 +163,7 @@ func DashScopeGuestEffort(route, effort string) string {
 	switch {
 	case !ok:
 		return effort
-	case dashScopeGuestRoute(route) == "kimi/kimi-k3":
+	case dashScopeGuestRoute(route) == "kimi/kimi-k3" || strings.HasPrefix(dashScopeGuestRoute(route), "kimi/kimi-k3.1-pro"):
 		return "max"
 	case strings.HasPrefix(rest, "deepseek-v4") && effort == "minimal":
 		return "low"
@@ -224,7 +224,8 @@ func DashScopeTakesNoRepetitionPenalty(model string) bool {
 }
 
 func dashScopeGLM53(model string) bool {
-	return hasGeneration(dashScopeGuestSpelling(model), "glm-5.3")
+	guest := dashScopeGuestSpelling(model)
+	return hasGeneration(guest, "glm-5.3") || hasGeneration(guest, "glm-5.4")
 }
 
 // DashScopeTakesThinkingBudget reports whether Model Studio caps the model's
