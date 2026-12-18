@@ -19,8 +19,22 @@ func baseModelName(model string) string {
 	return m
 }
 
+func gemini4Product(m string) string {
+	rest, ok := strings.CutPrefix(m, "gemini-4-")
+	if !ok {
+		return ""
+	}
+	product, _, _ := strings.Cut(rest, "-")
+	product, _, _ = strings.Cut(product, ":")
+	switch product {
+	case "carbon", "hydrogen", "neon", "helium":
+		return product
+	}
+	return ""
+}
+
 func GeminiRejectsAssistantPrefill(model string) bool {
-	m := routedName(model)
+	m := documentedAlias(routedName(model))
 	major, minor, ok := generationAfter("gemini-", m)
 	switch {
 	case !ok:
@@ -33,7 +47,7 @@ func GeminiRejectsAssistantPrefill(model string) bool {
 }
 
 func GeminiTakesNoCandidatesOrPenalties(model string) bool {
-	m := routedName(model)
+	m := documentedAlias(routedName(model))
 	if major, _, ok := generationAfter("gemini-", m); ok {
 		return major >= 3
 	}
@@ -55,7 +69,7 @@ func hasFamily(model, family string) bool {
 }
 
 // GeminiSupportsThinking reports whether the model belongs to a Google thinking
-// family: Gemini 2.5, Gemini 3.x, or Gemma 4.
+// family: Gemini 2.5, Gemini 3.x, Gemini 4, or Gemma 4.
 func GeminiSupportsThinking(model string) bool {
 	m := baseModelName(model)
 	if geminiNonChatSurface(m) {
@@ -63,6 +77,7 @@ func GeminiSupportsThinking(model string) bool {
 	}
 	return hasFamily(m, "gemini-2.5") ||
 		hasFamily(m, "gemini-3") ||
+		gemini4Product(m) != "" ||
 		hasFamily(m, "gemma-4") ||
 		geminiUnversionedThinking(m)
 }
@@ -84,10 +99,11 @@ func geminiUnversionedThinking(model string) bool {
 }
 
 // GeminiUsesThinkingLevel reports whether the model uses the qualitative
-// thinking_level control (Gemini 3.x), where thinking_budget is deprecated,
-// instead of a token budget. Gemini 3 also recommends running at temperature 1.0.
+// thinking_level control (Gemini 3.x and Gemini 4), where thinking_budget is
+// deprecated, instead of a token budget.
 func GeminiUsesThinkingLevel(model string) bool {
-	return hasFamily(baseModelName(model), "gemini-3")
+	m := baseModelName(model)
+	return hasFamily(m, "gemini-3") || gemini4Product(m) != ""
 }
 
 // GeminiThinkingLevels returns the thinking levels Google documents for a model
@@ -95,6 +111,14 @@ func GeminiUsesThinkingLevel(model string) bool {
 // level is documented, nil means no narrower set is recorded.
 func GeminiThinkingLevels(model string) []string {
 	m := baseModelName(model)
+	switch gemini4Product(m) {
+	case "carbon":
+		return []string{"low", "medium", "high"}
+	case "hydrogen", "neon":
+		return []string{"low", "medium", "high", "xhigh"}
+	case "helium":
+		return []string{"minimal", "low", "medium", "high", "xhigh"}
+	}
 	image := strings.Contains(m, "-image")
 	switch {
 	case image && hasFamily(m, "gemini-3.1-flash"):
@@ -111,7 +135,7 @@ func GeminiThinkingLevels(model string) []string {
 // levels for the model, so an explicit budget has to travel as a level.
 func GeminiTakesNoThinkingBudget(model string) bool {
 	m := baseModelName(model)
-	return strings.Contains(m, "-image") && hasFamily(m, "gemini-3")
+	return gemini4Product(m) != "" || strings.Contains(m, "-image") && hasFamily(m, "gemini-3")
 }
 
 // GeminiAcceptsMinimalLevel reports whether the model takes thinking_level
@@ -119,7 +143,13 @@ func GeminiTakesNoThinkingBudget(model string) bool {
 // to LOW, so extending this set means measuring first, not guessing.
 func GeminiAcceptsMinimalLevel(model string) bool {
 	m := baseModelName(model)
-	if !GeminiUsesThinkingLevel(m) || strings.Contains(m, "pro") {
+	if !GeminiUsesThinkingLevel(m) {
+		return false
+	}
+	if product := gemini4Product(m); product != "" {
+		return product == "helium"
+	}
+	if strings.Contains(m, "pro") {
 		return false
 	}
 	for _, family := range []string{"gemini-3.1", "gemini-3.5", "gemini-3.6"} {
@@ -159,7 +189,7 @@ func GeminiCanDisable(model string) bool {
 	if GeminiThinkingOffByDefault(m) {
 		return true
 	}
-	if hasFamily(m, "gemini-3") {
+	if GeminiUsesThinkingLevel(m) {
 		return GeminiAcceptsMinimalLevel(m)
 	}
 	if hasFamily(m, "gemini-2.5") && strings.Contains(m, "pro") {
@@ -192,6 +222,16 @@ func GeminiBudgetRange(model string) (minimum, maximum int, known bool) {
 	default:
 		return 0, 0, false
 	}
+}
+
+func GeminiNonStreamingOutputLimit(model string) int {
+	switch gemini4Product(baseModelName(model)) {
+	case "carbon":
+		return 32768
+	case "hydrogen", "neon", "helium":
+		return 65536
+	}
+	return 0
 }
 
 func GeminiServesNoFunctionCalling(model string) bool {

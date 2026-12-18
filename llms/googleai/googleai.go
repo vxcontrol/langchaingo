@@ -211,6 +211,7 @@ func (g *GoogleAI) GenerateContent(
 	rules.fitSampling(warn, opts, config)
 	dropWhatTheModelDoesNotTake(warn, opts.GetModel(), opts, config,
 		g.client.ClientConfig().Backend == genai.BackendVertexAI)
+	clampNonStreamingOutputLimit(warn, opts.GetModel(), opts, config)
 	rules.addInherited(warn)
 
 	var response *llms.ContentResponse
@@ -1246,6 +1247,26 @@ func dropWhatTheModelDoesNotTake(
 	config.CandidateCount, config.FrequencyPenalty, config.PresencePenalty = 0, nil, nil
 }
 
+func clampNonStreamingOutputLimit(
+	warn *llms.Warnings, model string, opts llms.CallOptions, config *genai.GenerateContentConfig,
+) {
+	if opts.StreamingFunc != nil {
+		return
+	}
+	limit := reasoning.GeminiNonStreamingOutputLimit(model)
+	if limit <= 0 || int(config.MaxOutputTokens) <= limit {
+		return
+	}
+	asked := opts.GetMaxTokens()
+	config.MaxOutputTokens = int32(limit)
+	warn.Add(llms.Warning{
+		Kind: llms.WarningClamp, Option: "WithMaxTokens", Model: model,
+		Asked:  strconv.Itoa(asked),
+		Sent:   strconv.Itoa(limit),
+		Reason: "a non-streaming call to this model accepts at most " + strconv.Itoa(limit) + " output tokens",
+	})
+}
+
 func convertToFloat32Pointer(f *float64) *float32 {
 	if f == nil {
 		return nil
@@ -1386,8 +1407,6 @@ func checkEmptyStream(
 }
 
 // thinkingLevelForEffort maps a reasoning effort to a Gemini thinking_level.
-// xhigh/max collapse to HIGH (the top level); an unset effort returns empty so
-// the caller falls back to a budget or the model default.
 func thinkingLevelForEffort(model string, effort llms.ReasoningEffort) genai.ThinkingLevel {
 	level := levelForEffort(model, effort)
 	levels := reasoning.GeminiThinkingLevels(model)
@@ -1403,11 +1422,14 @@ func thinkingLevelForEffort(model string, effort llms.ReasoningEffort) genai.Thi
 	return accepted
 }
 
+const geminiThinkingLevelXHigh genai.ThinkingLevel = "XHIGH"
+
 var geminiLevelRank = map[string]int{
 	string(genai.ThinkingLevelMinimal): 0,
 	string(genai.ThinkingLevelLow):     1,
 	string(genai.ThinkingLevelMedium):  2,
 	string(genai.ThinkingLevelHigh):    3,
+	string(geminiThinkingLevelXHigh):   4,
 }
 
 func levelForEffort(model string, effort llms.ReasoningEffort) genai.ThinkingLevel {
@@ -1421,7 +1443,12 @@ func levelForEffort(model string, effort llms.ReasoningEffort) genai.ThinkingLev
 		return genai.ThinkingLevelLow
 	case llms.ReasoningMedium:
 		return genai.ThinkingLevelMedium
-	case llms.ReasoningHigh, llms.ReasoningXHigh, llms.ReasoningMax:
+	case llms.ReasoningHigh:
+		return genai.ThinkingLevelHigh
+	case llms.ReasoningXHigh, llms.ReasoningMax:
+		if slices.Contains(reasoning.GeminiThinkingLevels(model), "xhigh") {
+			return geminiThinkingLevelXHigh
+		}
 		return genai.ThinkingLevelHigh
 	default:
 		return ""

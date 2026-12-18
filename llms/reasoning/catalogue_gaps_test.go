@@ -603,6 +603,12 @@ func TestGeminiThinkingLevelsFollowTheVendorTable(t *testing.T) {
 		"gemini-3.1-pro-preview":         nil,
 		"gemini-3-flash-preview":         nil,
 		"gemini-2.5-flash":               nil,
+		"gemini-4-carbon":                {"low", "medium", "high"},
+		"gemini-4-argon":                 {"low", "medium", "high"},
+		"gemini-4-hydrogen":              {"low", "medium", "high", "xhigh"},
+		"gemini-4-neon":                  {"low", "medium", "high", "xhigh"},
+		"gemini-4-helium":                {"minimal", "low", "medium", "high", "xhigh"},
+		"gemini-helium":                  {"minimal", "low", "medium", "high", "xhigh"},
 	} {
 		if got := GeminiThinkingLevels(model); !slices.Equal(got, want) || (got == nil) != (want == nil) {
 			t.Errorf("GeminiThinkingLevels(%q) = %#v, want %#v", model, got, want)

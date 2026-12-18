@@ -95,7 +95,8 @@ func tableAnswers(model string) map[string]any {
 		"DashScopeBudgetSharesAnswerLimit": DashScopeBudgetSharesAnswerLimit, "DashScopeTakesNoTopK": DashScopeTakesNoTopK,
 		"DashScopeTakesNoRepetitionPenalty": DashScopeTakesNoRepetitionPenalty,
 		"DashScopeTakesThinkingBudget":      DashScopeTakesThinkingBudget,
-		"GeminiCanDisable":                  GeminiCanDisable, "GeminiSupportsThinking": GeminiSupportsThinking,
+		"GeminiAcceptsMinimalLevel":         GeminiAcceptsMinimalLevel, "GeminiCanDisable": GeminiCanDisable,
+		"GeminiSupportsThinking": GeminiSupportsThinking, "GeminiTakesNoThinkingBudget": GeminiTakesNoThinkingBudget,
 		"GeminiUsesThinkingLevel": GeminiUsesThinkingLevel, "GrokFamily": GrokFamily, "IsReasoningModel": IsReasoningModel,
 		"LikelyReasoningModel": LikelyReasoningModel, "OpenAIThinkingOptIn": OpenAIThinkingOptIn,
 		"QwenThinkingEnabledByFlag": QwenThinkingEnabledByFlag, "QwenThinkingOffByFlag": QwenThinkingOffByFlag,
@@ -113,6 +114,7 @@ func tableAnswers(model string) map[string]any {
 	answers["EffortWithTools"] = EffortWithTools(model)
 	answers["OpenAIReasoningCapsFor"] = OpenAIReasoningCapsFor(model)
 	answers["GeminiThinkingLevels"] = GeminiThinkingLevels(model)
+	answers["GeminiNonStreamingOutputLimit"] = GeminiNonStreamingOutputLimit(model)
 	for _, p := range []Provider{ProviderOpenAI, ProviderAnthropic, ProviderBedrock, ProviderGoogleAI, ProviderOllama} {
 		answers[fmt.Sprint("ResolveOff/", p)] = ResolveOff(model, p)
 		answers[fmt.Sprint("ClaudeEffortsFor/", p)] = ClaudeEffortsFor(model, p)
@@ -145,8 +147,11 @@ func TestAnOpenRouterRouterAliasAnswersEveryTableLikeTheReleaseItLeadsTo(t *test
 		"~deepseek/deepseek-flash-latest": "deepseek-v4.1-flash", "~deepseek/deepseek-v4-flash-latest": "deepseek-v4-flash",
 		"~moonshotai/kimi-latest": "kimi-k3", "~x-ai/grok-latest": "grok-4.7", "~z-ai/glm-latest": "glm-5.3",
 		"~z-ai/glm-flash-latest": "glm-5.3-flash", "~google/gemini-pro-latest": "gemini-3.1-pro-preview",
-		"~google/gemini-flash-latest": "gemini-3.8-flash", "openrouter/~openai/gpt-sol-latest": "gpt-6.1-sol",
-		"~openai/gpt-sol-latest:nitro": "gpt-6.1-sol", "~x-ai/grok-latest:online": "grok-4.7",
+		"~google/gemini-flash-latest":  "gemini-3.8-flash",
+		"~google/gemini-carbon-latest": "gemini-4-carbon", "~google/gemini-hydrogen-latest": "gemini-4-hydrogen",
+		"~google/gemini-neon-latest": "gemini-4-neon", "~google/gemini-helium-latest": "gemini-4-helium",
+		"openrouter/~openai/gpt-sol-latest": "gpt-6.1-sol",
+		"~openai/gpt-sol-latest:nitro":      "gpt-6.1-sol", "~x-ai/grok-latest:online": "grok-4.7",
 	} {
 		route := alias[:strings.LastIndex(alias, "/")+1]
 		assert.Equal(t, tableAnswers(route+target), tableAnswers(alias), alias)
@@ -183,6 +188,10 @@ func TestAnUnlistedVersionAnswersEveryTableLikeTheReleaseItFollows(t *testing.T)
 		"gemini-4-pro": "gemini-3.1-pro-preview", "gemini-4-flash": "gemini-3.8-flash",
 		"models/gemini-4-pro": "gemini-3.1-pro-preview", "gemini-pro-latest": "gemini-3.1-pro-preview",
 		"gemini-3.9-flash-lite": "gemini-3.5-flash-lite", "gemma-5": "gemma-4-26b-a4b-it",
+		"gemini-4.1-carbon": "gemini-4-carbon", "gemini-4.1-hydrogen": "gemini-4-hydrogen",
+		"gemini-4.1-neon": "gemini-4-neon", "gemini-4.1-helium": "gemini-4-helium",
+		"gemini-5-carbon": "gemini-4-carbon", "gemini-4-argon": "gemini-4-carbon",
+		"gemini-helium": "gemini-4-helium",
 	} {
 		_, release := splitModelName(documented)
 		followed, inherited := InheritedModel(name)
@@ -473,6 +482,42 @@ func TestADocumentedIDReadsAsItsLineAndVersionOnEveryHost(t *testing.T) {
 		{"grok-4-0709", modelLine{"grok", "", "", "4.0"}, []string{"xai/grok-4-0709"}},
 		{"grok-4.3", modelLine{"grok", "", "", "4.3"}, []string{"xai/grok-4.3", "xai.grok-4.3"}},
 		{"grok-4.6", modelLine{"grok", "", "", "4.6"}, []string{"xai/grok-4.6", "us.xai.grok-4.6"}},
+	} {
+		got, ok := lineOf(tc.id)
+		require.True(t, ok, "%s is read into no line", tc.id)
+		assert.Equal(t, tc.want, got, tc.id)
+		documented, inherited := InheritedModel(tc.id)
+		assert.False(t, inherited && documented != tc.id, "%s is documented, yet follows %s", tc.id, documented)
+		for _, host := range tc.hosts {
+			got, ok := lineOf(host)
+			assert.True(t, ok, "%s, the host spelling of %s, is read into no line", host, tc.id)
+			assert.Equal(t, tc.want, got, "%s, the host spelling of %s", host, tc.id)
+		}
+	}
+}
+
+func TestGemini4DocumentedIDsReadAsTheirLineOnEveryHost(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		id    string
+		want  modelLine
+		hosts []string
+	}{
+		{"gemini-4-carbon", modelLine{"gemini", "carbon", "", "4.0"}, []string{
+			"models/gemini-4-carbon", "google/gemini-4-carbon", "gemini-4-carbon-preview", "gemini-4-carbon-2026-11-10",
+			"gemini-4-argon", "models/gemini-4-argon", "google/gemini-4-argon", "gemini-4-argon-001",
+		}},
+		{"gemini-4-hydrogen", modelLine{"gemini", "hydrogen", "", "4.0"}, []string{
+			"models/gemini-4-hydrogen", "google/gemini-4-hydrogen", "gemini-4-hydrogen-preview", "gemini-4-hydrogen-2026-11-12",
+		}},
+		{"gemini-4-neon", modelLine{"gemini", "neon", "", "4.0"}, []string{
+			"models/gemini-4-neon", "google/gemini-4-neon", "gemini-4-neon-preview", "gemini-4-neon-2026-11-18",
+		}},
+		{"gemini-4-helium", modelLine{"gemini", "helium", "", "4.0"}, []string{
+			"models/gemini-4-helium", "google/gemini-4-helium", "gemini-4-helium-preview", "gemini-4-helium-001",
+			"gemini-helium", "models/gemini-helium", "google/gemini-helium", "gemini-helium-preview",
+		}},
 	} {
 		got, ok := lineOf(tc.id)
 		require.True(t, ok, "%s is read into no line", tc.id)

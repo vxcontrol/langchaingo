@@ -92,6 +92,9 @@ func New(ctx context.Context, opts ...Option) (*GoogleAI, error) {
 		}
 		config.HTTPOptions.BaseURL = baseURL
 	}
+	if config.Backend == genai.BackendGeminiAPI {
+		config.HTTPOptions.APIVersion = "v1beta"
+	}
 
 	client, err := genai.NewClient(ctx, config)
 	if err != nil {
