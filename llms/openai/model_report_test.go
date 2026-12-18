@@ -362,6 +362,44 @@ func TestAMistralModelTheAPIReportsAsReasoningIsSentReasoningEffort(t *testing.T
 	assert.NotContains(t, body, "reasoning_effort", "the tables take an unlisted Mistral model for one that does not reason")
 }
 
+func TestAnUnlistedMistralModelTakesTheEffortsItsCardLists(t *testing.T) {
+	t.Parallel()
+
+	card := func(id string, efforts ...string) *vendorModelAPI {
+		body, err := json.Marshal(map[string]any{
+			"id": id, "object": "model", "capabilities": map[string]bool{"reasoning": true}, "reasoning_efforts": efforts,
+		})
+		require.NoError(t, err)
+		return &vendorModelAPI{answers: map[string]string{"/v1/models/" + id: string(body)}}
+	}
+
+	api := card("mistral-5-flash", "low", "high", "max")
+	llm := api.llm(t, mistralHostURL, "mistral-5-flash")
+	for asked, sent := range map[llms.ReasoningEffort]string{
+		llms.ReasoningLow: "low", llms.ReasoningHigh: "high", llms.ReasoningMax: "max", llms.ReasoningMedium: "low",
+	} {
+		body, warnings := api.ask(t, llm, llms.WithReasoning(asked, 0))
+		assert.Equal(t, sent, body["reasoning_effort"], asked)
+		assert.Equal(t, sent != string(asked), warnings["WithReasoning"].Kind == llms.WarningClamp, asked)
+	}
+	body, _ := api.ask(t, llm)
+	assert.NotContains(t, body, "reasoning_effort")
+	body, _, err := api.send(t, llm, []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, llms.WithReasoningDisabled())
+	var refusal *reasoning.ErrReasoningOffUnsupported
+	require.ErrorAs(t, err, &refusal, "the card lists no none")
+	assert.Nil(t, body)
+
+	api = card("mistral-6-large", "none", "high")
+	body, warnings := api.ask(t, api.llm(t, mistralHostURL, "mistral-6-large"), llms.WithReasoningDisabled())
+	assert.Equal(t, "none", body["reasoning_effort"])
+	assert.NotContains(t, warnings, "WithReasoningDisabled", "the card lists none")
+
+	const tuned = "ft:mistral-small-2610:hotel-desk:20261012"
+	api = card(tuned, "none", "high")
+	body, _ = api.ask(t, api.llm(t, mistralHostURL, tuned), llms.WithReasoning(llms.ReasoningHigh, 0))
+	assert.Equal(t, "high", body["reasoning_effort"], "a fine-tune takes what its own card reports")
+}
+
 func TestAReasoningMistralModelOutsideTheOmissionFamilyIsSwitchedOffWithNone(t *testing.T) {
 	t.Parallel()
 

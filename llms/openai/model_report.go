@@ -74,11 +74,15 @@ func (o *LLM) mistralReport(ctx context.Context, model string) (vendorReport, er
 		Capabilities *struct {
 			Reasoning bool `json:"reasoning"`
 		} `json:"capabilities"`
+		ReasoningEfforts []string `json:"reasoning_efforts"`
 	}
 	if err := o.client.GetJSON(ctx, "/models/"+url.PathEscape(model), &m); err != nil || m.Capabilities == nil {
 		return vendorReport{}, err
 	}
-	return vendorReport{thinks: &m.Capabilities.Reasoning}, nil
+	return vendorReport{
+		thinks:  &m.Capabilities.Reasoning,
+		efforts: m.ReasoningEfforts, effortsReported: m.Capabilities.Reasoning && len(m.ReasoningEfforts) > 0,
+	}, nil
 }
 
 type vendorRules struct {
@@ -123,7 +127,7 @@ func (r *vendorRules) thinksNever() bool {
 }
 
 func (r *vendorRules) mistralReasons() bool {
-	if r == nil || !reasoning.ServedByMistral(r.model) || reasoning.IsReasoningModel(r.model) {
+	if r == nil || r.vendor != reasoning.VendorMistral || reasoning.IsReasoningModel(r.model) {
 		return false
 	}
 	thinks, _ := r.thinks()
