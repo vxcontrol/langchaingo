@@ -114,7 +114,7 @@ func TestGptOssEffortCollapsesOntoThreeLevels(t *testing.T) {
 }
 
 func TestAlwaysReasoningModelCannotExpressOffOnAnyDoor(t *testing.T) {
-	for _, model := range []string{"us.xai.grok-4.6", "xai.grok-4.6"} {
+	for _, model := range []string{"us.xai.grok-4.6", "xai.grok-4.6", "us.amazon.ergo-1.0", "global.amazon.ergo-1.0"} {
 		for _, p := range []Provider{ProviderBedrock, ProviderOpenAI} {
 			if got := ResolveOff(model, p); got != OffUnsupported {
 				t.Errorf("ResolveOff(%s, %v) = %v, want OffUnsupported — omitting leaves thinking on",
@@ -146,6 +146,10 @@ func TestMechanismSeparatesTheBedrockFamilies(t *testing.T) {
 		{"zai.glm-4.7", false, MechanismNone},
 		{"zai.glm-4.7-flash", false, MechanismNone},
 		{"zai.glm-5", false, MechanismNone},
+		{"us.zai.glm-5.3", false, MechanismGLMEffort},
+		{"us.zai.glm-5.4", false, MechanismGLMEffort},
+		{"us.moonshotai.kimi-k3.1", false, MechanismNone},
+		{"us.amazon.ergo-1.0", false, MechanismNone},
 		{"minimax.minimax-m2", false, MechanismNone},
 		{"minimax.minimax-m2.1", false, MechanismNone},
 		{"minimax.minimax-m2.5", false, MechanismNone},

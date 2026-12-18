@@ -168,6 +168,9 @@ func TestNoConverseLayoutPlacesNoPoints(t *testing.T) {
 	marks, _ = converseCacheMarksFor(t, "us.deepseek.r1-v1:0", converseLoop(3), nil, llms.WithCacheLayout(llms.CacheLayoutGrowing))
 	require.Empty(t, marks.system, "a model Bedrock does not cache")
 	require.Empty(t, marks.points)
+
+	marks, _ = converseCacheMarksFor(t, "us.amazon.ergo-1.0", converseLoop(3), auto, llms.WithCacheLayout(llms.CacheLayoutGrowing))
+	require.Empty(t, marks.points, "Ergo takes a cache point in system and tools only")
 }
 
 const growingConverseModel = "anthropic.claude-sonnet-4-5-20250929-v1:0"

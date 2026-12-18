@@ -291,6 +291,13 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 				familyFields = converseGptOssFields{ReasoningEffort: effort}
 			}
 		}
+		setGLM := func() {
+			if input.ReasoningConfig.DelegatesDepth() {
+				return
+			}
+			effort := reasoning.BedrockGLMEffort(input.ModelID, string(input.ReasoningConfig.GetEffort(maxTokens)))
+			familyFields = converseGptOssFields{ReasoningEffort: effort}
+		}
 		switch reasoning.ResolveMechanism(input.ModelID, input.ReasoningConfig.Adaptive,
 			isAnthropicModelID(input.ModelID), c.supportsReasoning(input.ModelID)) {
 		case reasoning.MechanismAdaptive:
@@ -310,6 +317,8 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 			setGrok()
 		case reasoning.MechanismGptOssEffort:
 			setGptOss()
+		case reasoning.MechanismGLMEffort:
+			setGLM()
 		}
 		if additionalModelFields.Thinking != nil {
 			if budget := additionalModelFields.Thinking.BudgetTokens; budget > 0 {

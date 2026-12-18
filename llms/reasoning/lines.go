@@ -15,6 +15,9 @@ func InheritedModel(model string) (string, bool) {
 	if _, id, ok := claudeID(claudeName(model)); ok {
 		return inheritClaude(id)
 	}
+	if bedrockLists(model) {
+		return "", false
+	}
 	_, bare := splitModelName(model)
 	return inheritLine(bare)
 }
@@ -30,8 +33,8 @@ var claudeReleases = map[string][]generation{
 		only(5, 0, "claude-sonnet-5"), only(5, 5, "claude-sonnet-5-5"),
 	},
 	"haiku":  {only(4, 5, "claude-haiku-4-5"), only(5, 5, "claude-haiku-5-5")},
-	"fable":  {only(5, 0, "claude-fable-5"), only(5, 1, "claude-fable-5-1")},
-	"mythos": {only(5, 0, "claude-mythos-5"), only(5, 1, "claude-mythos-5-1")},
+	"fable":  {only(5, 0, "claude-fable-5"), only(5, 1, "claude-fable-5-1"), only(5, 2, "claude-fable-5-2")},
+	"mythos": {only(5, 0, "claude-mythos-5"), only(5, 1, "claude-mythos-5-1"), only(5, 2, "claude-mythos-5-2")},
 }
 
 func claudeVersion(canonical string) (tier string, major, minor int, ok bool) {

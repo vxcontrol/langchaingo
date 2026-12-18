@@ -21,8 +21,8 @@ bedrock	us.anthropic.claude-opus-5-5	true	true	true	true	1	low,medium,high,xhigh
 bedrock	us.anthropic.claude-sonnet-5-5	true	true	false	true	1	low,medium,high,xhigh,max	true	between-tools-claude	0	false	-
 bedrock	us.anthropic.claude-haiku-5-5	true	true	false	true	1	low,medium,high,xhigh,max	true	disable-claude	0	false	-
 bedrock	us.anthropic.claude-opus-5	true	true	false	true	1	low,medium,high,xhigh,max	true	disable-claude	0	false	-
-bedrock	us.anthropic.claude-fable-5-1	true	true	true	true	1	low,medium,high	true	unsupported	0	false	-
-bedrock	us.anthropic.claude-fable-5	true	true	true	true	1	low,medium,high	true	unsupported	0	false	-
+bedrock	us.anthropic.claude-fable-5-1	true	true	true	true	1	low,medium,high,xhigh,max	true	unsupported	0	false	-
+bedrock	us.anthropic.claude-fable-5	true	true	true	true	1	low,medium,high,xhigh,max	true	unsupported	0	false	-
 bedrock	us.anthropic.claude-opus-4-8	true	true	false	true	1	low,medium,high,xhigh,max	false	omit	0	false	-
 bedrock	us.anthropic.claude-opus-4-7	true	true	false	true	1	low,medium,high,xhigh,max	false	omit	0	false	-
 bedrock	us.anthropic.claude-sonnet-5	true	true	false	true	1	low,medium,high,xhigh,max	true	disable-claude	0	false	-

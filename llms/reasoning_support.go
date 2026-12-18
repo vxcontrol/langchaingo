@@ -118,6 +118,10 @@ func tableReasoningSupport(model string, p reasoning.Provider) ReasoningSupport 
 		return levelOnlySupport(model, p, reasoning.NovaEfforts(), false)
 	}
 
+	if efforts := reasoning.BedrockGLMEfforts(model); p == reasoning.ProviderBedrock && len(efforts) > 0 {
+		return levelOnlySupport(model, p, efforts, true)
+	}
+
 	if p == reasoning.ProviderBedrock && reasoning.IsBedrockNonReasoningModel(model) {
 		return ReasoningSupport{Known: true, DefaultOn: boolPtr(false)}
 	}

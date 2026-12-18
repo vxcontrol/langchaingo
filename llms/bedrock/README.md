@@ -170,13 +170,14 @@ configuration on this platform. The rest carry nothing.
   Nova 2 Pro, Micro and Sonic do not get it
 - xAI Grok 4.x — `reasoning.effort` in `additionalModelRequestFields`
 - OpenAI GPT OSS 120B and 20B — `reasoning_effort` in `additionalModelRequestFields`
+- Z.AI GLM 5.3 and 5.4 — `reasoning_effort` in `additionalModelRequestFields`
 
 **Legacy API** (InvokeModel) — a thinking configuration is sent for:
 - Claude: Fable 5, Opus 5/4.8/4.7/4.6/4.5, Sonnet 5/4.6/4.5, Haiku 5.5/4.5 — `thinking` in the
   Anthropic body
 - Amazon Nova 2 Lite — `reasoningConfig` inside `inferenceConfig`
 
-**Models that take no reasoning configuration here**: Moonshot Kimi K2-Thinking, MiniMax M2/M2.1/M2.5, DeepSeek R1, NVIDIA Nemotron 3 Super, Qwen3 32B, Magistral Small. AWS documents no reasoning field for them, so a `WithReasoning` call on them changes nothing on the wire.
+**Models that take no reasoning configuration here**: Moonshot Kimi K2-Thinking, MiniMax M2/M2.1/M2.5, DeepSeek R1, NVIDIA Nemotron 3 Super, Qwen3 32B, Magistral Small. AWS documents no reasoning field for them, so a `WithReasoning` call on them changes nothing on the wire. Neither does it on Amazon Ergo-1.0, which reasons at one fixed depth, nor on Kimi K3 and K3.1, whose cards ask for the effort through any API but Converse; `Warnings` reports the level as dropped.
 
 **Z-AI GLM 4.7/4.7 Flash/5** are not reasoning models here: their AWS model cards
 document neither reasoning nor a field that controls it, `ReasoningSupportFor`
@@ -189,15 +190,15 @@ Claude thinking is not a single flag — the generation resolves adaptive vs. bu
 thinking from the model via the shared `llms/reasoning` capability tables (the same
 source of truth used by the first-party Anthropic provider):
 
-- **Adaptive-only** (Opus 4.7/4.8/5, Sonnet 5, Haiku 5.5, Fable 5): `thinking.type=adaptive` + `output_config.effort` when the call names an effort (without one the model's own default applies); budget thinking and sampling params are rejected. AWS lists `xhigh` for Opus 5, Opus 4.6 and Haiku 5.5 and Anthropic does not list it for Opus 4.6, so the door sends `xhigh` to Opus 5 and Haiku 5.5 only; `max` goes to Opus 5, Opus 4.6, Sonnet 4.6 and Haiku 5.5; a higher effort on any other Claude model, Opus 5.5 and Sonnet 5.5 included, is lowered to the top level it takes, with a warning. Opus 5, Sonnet 5, Haiku 5.5 and Fable 5 think by default (Opus 5 is a breaking change from Opus 4.8, which defaults off). `WithReasoningDisabled()` sends `thinking.type=disabled` to Opus 5, Sonnet 5 and Haiku 5.5 and no effort beside it; Sonnet 5.5, which rejects `disabled`, gets its lowest level `thinking.type=between_tools` with no effort and a `WarningSubstitute`; Fable 5 cannot be disabled. Opus 4.7/4.8 default off, so omitting thinking already yields off.
+- **Adaptive-only** (Opus 4.7/4.8/5, Sonnet 5, Haiku 5.5, Fable 5): `thinking.type=adaptive` + `output_config.effort` when the call names an effort (without one the model's own default applies); budget thinking and sampling params are rejected. Every Claude from 4.7 on, Fable and Mythos included, takes `low` to `max`; Opus 4.6 and Sonnet 4.6 take `max` but not `xhigh`, which goes out as `high` with a warning. Opus 5, Sonnet 5, Haiku 5.5 and Fable 5 think by default (Opus 5 is a breaking change from Opus 4.8, which defaults off). `WithReasoningDisabled()` sends `thinking.type=disabled` to Opus 5, Sonnet 5 and Haiku 5.5 and no effort beside it; Sonnet 5.5, which rejects `disabled`, gets its lowest level `thinking.type=between_tools` with no effort and a `WarningSubstitute`; Fable 5 cannot be disabled. Opus 4.7/4.8 default off, so omitting thinking already yields off.
 - **Adaptive + budget** (Opus 4.6, Sonnet 4.6): either mechanism; caller preference honored.
 - **Budget-only** (Opus 4.5, Sonnet 4.5, Haiku 4.5): `thinking.type=enabled` + `budget_tokens`. Opus 4.6 and Sonnet 4.6 also carry `output_config.effort` on this path; on Bedrock, effort on Opus 4.5 is a beta behind the `effort-2025-11-24` beta header, which this door does not send, so it leaves the effort off.
 
-Nova 2 carries `type` plus `maxReasoningEffort` (low/medium/high) on both paths, and its top effort clears `maxTokens`, `temperature`, `topP` and `topK`, which Nova refuses beside it. Nova refuses `type` without an effort, so `WithAdaptiveReasoning` with no effort goes out as `medium` and is reported in `Warnings`. On every Nova model both paths keep `temperature` and `topP` within 0.00001–1, `topK` within 0–128 and the answer limit within the documented maximum, and report a clamped value in `Warnings`. Grok carries an effort and nothing else. GPT OSS carries only `reasoning_effort`: `low`, `medium` or `high`; `minimal` rises to `low`, `xhigh` and `max` fall to `high`. `WithReasoningDisabled()` returns a typed `ErrReasoningOffUnsupported` for a listed model whose thinking can be neither turned off nor lowered, such as Fable, Mythos, GPT OSS or DeepSeek R1. A version the tables do not list that only inherits that refusal goes out instead, with the disable of the newest release of its line that documents one (`thinking.type=disabled` for `anthropic.claude-opus-6-v1:0`) or with no disable when none does (an unlisted Fable or Mythos such as `anthropic.claude-fable-6-v1:0`, or `xai.grok-4.8` on Converse), and `Warnings` carries a `WarningInherit` naming what was sent.
+Nova 2 carries `type` plus `maxReasoningEffort` (low/medium/high) on both paths, and its top effort clears `maxTokens`, `temperature`, `topP` and `topK`, which Nova refuses beside it. Nova refuses `type` without an effort, so `WithAdaptiveReasoning` with no effort goes out as `medium` and is reported in `Warnings`. On every Nova model both paths keep `temperature` and `topP` within 0.00001–1, `topK` within 0–128 and the answer limit within the documented maximum, and report a clamped value in `Warnings`. Grok carries an effort and nothing else. GPT OSS carries only `reasoning_effort`: `low`, `medium` or `high`; `minimal` rises to `low`, `xhigh` and `max` fall to `high`. GLM takes the same field: 5.3 from `low` to `max`, 5.4 `low`, `high` and `max`, with `medium` lowered to `low` and `xhigh` to `high`. `WithReasoningDisabled()` returns a typed `ErrReasoningOffUnsupported` for a listed model whose thinking can be neither turned off nor lowered, such as Fable, Mythos, GPT OSS, DeepSeek R1, GLM 5.3 and 5.4 or Amazon Ergo-1.0. A version the tables do not list that only inherits that refusal goes out instead, with the disable of the newest release of its line that documents one (`thinking.type=disabled` for `anthropic.claude-opus-6-v1:0`) or with no disable when none does (an unlisted Fable or Mythos such as `anthropic.claude-fable-6-v1:0`, or `xai.grok-4.8` on Converse), and `Warnings` carries a `WarningInherit` naming what was sent.
 
 ## Structured Output
 
-The provider-neutral `llms.WithStructuredOutput` is supported on both API paths for the Claude models Bedrock serves it for — Opus 4.6 and 4.5, Sonnet 4.6 and 4.5, Haiku 4.5 (not through the `in.` India inference profile); any other listed Claude model returns a typed `ErrStructuredOutputUnsupported` before the request. On the Converse API the other families get it only where their AWS model card lists structured outputs — among them DeepSeek V3.1 and V3.2, GPT OSS, Qwen3, Mistral Large 3, GLM, Kimi, MiniMax and Nemotron. Nova, Llama and every model whose card is silent return the same typed error. A version the tables do not list yet follows the newest listed release below it in its line: where only that release would refuse the schema, the schema still goes out and `ContentResponse.Warnings` carries a `WarningInherit` naming what was sent. That holds on both paths for an unlisted Claude version such as `anthropic.claude-opus-6-0-v1:0`, and on Converse for an unlisted GPT, GLM, Kimi, MiniMax or Gemma version, such as `zai.glm-6` or `minimax.minimax-m3.5`; Bedrock's DeepSeek, Mistral and size-suffixed Qwen ids follow no listed release, so an unlisted one still gets the typed error, and the legacy path still refuses every non-Anthropic model. The final response is guaranteed to be a single JSON value matching the supplied JSON Schema (Draft 2020-12), validated locally against the original schema.
+The provider-neutral `llms.WithStructuredOutput` is supported on both API paths for the Claude models Bedrock serves it for — Opus, Sonnet and Haiku from 4.5 (Haiku 4.5 not through the `in.` India inference profile), Fable, Mythos 5.1 and 5.2; any other listed Claude model returns a typed `ErrStructuredOutputUnsupported` before the request. On the Converse API the other families get it only where their AWS model card lists structured outputs — among them DeepSeek V3.1 and V3.2, GPT OSS, Qwen3, Mistral Large 3, GLM, Kimi, MiniMax, Nemotron and Amazon Ergo-1.0. Nova, Llama and every model whose card is silent return the same typed error. A version the tables do not list yet follows the newest listed release below it in its line: where only that release would refuse the schema, the schema still goes out and `ContentResponse.Warnings` carries a `WarningInherit` naming what was sent. That holds on both paths for an unlisted Claude version such as `anthropic.claude-opus-6-0-v1:0`, and on Converse for an unlisted GPT, GLM, Kimi, MiniMax or Gemma version, such as `minimax.minimax-m3.5`; Bedrock's DeepSeek, Mistral and size-suffixed Qwen ids follow no listed release, so an unlisted one still gets the typed error, and the legacy path still refuses every non-Anthropic model. The final response is guaranteed to be a single JSON value matching the supplied JSON Schema (Draft 2020-12), validated locally against the original schema.
 
 ```go
 schema := json.RawMessage(`{
@@ -217,6 +218,7 @@ resp, err := llm.GenerateContent(ctx, messages,
 
 **Requirements and behavior**:
 - Every object node must set `additionalProperties: false`: the door refuses a schema that omits it with a typed `ErrStructuredOutputConfig` before the request is sent. AWS documents `additionalProperties` set to anything other than `false` as unsupported.
+- AWS takes at most 12 optional properties and 16 union-typed ones (a type array or `anyOf`) in a schema, nested objects included: the door refuses a larger schema with the same `ErrStructuredOutputConfig`, naming the count and the limit, before the request is sent.
 - Only Anthropic models are supported on the legacy path; a non-Anthropic legacy model returns a typed unsupported-path error. Converse is not restricted to Claude — a model whose AWS model card lists Structured Outputs gets it; any other listed model returns the typed unsupported error, and an unlisted Claude, GPT, GLM, Kimi, MiniMax or Gemma version that only inherits the refusal is sent the schema with a `WarningInherit`.
 - Only the final normal turn (`end_turn`/`stop_sequence`) is validated; a `tool_use`/`max_tokens`/guardrail/filtered turn is not treated as final JSON.
 - The response `StopReason` is surfaced on `ContentChoice.StopReason` (Converse now transfers it from the response/`MessageStopEvent`).
@@ -694,14 +696,15 @@ Automatic caching applies to Claude models. On Converse `WithCacheControl` sends
 
 | Provider | Tool Calling | Reasoning | Streaming | Multimodal | Caching | Structured Output |
 |----------|-------------|-----------|-----------|------------|---------|-------------------|
-| Claude Fable 5 | ✅ | ✅ (always-on) | ✅ | ✅ | ✅ | ❌ |
-| Claude Opus 5/4.8/4.7 | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Claude Fable 5/5.1/5.2 | ✅ | ✅ (always-on) | ✅ | ✅ | ✅ | ✅ |
+| Claude Opus 5/4.8/4.7 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Claude Opus 4.6/4.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Claude Sonnet 5 | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Claude Sonnet 5 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Claude Sonnet 4.6/4.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Claude Haiku 4.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (not through `in.`) |
 | Nova 2 Lite | ✅ | ✅ | ✅ | ✅ | Manual (Converse) | ❌ |
 | Nova Pro/Lite/Micro | ✅ | ❌ | ✅ | Pro/Lite only | Manual (Converse) | ❌ |
+| Amazon Ergo-1.0 | ✅ | ✅ (always-on, one depth) | ✅ | ❌ | ❌ | Converse native* |
 | Llama 4 / 3.x | Limited | ❌ | ✅ | Some (Llama 4) | ❌ | ❌ |
 | DeepSeek V3.2 | ✅ | ❌ | ✅ | ❌ | ❌ | Converse native* |
 | DeepSeek R1 | ❌ | ✅ (always-on) | ✅ | ❌ | ❌ | ❌ |
@@ -711,6 +714,7 @@ Automatic caching applies to Claude models. On Converse `WithCacheControl` sends
 | Moonshot Kimi | ✅**** | ✅ | ✅ | Some | ❌ | Converse native* |
 | MiniMax M2/M2.1/M2.5 | ✅ | Not documented by AWS | ✅ | ❌ | ❌ | Converse native* |
 | GLM-4.7/4.7-Flash/5 | ✅ | ❌ | ✅ | ❌ | ❌ | Converse native* |
+| GLM-5.3/5.4 | ✅ | ✅ (always-on) | ✅ | 5.4 only | ❌ | Converse native* |
 | NVIDIA Nemotron 3 Super | ✅ | Not documented by AWS***** | ✅ | ❌ | ❌ | Converse native* |
 
 *Converse native: structured output is passed via AWS `OutputConfig.TextFormat`; only for the models whose AWS model card lists Structured Outputs. The legacy InvokeModel structured-output path is implemented for Anthropic only.  

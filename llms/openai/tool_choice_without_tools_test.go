@@ -73,6 +73,8 @@ func TestToolsInTheExtraBodyKeepAForcedChoiceOnTheWire(t *testing.T) {
 
 	for _, route := range []struct{ baseURL, model string }{
 		{"http://litellm.internal/v1", "anthropic/claude-opus-5-5"},
+		{"http://litellm.internal/v1", "anthropic/claude-mythos-5-2"},
+		{"https://openrouter.ai/api/v1", "anthropic/claude-fable-5.2"},
 		{"https://api.moonshot.ai/v1", "kimi-k2.6"},
 	} {
 		doer := &bodyDoer{}

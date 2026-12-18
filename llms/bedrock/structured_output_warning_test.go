@@ -269,7 +269,7 @@ func TestAnUnlistedVersionOnBedrockIsSentASchemaItsReleaseWouldRefuse(t *testing
 	t.Parallel()
 
 	schema := llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: json.RawMessage(warnSchema)})
-	for _, model := range []string{"anthropic.claude-opus-4-2-v1:0", "us.anthropic.claude-sonnet-4-1-v1:0", "zai.glm-6"} {
+	for _, model := range []string{"anthropic.claude-opus-4-2-v1:0", "us.anthropic.claude-sonnet-4-1-v1:0", "minimax.minimax-m3.5"} {
 		resp, body := bedrockWarningsSending(t, converseSchemaAnswer,
 			[]bedrock.Option{bedrock.WithModel(model), bedrock.WithConverseAPI()}, schema)
 		format, _ := body["outputConfig"].(map[string]any)

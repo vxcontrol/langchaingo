@@ -108,3 +108,57 @@ func TestAnUnlistedClaudeVersionIsSentTheDisableAndEffortItsLineDocuments(t *tes
 	require.Equal(t, "low", config["effort"], "%v", body)
 	require.Equal(t, "low", inheritWarnings(resp)["WithReasoning"].Sent)
 }
+
+func listedReleaseLLM(t *testing.T, model string) (*anthropic.LLM, *[]string) {
+	t.Helper()
+
+	requests := &[]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		*requests = append(*requests, r.Method+" "+r.URL.Path+" "+string(raw))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg","type":"message","role":"assistant","model":"m",` +
+			`"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	llm, err := anthropic.New(anthropic.WithToken("test-key"), anthropic.WithBaseURL(srv.URL), anthropic.WithModel(model))
+	require.NoError(t, err)
+	return llm, requests
+}
+
+func TestFable52AndMythos52AreReleasesOfTheirOwn(t *testing.T) {
+	t.Parallel()
+
+	hi := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}
+	for _, model := range []string{"claude-fable-5-2", "claude-mythos-5-2"} {
+		for _, effort := range []llms.ReasoningEffort{
+			llms.ReasoningLow, llms.ReasoningMedium, llms.ReasoningHigh, llms.ReasoningXHigh, llms.ReasoningMax,
+		} {
+			llm, requests := listedReleaseLLM(t, model)
+			resp, err := llm.GenerateContent(t.Context(), hi,
+				llms.WithReasoning(effort, 0), llms.WithTemperature(0.5), llms.WithMaxTokens(4096))
+			require.NoError(t, err)
+
+			require.Len(t, *requests, 1, "%s: the tables answer, so the vendor's model API is not asked", model)
+			body := (*requests)[0]
+			require.Contains(t, body, `"thinking":{"type":"adaptive","display":"summarized"}`, model)
+			require.Contains(t, body, `"output_config":{"effort":"`+string(effort)+`"}`, model)
+			require.NotContains(t, body, `"temperature"`, model)
+			require.Empty(t, inheritWarnings(resp), "%s at %s", model, effort)
+		}
+	}
+}
+
+func TestTurningThinkingOffOnFable52AndMythos52IsRefusedBeforeTheNetwork(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"claude-fable-5-2", "claude-mythos-5-2"} {
+		llm, requests := listedReleaseLLM(t, model)
+		_, err := llm.GenerateContent(t.Context(),
+			[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, llms.WithReasoningDisabled())
+		var refused *reasoning.ErrReasoningOffUnsupported
+		require.ErrorAs(t, err, &refused, model)
+		require.Empty(t, *requests, "%s: refused before the network", model)
+	}
+}

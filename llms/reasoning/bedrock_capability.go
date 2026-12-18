@@ -91,6 +91,7 @@ func BedrockSupportsStructuredOutput(model string) bool {
 }
 
 var bedrockStructuredOutputModels = []string{
+	"amazon.ergo-1.0",
 	"deepseek.v3-v1:0", "deepseek.v3.1", "deepseek.v3.2",
 	"google.gemma-3-12b-it", "google.gemma-3-27b-it",
 	"minimax.minimax-m2", "minimax.minimax-m2.1", "minimax.minimax-m2.5",
@@ -98,6 +99,7 @@ var bedrockStructuredOutputModels = []string{
 	"mistral.ministral-3-8b-instruct", "mistral.ministral-3-3b-instruct", "mistral.mistral-large-3-675b-instruct",
 	"mistral.voxtral-mini-3b-2507", "mistral.voxtral-small-24b-2507",
 	"moonshot.kimi-k2-thinking", "moonshotai.kimi-k2-thinking", "moonshotai.kimi-k2.5", "moonshotai.kimi-k3",
+	"moonshotai.kimi-k3.1",
 	"nvidia.nemotron-nano-12b-v2", "nvidia.nemotron-nano-3-30b", "nvidia.nemotron-nano-9b-v2",
 	"nvidia.nemotron-super-3-120b",
 	"openai.gpt-5.6-luna", "openai.gpt-5.6-sol", "openai.gpt-5.6-terra",
@@ -111,7 +113,11 @@ var bedrockStructuredOutputModels = []string{
 	"qwen.qwen3-next-80b-a3b-instruct",
 	"writer.palmyra-vision-7b",
 	"xai.grok-4.7",
-	"zai.glm-4.7", "zai.glm-4.7-flash", "zai.glm-5",
+	"zai.glm-4.7", "zai.glm-4.7-flash", "zai.glm-5", "zai.glm-5.3", "zai.glm-5.4",
+}
+
+func bedrockLists(model string) bool {
+	return slices.Contains(bedrockStructuredOutputModels, stripBedrockRegion(baseModelName(model)))
 }
 
 func BedrockStructuredOutputNeedsStrict(model string) bool {
@@ -136,7 +142,7 @@ func bedrockModelWithoutRegion(model string) string {
 		}
 	}
 	if _, bare := splitPlatformPrefix(base); bare != base {
-		if documented, inherited := inheritLine(bare); inherited {
+		if documented, inherited := InheritedModel(base); inherited {
 			return strings.TrimSuffix(base, bare) + documented
 		}
 	}
@@ -162,6 +168,19 @@ func GptOssEffort(effort string) string {
 
 func GptOssEfforts() []string {
 	return slices.Clone(gptOssCaps.Efforts)
+}
+
+var bedrockGLMEfforts = map[string][]string{
+	"zai.glm-5.3": {"low", "medium", "high", "xhigh", "max"},
+	"zai.glm-5.4": {"low", "high", "max"},
+}
+
+func BedrockGLMEfforts(model string) []string {
+	return slices.Clone(bedrockGLMEfforts[bedrockModelWithoutRegion(model)])
+}
+
+func BedrockGLMEffort(model, effort string) string {
+	return ClampEffortTo(strings.ToLower(effort), BedrockGLMEfforts(model))
 }
 
 // IsGrokModel reports whether the Bedrock model belongs to the xAI Grok family.

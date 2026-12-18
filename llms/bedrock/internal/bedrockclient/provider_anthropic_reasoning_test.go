@@ -28,7 +28,7 @@ func TestApplyAnthropicReasoning_SendsTheTopEffortsBedrockServes(t *testing.T) {
 	}{
 		{"us.anthropic.claude-opus-5-5", llms.ReasoningXHigh, "xhigh"},
 		{"us.anthropic.claude-opus-5-5", llms.ReasoningMax, "max"},
-		{"us.anthropic.claude-fable-5-1", llms.ReasoningXHigh, "high"},
+		{"us.anthropic.claude-fable-5-1", llms.ReasoningXHigh, "xhigh"},
 		{"us.anthropic.claude-haiku-5-5", llms.ReasoningXHigh, "xhigh"},
 		{"us.anthropic.claude-haiku-5-5", llms.ReasoningMax, "max"},
 	} {

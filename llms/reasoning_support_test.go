@@ -549,6 +549,32 @@ func TestTheBedrockHintOffersOnlyTheLevelsTheConverseDoorSends(t *testing.T) {
 	}
 }
 
+func TestTheBedrockHintOffersAGLMTheLevelsItsCardLists(t *testing.T) {
+	t.Parallel()
+
+	for model, efforts := range map[string][]ReasoningEffort{
+		"us.zai.glm-5.3":     {ReasoningLow, ReasoningMedium, ReasoningHigh, ReasoningXHigh, ReasoningMax},
+		"global.zai.glm-5.4": {ReasoningLow, ReasoningHigh, ReasoningMax},
+	} {
+		want := ReasoningSupport{
+			Supported: true, Known: true, CannotDisable: true,
+			Efforts: efforts, Mechanism: ReasoningMechanismAdaptive, DefaultOn: boolPtr(true),
+		}
+		require.Equal(t, want, ReasoningSupportFor(model, reasoning.ProviderBedrock), model)
+	}
+	require.Equal(t, []ReasoningEffort{ReasoningLow, ReasoningHigh, ReasoningMax},
+		ReasoningSupportFor("us.zai.glm-5.3", reasoning.ProviderOpenAI).Efforts, "the levels that door sends")
+}
+
+func TestTheBedrockHintSaysErgoReasonsAndCannotBeDisabled(t *testing.T) {
+	t.Parallel()
+
+	s := ReasoningSupportFor("us.amazon.ergo-1.0", reasoning.ProviderBedrock)
+	require.True(t, s.Supported)
+	require.True(t, s.CannotDisable)
+	require.Empty(t, s.Efforts, "the card gives it one depth")
+}
+
 func TestTheBedrockHintOffersNovaOffAndTheLevelsTheDoorSends(t *testing.T) {
 	t.Parallel()
 

@@ -3,6 +3,8 @@ package structuredoutput_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -149,6 +151,84 @@ func TestClosingAConditionRewritesWhatTheSchemaAccepts(t *testing.T) {
 			t.Fatalf("unexpected: %v", err)
 		}
 	})
+}
+
+func TestRequireWithinLimitsCountsWhatTheVendorsDocument(t *testing.T) {
+	t.Parallel()
+
+	const closed = `"type":"object","additionalProperties":false`
+	for _, tc := range []struct {
+		name            string
+		schema          string
+		optional, union int
+	}{
+		{"a property missing from required", `{` + closed + `,"properties":{"a":{"type":"string"},"b":{"type":"string"}},"required":["a"]}`, 1, 0},
+		{"a default keeps a property optional", `{` + closed + `,"properties":{"a":{"type":"string","default":"x"}}}`, 1, 0},
+		{
+			"an optional object and its own optional properties",
+			`{` + closed + `,"properties":{"a":{` + closed + `,"properties":{"b":{"type":"string"},"c":{"type":"string"}},"required":["b"]}}}`, 2, 0,
+		},
+		{"a type array", `{` + closed + `,"properties":{"a":{"type":["string","null"]}},"required":["a"]}`, 0, 1},
+		{"anyOf", `{` + closed + `,"properties":{"a":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["a"]}`, 0, 1},
+		{"an optional union counts on both sides", `{` + closed + `,"properties":{"a":{"type":["string","null"]}}}`, 1, 1},
+		{"a union that types no property", `{"anyOf":[{` + closed + `,"properties":{}},{"type":"null"}]}`, 0, 0},
+		{
+			"a union of array items types no property",
+			`{` + closed + `,"properties":{"a":{"type":"array","items":{"type":["string","null"]}}},"required":["a"]}`, 0, 0,
+		},
+		{
+			"every variant of the objects in an array",
+			`{` + closed + `,"properties":{"nodes":{"type":"array","items":{"anyOf":[` +
+				`{` + closed + `,"properties":{"host":{"type":["string","null"]},"port":{"type":["integer","null"]}},"required":["host","port"]},` +
+				`{` + closed + `,"properties":{"user":{"type":["string","null"]},"note":{"type":"string"}},"required":["user"]}]}}},"required":["nodes"]}`,
+			1, 3,
+		},
+		{"allOf", `{` + closed + `,"properties":{},"allOf":[{` + closed + `,"properties":{"a":{"type":"string"}}}]}`, 1, 0},
+		{
+			"a definition once, however often it is referenced",
+			`{` + closed + `,"$defs":{"address":{` + closed + `,"properties":{"city":{"type":"string"},"zip":{"type":["string","null"]}}}},` +
+				`"properties":{"home":{"$ref":"#/$defs/address"},"work":{"$ref":"#/$defs/address"}},"required":["home","work"]}`, 2, 1,
+		},
+		{
+			"a root that is a reference",
+			`{"$ref":"#/definitions/root","definitions":{"root":{` + closed + `,"properties":{"a":{"type":"string"}}}}}`, 1, 0,
+		},
+		{
+			"a definition that refers to itself",
+			`{"$ref":"#/$defs/node","$defs":{"node":{` + closed + `,"properties":{"next":{"$ref":"#/$defs/node"}}}}}`, 1, 0,
+		},
+		{
+			"a definition nothing refers to is not part of the answer",
+			`{` + closed + `,"$defs":{"unused":{` + closed + `,"properties":{"a":{"type":"string"}}}},"properties":{}}`, 0, 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			check := func(optional, union int) error {
+				return structuredoutput.RequireWithinLimits(json.RawMessage(tc.schema),
+					structuredoutput.Limits{Vendor: "the vendor", OptionalProperties: optional, UnionTypedProperties: union})
+			}
+			if err := check(tc.optional, tc.union); err != nil {
+				t.Fatalf("a schema at the limit passes: %v", err)
+			}
+			for _, over := range []struct {
+				count, optional, union int
+				refusal                string
+			}{
+				{tc.optional, tc.optional - 1, tc.union, "%d optional properties, the vendor takes at most %d"},
+				{tc.union, tc.optional, tc.union - 1, "%d union-typed properties, the vendor takes at most %d"},
+			} {
+				err := check(over.optional, over.union)
+				if !errors.Is(err, llms.ErrStructuredOutputConfig) {
+					t.Fatalf("one above the limit is a configuration error, got %v", err)
+				}
+				if want := fmt.Sprintf(over.refusal, over.count, over.count-1); !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not say %q", err, want)
+				}
+			}
+		})
+	}
 }
 
 func mustCompile(t *testing.T, schema string) *structuredoutput.Compiled {
