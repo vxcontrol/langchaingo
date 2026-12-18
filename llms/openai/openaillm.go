@@ -655,8 +655,9 @@ func (o *LLM) setReasoning(
 // effortsFor reports whether the model takes reasoning_effort here, the efforts it
 // takes, and whether the vendor's API reported them.
 func (o *LLM) effortsFor(model string, rules *vendorRules) (bool, reasoning.OpenAIReasoningCaps, bool) {
-	accepts := reasoning.AcceptsEffortWire(reasoning.DashScopeRoute(model, o.host))
-	caps := reasoning.OpenAIReasoningCapsFor(model)
+	route := reasoning.DashScopeRoute(model, o.host)
+	accepts := reasoning.AcceptsEffortWire(route)
+	caps := reasoning.OpenAIReasoningCapsFor(route)
 	if reasoning.ServedByMistral(model) && !o.reachesMistral(model) {
 		caps = reasoning.OpenAIReasoningCaps{}
 	}

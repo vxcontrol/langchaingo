@@ -434,12 +434,10 @@ func TestAnUnlistedVersionOfAForcedThinkerTurnsOffAsTheServerAllows(t *testing.T
 
 	s, llm = newShowServer(t, `not json`)
 	resp, err = ask(t, llm, llms.WithModel("glm-6"), llms.WithReasoningDisabled())
-	require.NoError(t, err, "the refusal comes only through the release it follows")
+	require.NoError(t, err, "glm-6 follows glm-5.4, which the ollama door turns off with think false")
 	think, sent = s.sentThink(t)
 	require.True(t, sent)
 	assert.Equal(t, false, think)
-	warned := slices.ContainsFunc(resp.Warnings, func(w llms.Warning) bool {
-		return refusesOffByInheritance(w) && w.Sent == "off"
-	})
-	assert.True(t, warned, "the caller learns the off follows an inherited refusal, got %+v", resp.Warnings)
+	assert.False(t, slices.ContainsFunc(resp.Warnings, refusesOffByInheritance),
+		"the followed release does not refuse off on this door, got %+v", resp.Warnings)
 }

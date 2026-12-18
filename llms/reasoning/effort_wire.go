@@ -172,7 +172,7 @@ func FixesSampling(model, host string) bool {
 		return hasGeneration(dashScopeGuestSpelling(DashScopeRoute(model, host)), "kimi-k3")
 	case VendorMiniMax:
 		for _, form := range modelSpellings(model) {
-			if hasGeneration(form, "minimax-m3") {
+			if hasGeneration(form, "minimax-m3") || hasGeneration(form, "minimax-m4") {
 				return true
 			}
 		}
@@ -207,7 +207,7 @@ func RejectsMinP(model string) bool {
 func ReplaysReasoningOnEveryTurn(model string) bool {
 	for _, form := range modelSpellings(model) {
 		if strings.HasPrefix(form, "deepseek") || strings.HasPrefix(form, "kimi-") || strings.HasPrefix(form, "glm-") ||
-			strings.HasPrefix(form, "qwen") {
+			strings.HasPrefix(form, "qwen") || miniMaxReplaysReasoningContent(form) {
 			return true
 		}
 	}
@@ -247,7 +247,16 @@ func ReplaysThinkingInContent(model string) bool {
 }
 
 func ReplaysReasoningInThinkTags(model string) bool {
-	return namesMiniMax(model, "minimax-m")
+	for _, form := range modelSpellings(model) {
+		if hasGeneration(form, "minimax-m2") {
+			return true
+		}
+	}
+	return false
+}
+
+func miniMaxReplaysReasoningContent(form string) bool {
+	return hasGeneration(form, "minimax-m3") || hasGeneration(form, "minimax-m4")
 }
 
 // UsesLegacyMaxTokens reports whether the output limit must travel as
@@ -333,7 +342,7 @@ func (e *ErrThinkingBudgetUnsupported) Error() string {
 
 func thinksBySwitchOnly(model, form string) bool {
 	return hasGeneration(form, "kimi-k2") || glmBeforeEffortField(model, form) ||
-		strings.HasPrefix(form, "minimax-m")
+		strings.HasPrefix(form, "minimax-m") && !miniMaxTunesEffort(form)
 }
 
 func glmBeforeEffortField(model, form string) bool {
