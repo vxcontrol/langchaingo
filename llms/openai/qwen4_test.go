@@ -28,18 +28,11 @@ func TestQwen4Thinking(t *testing.T) {
 				assert.NotContains(t, body, "thinking_budget")
 				assert.NotContains(t, warnings, "WithModel")
 
-				for asked, sent := range map[llms.ReasoningEffort]string{
-					"minimal": "low", "low": "low", "medium": "high", "high": "high", "xhigh": "xhigh", "max": "xhigh",
-				} {
+				for _, asked := range []llms.ReasoningEffort{"minimal", "low", "medium", "high", "xhigh", "max"} {
 					body, warnings := hostCall(t, at.baseURL, model, llms.WithReasoning(asked, 0))
-					assert.Equal(t, sent, body["reasoning_effort"], asked)
+					assert.Equal(t, string(asked), body["reasoning_effort"])
 					assert.NotContains(t, body, "thinking_budget", asked)
-					if string(asked) == sent {
-						assert.NotContains(t, warnings, "WithReasoning", asked)
-					} else {
-						assert.Equal(t, llms.WarningClamp, warnings["WithReasoning"].Kind, asked)
-						assert.Equal(t, sent, warnings["WithReasoning"].Sent, asked)
-					}
+					assert.NotContains(t, warnings, "WithReasoning", asked)
 				}
 
 				body, warnings = hostCall(t, at.baseURL, model, llms.WithMaxTokens(8192), llms.WithReasoning("", 6000))
@@ -67,6 +60,26 @@ func TestQwen4Thinking(t *testing.T) {
 				assert.Equal(t, named, body["tool_choice"])
 			})
 		}
+	}
+}
+
+func TestQwen36FlashTakesTheEffortItsHostDocuments(t *testing.T) {
+	t.Parallel()
+
+	for _, baseURL := range []string{modelStudioBaseURL, qwenCloudBaseURL} {
+		for _, asked := range []llms.ReasoningEffort{"minimal", "low", "medium", "high", "xhigh", "max"} {
+			body, warnings := hostCall(t, baseURL, "qwen3.6-flash", llms.WithReasoning(asked, 0))
+			assert.Equal(t, string(asked), body["reasoning_effort"], baseURL)
+			assert.NotContains(t, warnings, "WithReasoning", asked)
+		}
+		body, warnings := hostCall(t, baseURL, "qwen3.6-flash", llms.WithReasoning("low", 2048))
+		assert.Equal(t, float64(2048), body["thinking_budget"])
+		assert.NotContains(t, body, "reasoning_effort", "Model Studio refuses the two fields together")
+		assert.Equal(t, llms.WarningDrop, warnings["WithReasoning"].Kind)
+
+		body, warnings = hostCall(t, baseURL, "qwen3.6-flash-2026-04-16", llms.WithReasoning("low", 0))
+		assert.NotContains(t, body, "reasoning_effort", "the reference names the alias only")
+		assert.Equal(t, llms.WarningDrop, warnings["WithReasoning"].Kind)
 	}
 }
 

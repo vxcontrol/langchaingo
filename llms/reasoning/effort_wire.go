@@ -295,7 +295,7 @@ func AcceptsEffortWire(model string) bool {
 		return true
 	}
 	for _, form := range modelSpellings(model) {
-		if hasGeneration(form, "qwen3.8") {
+		if hasGeneration(form, "qwen3.8") || form == "qwen3.6-flash" {
 			return true
 		}
 		if strings.HasPrefix(form, "qwen") || strings.HasPrefix(form, "qwq") || strings.HasPrefix(form, "qvq") {

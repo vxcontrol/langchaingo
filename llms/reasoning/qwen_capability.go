@@ -179,15 +179,6 @@ func DashScopeGuestEffort(route, effort string) string {
 	switch {
 	case !ok:
 		return effort
-	case DashScopeQwen4(route):
-		switch effort {
-		case "minimal":
-			return "low"
-		case "medium":
-			return "high"
-		case "max":
-			return "xhigh"
-		}
 	case dashScopeGuestRoute(route) == "kimi/kimi-k3" || strings.HasPrefix(dashScopeGuestRoute(route), "kimi/kimi-k3.1-pro"):
 		return "max"
 	case strings.HasPrefix(rest, "deepseek-v4") && effort == "minimal":
