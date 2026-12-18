@@ -157,6 +157,7 @@ func TestAReasoningMistralModelGetsItsThinkingBackAsAChunkOfContent(t *testing.T
 	}
 	for _, model := range []string{
 		"mistral-medium-latest", "mistral-small-latest", "magistral-medium-latest", "zai-glm-5-2", "mistral/mistral-small-latest",
+		"mistral-large-4", "mistral-large-latest", "mistral-large", "mistral/mistral-large-latest",
 	} {
 		turns := assistantTurnsSent(t, model)
 		require.Len(t, turns, 2, model)
@@ -183,7 +184,7 @@ func TestAMistralNameServedByAnotherPublicHostGetsNoMistralThinkingChunk(t *test
 func TestAMistralModelThatDoesNotReasonGetsNoThinkingBack(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"codestral-latest", "mistral-large-latest", "ministral-8b-latest", "mistral/ministral-8b-latest"} {
+	for _, model := range []string{"codestral-latest", "mistral-large-2512", "ministral-8b-latest", "mistral/ministral-8b-latest"} {
 		turns := assistantTurnsSent(t, model)
 		require.Len(t, turns, 2, model)
 

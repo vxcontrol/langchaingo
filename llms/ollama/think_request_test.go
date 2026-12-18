@@ -101,14 +101,14 @@ func TestGPTOSSNeverGetsAThinkValueItIgnores(t *testing.T) {
 	}
 }
 
-func TestDisablingThinkingOnGPTOSSIsRefusedBeforeTheRequest(t *testing.T) {
+func TestDisablingThinkingOnGPTOSSSendsFalseAndReportsItsLowestLevel(t *testing.T) {
 	t.Parallel()
 
-	body, err := sendChatRequest(t, "gpt-oss:120b", llms.WithReasoningDisabled())
-
-	var offErr *reasoning.ErrReasoningOffUnsupported
-	require.ErrorAs(t, err, &offErr)
-	require.Empty(t, body, "the request must not reach the server")
+	for _, model := range []string{"gpt-oss", "gpt-oss:120b", "library/gpt-oss:20b"} {
+		require.Equal(t, false, captureChatRequestFor(t, model, llms.WithReasoningDisabled())["think"], model)
+		require.Equal(t, []llms.Warning{lowestLevelForOff(model)},
+			generateForWarningsOn(t, model, llms.WithReasoningDisabled()).Warnings, model)
+	}
 }
 
 func TestAnEffortGPTOSSCannotTakeIsReported(t *testing.T) {

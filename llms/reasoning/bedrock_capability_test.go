@@ -88,9 +88,11 @@ func TestGptOssIsOneRowInEveryHostsSpelling(t *testing.T) {
 		if !caps.Known || caps.CanDisable || !slices.Equal(caps.Efforts, []string{"low", "medium", "high"}) {
 			t.Errorf("%s caps = %+v, want low, medium and high with no disable", model, caps)
 		}
-		for _, p := range []Provider{ProviderOpenAI, ProviderBedrock, ProviderOllama} {
-			if off := ResolveOff(model, p); off != OffUnsupported {
-				t.Errorf("%s on %v: off = %v, want a refusal", model, p, off)
+		for p, want := range map[Provider]OffWire{
+			ProviderOpenAI: OffUnsupported, ProviderBedrock: OffUnsupported, ProviderOllama: OffMinimalLevel,
+		} {
+			if off := ResolveOff(model, p); off != want {
+				t.Errorf("%s on %v: off = %v, want %v", model, p, off, want)
 			}
 		}
 	}

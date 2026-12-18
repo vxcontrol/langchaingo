@@ -56,6 +56,7 @@ var vendorAliases = map[string]string{
 	"qwen-plus-latest": "qwen-plus", "qwen-turbo-latest": "qwen-turbo",
 	"qwen3-max-2026-01-23": "qwen3-max", "qwen3-max-preview": "qwen3-max",
 	"qwen3-vl-plus-2025-12-19": "qwen3-vl-plus",
+	"mistral-large-latest":     "mistral-large-4", "mistral-large": "mistral-large-4",
 }
 
 // qwenSnapshotsFrom entries come from Model Studio's deep-thinking page: the first

@@ -36,7 +36,7 @@ func TestLikelyReasoningModel(t *testing.T) {
 		{"gemma-3", false, "pre-thinking generation"},
 
 		{"", false, "not a model"},
-		{"mistral-large-latest", false, "family this package does not classify"},
+		{"mistral-large-2512", false, "family this package does not classify"},
 	}
 	for _, tc := range cases {
 		if got := LikelyReasoningModel(tc.model); got != tc.want {

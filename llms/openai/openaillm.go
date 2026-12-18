@@ -898,7 +898,8 @@ func (o *LLM) setReasoningOff(
 	}
 	route := reasoning.DashScopeRoute(model, o.host)
 	off := reasoning.ResolveOff(route, reasoning.ProviderOpenAI)
-	if rules.mistralReasons() && off == reasoning.OffOmit && !reasoning.OffByOmission(model) {
+	if rules.mistralReasons() && off == reasoning.OffOmit && !reasoning.OffByOmission(model) ||
+		reasoning.IsMistralLarge4(model) && !o.reachesMistral(model) {
 		off = reasoning.OffEffortNone
 	}
 	if !o.carriesOff(model, off) {

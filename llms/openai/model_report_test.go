@@ -368,8 +368,26 @@ func TestAReasoningMistralModelOutsideTheOmissionFamilyIsSwitchedOffWithNone(t *
 	api := &vendorModelAPI{answers: map[string]string{
 		"/v1/models/mistral-large-2610": mistralCard("mistral-large-2610", true),
 	}}
-	body, _ := api.ask(t, api.llm(t, mistralHostURL, "mistral-large-2610"), llms.WithReasoningDisabled())
+	body, warnings := api.ask(t, api.llm(t, mistralHostURL, "mistral-large-2610"), llms.WithReasoningDisabled())
 	assert.Equal(t, "none", body["reasoning_effort"])
+	assert.Equal(t, llms.WarningSubstitute, warnings["WithReasoningDisabled"].Kind)
+	assert.Equal(t, "none", warnings["WithReasoningDisabled"].Sent)
+}
+
+func TestWhatMistralDocumentsForLarge4WinsOverWhatItsAPIReports(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"mistral-large-4", "mistral-large-4-0", "mistral-large-latest", "mistral-large"} {
+		api := &vendorModelAPI{answers: map[string]string{"/v1/models/" + model: mistralCard(model, false)}}
+		llm := api.llm(t, mistralHostURL, model, WithPreserveReasoningContent())
+		body, _ := api.ask(t, llm, llms.WithReasoning(llms.ReasoningMedium, 0))
+		assert.Equal(t, "medium", body["reasoning_effort"], model)
+
+		_, _, err := api.send(t, llm, replayHistory(), llms.WithReasoningDisabled())
+		var refusal *reasoning.ErrReasoningOffUnsupported
+		require.ErrorAs(t, err, &refusal, model)
+		assert.Empty(t, api.asked(), model)
+	}
 }
 
 func TestMistralIsNotAskedWhereTheTablesDecide(t *testing.T) {

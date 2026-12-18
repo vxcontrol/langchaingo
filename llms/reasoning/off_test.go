@@ -64,6 +64,12 @@ func TestResolveOff(t *testing.T) {
 		{"gpt-5-pro", ProviderOpenAI, OffUnsupported},          // accepts only high, cannot disable
 		{"gpt-4.1", ProviderOpenAI, OffOmit},                   // non-reasoning
 		{"some-random-model", ProviderGoogleAI, OffZeroBudget}, // optimistic google
+
+		{"mistral-large-4", ProviderOpenAI, OffUnsupported},
+		{"mistral/mistral-large-latest", ProviderOpenAI, OffUnsupported},
+		{"mistral-large", ProviderUnknown, OffUnsupported},
+		{"mistral-large-2512", ProviderOpenAI, OffOmit},
+		{"mistral-large-3", ProviderUnknown, OffOmit},
 	}
 	for _, tc := range cases {
 		if got := ResolveOff(tc.model, tc.p); got != tc.want {

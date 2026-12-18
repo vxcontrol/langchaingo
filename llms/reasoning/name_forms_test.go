@@ -43,6 +43,10 @@ func TestEverySpellingResolvesToOneEntry(t *testing.T) {
 		{"minimax-m2", "minimax.minimax-m2"},
 		{"kimi-k2-thinking", "moonshot.kimi-k2-thinking"},
 		{"mistral-medium-3", "mistralai/mistral-medium-3"},
+		{
+			"mistral-large-4", "mistral-large-4-0", "mistral-large-latest", "mistral-large",
+			"mistral/mistral-large-latest", "mistralai/mistral-large-4-0", "mistral-large-4:cloud",
+		},
 		{"grok-4.7", "xai/grok-4.7", "XAI/Grok-4.7", "openrouter/x-ai/grok-4.7", "us.xai.grok-4.7", "us-gov.xai.grok-4.7"},
 	} {
 		canonical := group[0]

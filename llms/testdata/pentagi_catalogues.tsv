@@ -101,8 +101,8 @@ minimax	MiniMax-M3	true	false	false	false	0		-	disable-thinking-object	0	true	-
 minimax	MiniMax-M2.7	true	false	true	false	0		-	unsupported	0	true	-
 minimax	MiniMax-M2.7-highspeed	true	false	true	false	0		-	unsupported	0	true	-
 mistral	mistral-medium-latest	true	true	false	false	1	high	-	omit	0	false	-
-mistral	mistral-large-4	true	true	false	false	1	high	-	effort-none	0	false	-
-mistral	mistral-large-latest	false	false	false	false	0		-	omit	0	false	-
+mistral	mistral-large-4	true	true	true	false	1	low,medium,high	-	unsupported	0	false	-
+mistral	mistral-large-latest	true	true	true	false	1	low,medium,high	-	unsupported	0	false	-
 mistral	mistral-small-latest	true	true	false	false	1	high	-	omit	0	false	-
 mistral	codestral-latest	false	false	false	false	0		-	omit	0	false	-
 mistral	zai-glm-5-3	true	true	true	false	1	low,high,max	-	unsupported	0	false	-

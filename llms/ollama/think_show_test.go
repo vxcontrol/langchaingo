@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
-	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
 type showServer struct {
@@ -74,6 +73,23 @@ func reasoningWarnings(resp *llms.ContentResponse) []llms.Warning {
 		}
 	}
 	return found
+}
+
+func offWarnings(resp *llms.ContentResponse) []llms.Warning {
+	var found []llms.Warning
+	for _, w := range resp.Warnings {
+		if w.Option == "WithReasoningDisabled" {
+			found = append(found, w)
+		}
+	}
+	return found
+}
+
+func lowestLevelForOff(model string) llms.Warning {
+	return llms.Warning{
+		Kind: llms.WarningSubstitute, Option: "WithReasoningDisabled", Model: model, Asked: "off", Sent: "false",
+		Reason: "this model has no off switch, only a lowest thinking level",
+	}
 }
 
 func TestAModelTheServerListsWithoutThinkingGetsNoThink(t *testing.T) {
@@ -142,7 +158,7 @@ func jsonText(v any) string {
 	return string(b)
 }
 
-func TestTurningOffAModelThatListsNoFalseIsRefusedBeforeTheChat(t *testing.T) {
+func TestTurningOffAModelThatListsNoFalseSendsFalseAndReportsTheLowestLevel(t *testing.T) {
 	t.Parallel()
 
 	for _, values := range []string{`["low","high","max"],"default":"max"`, `[true],"default":true`,
@@ -152,26 +168,35 @@ func TestTurningOffAModelThatListsNoFalseIsRefusedBeforeTheChat(t *testing.T) {
 
 			s, llm := newShowServer(t,
 				`{"capabilities":["completion","thinking"],"thinking":{"values":`+values+`}}`)
-			_, err := ask(t, llm, llms.WithReasoningDisabled())
+			resp, err := ask(t, llm, llms.WithReasoningDisabled())
+			require.NoError(t, err)
 
-			var refused *reasoning.ErrReasoningOffUnsupported
-			require.ErrorAs(t, err, &refused)
-			assert.Zero(t, s.chats.Load(), "false would leave the thinking in the answer text")
+			think, sent := s.sentThink(t)
+			require.True(t, sent)
+			assert.Equal(t, false, think)
+			assert.Equal(t, []llms.Warning{lowestLevelForOff("m")}, offWarnings(resp))
 		})
 	}
 }
 
-func TestTurningOffAModelThatListsFalseSendsFalse(t *testing.T) {
+func TestTurningOffAModelTheServerCanSwitchOffSendsFalseWithoutAWarning(t *testing.T) {
 	t.Parallel()
 
-	s, llm := newShowServer(t,
-		`{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","high"],"default":"low"}}`)
-	_, err := ask(t, llm, llms.WithReasoningDisabled())
-	require.NoError(t, err)
+	for _, show := range []string{
+		`{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","high"],"default":"low"}}`,
+		`{"capabilities":["completion","tools"]}`,
+	} {
+		for _, model := range []string{"m", "gpt-oss:20b", "glm-5.3", "minimax-m2.7"} {
+			s, llm := newShowServer(t, show)
+			resp, err := ask(t, llm, llms.WithModel(model), llms.WithReasoningDisabled())
+			require.NoError(t, err)
 
-	think, sent := s.sentThink(t)
-	require.True(t, sent)
-	assert.Equal(t, false, think)
+			think, sent := s.sentThink(t)
+			require.True(t, sent)
+			assert.Equal(t, false, think, "%s on %s", model, show)
+			assert.Empty(t, offWarnings(resp), "%s: what the server says of the model decides before its name: %s", model, show)
+		}
+	}
 }
 
 func TestAThinkingModelWithoutAUsableDescriptorKeepsTheNamedLevels(t *testing.T) {
@@ -386,60 +411,85 @@ func TestAnOllamaGemmaTagIsAListedReleaseNotAnInheritedOne(t *testing.T) {
 	}
 }
 
-func TestTurningOffAModelWhoseThinkingIsForcedIsRefusedEvenWhenTheServerCannotSay(t *testing.T) {
+func TestTurningOffAModelWhoseThinkingIsForcedIsReportedEvenWhenTheServerCannotSay(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"glm-5.3", "glm-5.3-flash", "minimax-m2.7"} {
-		s, llm := newShowServer(t, `not json`)
-		_, err := ask(t, llm, llms.WithModel(model), llms.WithReasoningDisabled())
+	for _, show := range []string{`not json`, `{"capabilities":["completion","thinking","tools"]}`} {
+		for model, forced := range map[string]bool{
+			"gpt-oss:120b": true, "glm-5.3": true, "glm-5.3-flash": true, "minimax-m2.7": true,
+			"kimi-k3": false, "ergo": false,
+		} {
+			s, llm := newShowServer(t, show)
+			resp, err := ask(t, llm, llms.WithModel(model), llms.WithReasoningDisabled())
+			require.NoError(t, err, model)
 
-		var refused *reasoning.ErrReasoningOffUnsupported
-		require.ErrorAs(t, err, &refused, model)
-		assert.Zero(t, s.chats.Load(), "%s: false would leave the thinking in the answer text", model)
+			think, sent := s.sentThink(t)
+			require.True(t, sent, model)
+			assert.Equal(t, false, think, model)
+			assert.Equal(t, forced, slices.Contains(offWarnings(resp), lowestLevelForOff(model)), "%s: %+v", model, resp.Warnings)
+		}
 	}
-
-	s, llm := newShowServer(t, `not json`)
-	_, err := ask(t, llm, llms.WithModel("kimi-k3"), llms.WithReasoningDisabled())
-	require.NoError(t, err)
-	think, sent := s.sentThink(t)
-	require.True(t, sent)
-	assert.Equal(t, false, think, "Ollama lists false among kimi-k3's think values")
 }
 
 func TestAnUnlistedVersionOfAForcedThinkerTurnsOffAsTheServerAllows(t *testing.T) {
 	t.Parallel()
 
-	refusesOffByInheritance := func(w llms.Warning) bool {
-		return w.Kind == llms.WarningInherit && w.Option == "WithReasoningDisabled"
+	for _, tc := range []struct {
+		show   string
+		forced bool
+	}{
+		{`{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","high"],"default":"high"}}`, false},
+		{`{"capabilities":["completion","thinking"],"thinking":{"values":["low","high","max"],"default":"max"}}`, true},
+		{`{"capabilities":["completion","thinking"]}`, true},
+	} {
+		s, llm := newShowServer(t, tc.show)
+		resp, err := ask(t, llm, llms.WithModel("glm-6"), llms.WithReasoningDisabled())
+		require.NoError(t, err, tc.show)
+
+		think, sent := s.sentThink(t)
+		require.True(t, sent)
+		assert.Equal(t, false, think, tc.show)
+		assert.Equal(t, int32(1), s.shows.Load(), "the server is asked about an inherited name")
+		if tc.forced {
+			assert.Equal(t, []llms.Warning{lowestLevelForOff("glm-6")}, offWarnings(resp), tc.show)
+		} else {
+			assert.Empty(t, offWarnings(resp), "the server lists false for the model, the release it follows does not decide")
+		}
 	}
+}
 
-	s, llm := newShowServer(t,
-		`{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","high"],"default":"high"}}`)
-	resp, err := ask(t, llm, llms.WithModel("glm-6"), llms.WithReasoningDisabled())
-	require.NoError(t, err, "the server lists false for the model, the release it follows does not decide")
-	think, sent := s.sentThink(t)
-	require.True(t, sent)
-	assert.Equal(t, false, think)
-	assert.Equal(t, int32(1), s.shows.Load(), "the server is asked about an inherited name")
-	assert.False(t, slices.ContainsFunc(resp.Warnings, refusesOffByInheritance),
-		"the server's think values decided, got %+v", resp.Warnings)
+func TestAModelTheTablesDoNotListFollowsWhatTheServerReports(t *testing.T) {
+	t.Parallel()
 
-	s, llm = newShowServer(t,
-		`{"capabilities":["completion","thinking"],"thinking":{"values":["low","high","max"],"default":"max"}}`)
-	_, err = ask(t, llm, llms.WithModel("glm-6"), llms.WithReasoningDisabled())
-	var refused *reasoning.ErrReasoningOffUnsupported
-	require.ErrorAs(t, err, &refused, "the server lists no false for the model")
-	assert.Equal(t, int32(1), s.shows.Load())
-	assert.Zero(t, s.chats.Load())
+	const levels = `{"capabilities":["completion","thinking","tools"],"thinking":{"values":[false,"low","high"],"default":"high"}}`
+	for _, model := range []string{"ergo", "hy4", "glm-5.4"} {
+		for _, tc := range []struct {
+			name, show string
+			option     llms.CallOption
+			think      string
+		}{
+			{"a listed level", levels, llms.WithReasoning(llms.ReasoningHigh, 0), `,"think":"high"`},
+			{"a level the server does not list", levels, llms.WithReasoning(llms.ReasoningMedium, 0), `,"think":"low"`},
+			{"an off the server lists", levels, llms.WithReasoningDisabled(), `,"think":false`},
+			{
+				"a model that only switches", `{"capabilities":["completion","thinking"],"thinking":{"values":[false,true],"default":true}}`,
+				llms.WithReasoning(llms.ReasoningHigh, 0), `,"think":true`,
+			},
+			{
+				"a model without thinking", `{"capabilities":["completion","tools"]}`,
+				llms.WithReasoning(llms.ReasoningHigh, 0), ``,
+			},
+		} {
+			t.Run(model+" "+tc.name, func(t *testing.T) {
+				t.Parallel()
 
-	s, llm = newShowServer(t, `not json`)
-	resp, err = ask(t, llm, llms.WithModel("glm-6"), llms.WithReasoningDisabled())
-	require.NoError(t, err, "the refusal comes only through the release it follows")
-	think, sent = s.sentThink(t)
-	require.True(t, sent)
-	assert.Equal(t, false, think)
-	warned := slices.ContainsFunc(resp.Warnings, func(w llms.Warning) bool {
-		return refusesOffByInheritance(w) && w.Sent == "off"
-	})
-	assert.True(t, warned, "the caller learns the off follows an inherited refusal, got %+v", resp.Warnings)
+				s, llm := newShowServer(t, tc.show)
+				_, err := ask(t, llm, llms.WithModel(model), llms.WithMaxTokens(64), tc.option)
+				require.NoError(t, err)
+				assert.JSONEq(t, `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}],"stream":false,`+
+					`"format":"","options":{"num_predict":64}`+tc.think+`}`, string(s.body.Load().([]byte)))
+				assert.Equal(t, int32(1), s.shows.Load())
+			})
+		}
+	}
 }

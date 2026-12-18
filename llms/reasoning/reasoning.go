@@ -312,6 +312,10 @@ func mistralReasons(model string) bool {
 	return false
 }
 
+func IsMistralLarge4(model string) bool {
+	return namesFamily(model, "mistral-large-4")
+}
+
 func nvidiaNonChatSurface(model string) bool {
 	return strings.Contains(model, "-embed-") ||
 		strings.Contains(model, "-rerank-") ||
@@ -483,7 +487,7 @@ func ThinkingOptIn(model string) bool {
 		return true
 	}
 	for _, form := range modelSpellings(model) {
-		if mistralReasons(form) || strings.HasPrefix(form, "magistral") ||
+		if mistralReasons(form) && !IsMistralLarge4(form) || strings.HasPrefix(form, "magistral") ||
 			strings.HasPrefix(form, "ernie-4.5") {
 			return true
 		}
