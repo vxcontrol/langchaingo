@@ -29,7 +29,7 @@ func TestAnUnlistedVersionIsSentWhatItsReleaseWouldRefuse(t *testing.T) {
 	}
 
 	chatTools := llms.WithExtraBody(map[string]any{"tools": []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}}})
-	body, warnings := hostCall(t, "https://api.openai.com/v1", "gpt-6.2-sol", chatTools)
+	body, warnings := hostCall(t, "https://api.openai.com/v1", "gpt-6.3-sol", chatTools)
 	require.Len(t, body["tools"], 1)
 	inherited(warnings, "WithTools")
 

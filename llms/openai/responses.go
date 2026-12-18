@@ -23,10 +23,6 @@ func (o *LLM) takesResponses(model string, opts llms.CallOptions) bool {
 		mode = reasoning.ThinkingOff
 	case llms.ReasoningOn:
 		mode = reasoning.ThinkingBudget
-	default:
-		if len(opts.StopWords) > 0 {
-			mode = reasoning.ThinkingOff
-		}
 	}
 	effort := ""
 	if llms.ExtraBodyTools(llms.ExtraBody(opts)) == 0 {

@@ -87,9 +87,6 @@ func TestOnlyWhatChatCompletionsCannotCarryGoesToOpenAIsResponses(t *testing.T) 
 		"gpt-5.6-terra thinking off in the extra body": {openAI, "gpt-5.6-terra", []llms.CallOption{
 			tools, llms.WithExtraBody(map[string]any{"reasoning_effort": "none"}),
 		}, "/chat/completions"},
-		"gpt-5.6-terra with stop words": {openAI, "gpt-5.6-terra", []llms.CallOption{
-			tools, llms.WithStopWords([]string{"END"}),
-		}, "/chat/completions"},
 	} {
 		path, body := routedCall(t, tc.baseURL, tc.model, tc.opts...)
 		require.True(t, strings.HasSuffix(path, tc.path), "%s: %s", name, path)
@@ -339,13 +336,23 @@ func TestTheResponsesRequestReportsWhatItHasNoFieldFor(t *testing.T) {
 	require.NoError(t, json.Unmarshal(doer.body, &single))
 	require.NotContains(t, single, "n")
 
-	doer = &bodyDoer{}
-	llm = newUnitLLM(t, WithModel("gpt-6-astra"), WithHTTPClient(doer))
-	_, err = llm.GenerateContent(context.Background(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
-		tools, llms.WithStopWords([]string{"END"}))
-	var stop *reasoning.ErrStopWordsUnsupported
-	require.ErrorAs(t, err, &stop, "gpt-6-astra takes tools on the Responses API only, which has no stop")
-	require.Nil(t, doer.body, "refused before the network")
+	for _, tc := range []struct {
+		model string
+		opts  []llms.CallOption
+	}{
+		{"gpt-6-astra", nil},
+		{"gpt-5.6-terra", nil},
+		{"gpt-5.6-terra", []llms.CallOption{llms.WithReasoningDisabled()}},
+		{"gpt-5.4-mini", []llms.CallOption{llms.WithReasoningDisabled()}},
+	} {
+		doer = &bodyDoer{}
+		llm = newUnitLLM(t, WithModel(tc.model), WithHTTPClient(doer))
+		_, err = llm.GenerateContent(context.Background(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+			append(tc.opts, tools, llms.WithStopWords([]string{"END"}))...)
+		var stop *reasoning.ErrStopWordsUnsupported
+		require.ErrorAs(t, err, &stop, tc.model)
+		require.Nil(t, doer.body, "%s: refused before the network", tc.model)
+	}
 }
 
 func TestALiteLLMPassThroughToOpenAIIsOpenAIsOwnAPI(t *testing.T) {
@@ -505,16 +512,6 @@ func TestAResponsesStreamCutBeforeAnythingArrivedReturnsNoAnswer(t *testing.T) {
 
 	require.ErrorIs(t, err, llms.ErrIncompleteStream)
 	require.Nil(t, resp)
-}
-
-func TestStopWordsKeepAToolTurnOnChatCompletionsWithoutThinking(t *testing.T) {
-	t.Parallel()
-
-	path, body := routedCall(t, "https://api.openai.com/v1", "gpt-5.6-terra",
-		llms.WithTools([]llms.Tool{astraTool()}), llms.WithStopWords([]string{"END"}))
-	require.Equal(t, "/chat/completions", path)
-	require.Equal(t, []any{"END"}, body["stop"])
-	require.Equal(t, "none", body["reasoning_effort"])
 }
 
 func TestTheResponsesRequestKeepsOnlyTheExtraBodyFieldsItHas(t *testing.T) {

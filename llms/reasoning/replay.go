@@ -296,13 +296,14 @@ func keptOnRequest(t ReplayTarget) Replay {
 
 var (
 	dashScopeKeepsByDefault = []string{
-		"qwen3.8-flash", "qwen3.8-omni-flash", "kimi-k2.7-code", "kimi/kimi-k2.7-code", "kimi/kimi-k2.7-code-highspeed",
+		"qwen4-max", "qwen3.8-flash", "qwen3.8-omni-flash",
+		"kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code", "kimi/kimi-k2.7-code", "kimi/kimi-k2.7-code-highspeed",
 		"glm-5.4", "glm-5.2", "glm-5.1", "glm-5", "glm-4.7",
 	}
 	dashScopeKeepsWhenAsked = []string{
 		"qwen3.7-max", "qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08", "qwen3.6-max-preview",
 		"qwen3.7-plus", "qwen3.7-plus-2026-05-26", "qwen3.6-plus", "qwen3.6-plus-2026-04-02",
-		"qwen3.7-flash", "qwen3.7-flash-2026-07-15", "kimi-k2.6", "glm-5.3",
+		"qwen3.7-flash", "qwen3.7-flash-2026-07-15", "kimi-k2.6", "kimi/kimi-k3.1-pro", "kimi/kimi-k3.1-pro-highspeed", "glm-5.3",
 	}
 )
 

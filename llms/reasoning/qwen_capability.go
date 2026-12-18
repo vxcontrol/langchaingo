@@ -49,16 +49,23 @@ func servedByQwenCloud(model, host string) bool {
 
 func dashScopeTakesNoJSONSchema(route string) bool {
 	name, ok := dashScopeRouteName(route)
-	if !ok || !strings.HasPrefix(name, "qwen") {
+	if dashScopeDeepSeekV41Flash(name) {
+		return false
+	}
+	if !ok || !strings.HasPrefix(name, "qwen") || name == "qwen4-35b-a3b" {
 		return true
 	}
-	for _, family := range []string{"qwen3.7-plus", "qwen3.7-flash", "qwen3.7-max", "qwen3.8-max", "qwen3.8-flash"} {
+	for _, family := range []string{"qwen3.7-plus", "qwen3.7-flash", "qwen3.7-max", "qwen3.8-max", "qwen3.8-flash", "qwen4-max"} {
 		if strings.HasPrefix(name, family) {
 			return false
 		}
 	}
 	major, minor, versioned := generationAfter("qwen", name)
 	return !versioned || major < 3 || major == 3 && minor <= 8
+}
+
+func dashScopeDeepSeekV41Flash(name string) bool {
+	return name == "deepseek-v4.1-flash" || name == "deepseek-v4.1-flash-1214"
 }
 
 var dashScopeGuestJSONObject = []string{
@@ -115,6 +122,15 @@ func dashScopeRouteName(route string) (string, bool) {
 	return name, ok && !strings.Contains(name, "/")
 }
 
+func DashScopeQwen4(route string) bool {
+	name, ok := dashScopeRouteName(route)
+	if !ok {
+		return false
+	}
+	name = inheritedOrSelf(name)
+	return name == "qwen4-max" || name == "qwen4-35b-a3b"
+}
+
 func dashScopeSpelling(model string) string {
 	m, _ := cutDashScopeRoute(strings.ToLower(model))
 	if strings.Contains(m, "/") {
@@ -163,6 +179,15 @@ func DashScopeGuestEffort(route, effort string) string {
 	switch {
 	case !ok:
 		return effort
+	case DashScopeQwen4(route):
+		switch effort {
+		case "minimal":
+			return "low"
+		case "medium":
+			return "high"
+		case "max":
+			return "xhigh"
+		}
 	case dashScopeGuestRoute(route) == "kimi/kimi-k3" || strings.HasPrefix(dashScopeGuestRoute(route), "kimi/kimi-k3.1-pro"):
 		return "max"
 	case strings.HasPrefix(rest, "deepseek-v4") && effort == "minimal":
@@ -250,7 +275,7 @@ func DashScopeTakesThinkingBudget(model string) bool {
 		qwenNextName.MatchString(m) ||
 		qwenVLOpenWeightName.MatchString(m) ||
 		qwenFlagThinkers[m] ||
-		hasGeneration(m, "qwen3.8")
+		hasGeneration(m, "qwen3.8") || DashScopeQwen4(model)
 }
 
 func DashScopeThinkingBudget(model, host string) (takes, sharesAnswerLimit bool) {
@@ -269,5 +294,5 @@ func DashScopeThinkingBudget(model, host string) (takes, sharesAnswerLimit bool)
 // counts against max_tokens together with the answer on Model Studio;
 // DashScopeThinkingBudget answers for a host.
 func DashScopeBudgetSharesAnswerLimit(model string) bool {
-	return slices.Contains(dashScopeDeepSeekBudget, dashScopeGuestSpelling(model))
+	return DashScopeQwen4(model) || slices.Contains(dashScopeDeepSeekBudget, dashScopeGuestSpelling(model))
 }

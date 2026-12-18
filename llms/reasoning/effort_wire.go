@@ -28,7 +28,7 @@ func RejectsForcedToolChoiceWhileThinking(model, host string, named bool) bool {
 	}
 	if ServedBy(model, host) == VendorDashScope {
 		name, _ := dashScopeRouteName(DashScopeRoute(model, host))
-		return named || strings.HasPrefix(name, "qwen") || qwqOrQVQ(name)
+		return named && !dashScopeDeepSeekV41Flash(name) || strings.HasPrefix(name, "qwen") || qwqOrQVQ(name)
 	}
 	if !servedByMoonshot(model, host) {
 		return false
@@ -68,7 +68,8 @@ func RejectsStop(model string) bool {
 		return true
 	}
 	for _, form := range modelSpellings(model) {
-		if form == "o3" || strings.HasPrefix(form, "o3-20") || form == "o4-mini" || strings.HasPrefix(form, "o4-mini-20") {
+		if form == "o3" || strings.HasPrefix(form, "o3-20") || form == "o4-mini" || strings.HasPrefix(form, "o4-mini-20") ||
+			openAIReasoningGPT(form) {
 			return true
 		}
 	}
@@ -290,6 +291,9 @@ func UsesLegacyMaxTokens(model, host string) bool {
 // reasoning_effort field. A door that refuses it fails the whole request, so such
 // a model also has no way to spell "off": the disable token rides on this field.
 func AcceptsEffortWire(model string) bool {
+	if DashScopeQwen4(model) {
+		return true
+	}
 	for _, form := range modelSpellings(model) {
 		if hasGeneration(form, "qwen3.8") {
 			return true

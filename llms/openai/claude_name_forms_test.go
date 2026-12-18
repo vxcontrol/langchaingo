@@ -83,10 +83,10 @@ func TestAnOpenRouterRouterAliasIsSentWhatItsTargetIsSent(t *testing.T) {
 	human := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}
 	tools := llms.WithTools([]llms.Tool{astraTool()})
 	for alias, target := range map[string]string{
-		"~openai/gpt-sol-latest": "openai/gpt-6.1-sol", "~openai/gpt-astra-latest": "openai/gpt-6-astra",
-		"~openai/gpt-luna-latest": "openai/gpt-6-luna", "~openai/gpt-terra-latest": "openai/gpt-5.6-terra",
+		"~openai/gpt-sol-latest": "openai/gpt-6.2-sol", "~openai/gpt-astra-latest": "openai/gpt-6.3-astra",
+		"~openai/gpt-luna-latest": "openai/gpt-6-luna", "~openai/gpt-terra-latest": "openai/gpt-6.1-terra",
 		"~x-ai/grok-latest": "x-ai/grok-4.7", "~moonshotai/kimi-latest": "moonshotai/kimi-k3",
-		"~google/gemini-flash-latest": "google/gemini-3.8-flash", "~openai/gpt-sol-latest:nitro": "openai/gpt-6.1-sol:nitro",
+		"~google/gemini-flash-latest": "google/gemini-3.8-flash", "~openai/gpt-sol-latest:nitro": "openai/gpt-6.2-sol:nitro",
 	} {
 		for name, opts := range map[string][]llms.CallOption{
 			"disable":           {llms.WithReasoningDisabled()},

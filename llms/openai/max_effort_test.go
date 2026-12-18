@@ -27,6 +27,7 @@ func TestOpenAIsMaxGoesToTheResponsesAPIWhereverItCan(t *testing.T) {
 
 	for _, model := range []string{
 		"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol",
+		"gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra",
 	} {
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()
@@ -62,9 +63,13 @@ func TestOpenAIsMaxGoesToTheResponsesAPIWhereverItCan(t *testing.T) {
 func TestToolsOnlyInTheExtraBodyKeepTheChatShapeWhenMaxIsAsked(t *testing.T) {
 	t.Parallel()
 
-	toolsOnlyOnResponses := map[string]bool{"gpt-6-astra": true, "gpt-6.1-sol": true}
+	toolsOnlyOnResponses := map[string]bool{
+		"gpt-6-astra": true, "gpt-6.1-sol": true, "gpt-6.1-terra": true,
+		"gpt-6.2-sol": true, "gpt-6.2-astra": true, "gpt-6.3-astra": true,
+	}
 	for _, model := range []string{
 		"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-6.1-sol",
+		"gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra",
 	} {
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()

@@ -102,6 +102,7 @@ var bedrockStructuredOutputModels = []string{
 	"nvidia.nemotron-super-3-120b",
 	"openai.gpt-5.6-luna", "openai.gpt-5.6-sol", "openai.gpt-5.6-terra",
 	"openai.gpt-6-astra", "openai.gpt-6-luna", "openai.gpt-6-sol", "openai.gpt-6.1-sol",
+	"openai.gpt-6.1-terra", "openai.gpt-6.2-sol", "openai.gpt-6.2-astra", "openai.gpt-6.3-astra",
 	"openai.gpt-oss-120b", "openai.gpt-oss-120b-1:0", "openai.gpt-oss-20b",
 	"openai.gpt-oss-20b-1:0", "openai.gpt-oss-safeguard-120b", "openai.gpt-oss-safeguard-20b",
 	"qwen.qwen3-235b-a22b-2507", "qwen.qwen3-235b-a22b-2507-v1:0", "qwen.qwen3-32b", "qwen.qwen3-32b-v1:0",
@@ -119,8 +120,9 @@ func BedrockStructuredOutputNeedsStrict(model string) bool {
 }
 
 func BedrockSchemaOnNonStreamingOnly(model string) bool {
+	m := bedrockModelWithoutRegion(model)
 	return BedrockStructuredOutputNeedsStrict(model) &&
-		!strings.HasPrefix(bedrockModelWithoutRegion(model), "openai.gpt-6.1-sol")
+		!strings.HasPrefix(m, "openai.gpt-6.1-sol") && !strings.HasPrefix(m, "openai.gpt-6.2-sol")
 }
 
 var bedrockRegionPrefixes = []string{"us-gov.", "apac.", "global.", "us.", "eu.", "au.", "jp.", "in.", "ca."}

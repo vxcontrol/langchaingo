@@ -20,7 +20,7 @@ func astraTool() llms.Tool {
 func TestToolsGoToOpenAIsResponsesWhereItsChatCompletionsTakesNone(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol"} {
+	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
 		for _, baseURL := range []string{"", "https://api.openai.com/v1", "https://eu.api.openai.com/v1"} {
 			body, err := callWithATool(t, baseURL, model)
 			require.NoError(t, err, "%s on %q", model, baseURL)

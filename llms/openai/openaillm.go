@@ -367,7 +367,7 @@ func (o *LLM) createChatRequest(
 	}
 
 	model := o.effectiveModel(opts)
-	dropFieldsTheModelTakesNot(req, model, o.host, warn)
+	dropFieldsTheModelTakesNot(req, model, o.host, o.servedByOpenAI() && !responses, warn)
 	if o.takesPromptCacheKey(model) {
 		req.PromptCacheKey = opts.PromptCacheKey
 	}
@@ -531,7 +531,7 @@ func (o *LLM) thinks(
 			return thinks
 		}
 	}
-	return reasoning.IsReasoningModel(model) && !rules.thinksNever() &&
+	return reasoning.IsReasoningModel(route) && !rules.thinksNever() &&
 		thinkingRunsWithoutTheExtraBody(model, opts, wireEffort)
 }
 
@@ -540,7 +540,7 @@ func theModelHonoursAnOff(model, route string) bool {
 	return inherited || reasoning.ResolveOff(route, reasoning.ProviderOpenAI) != reasoning.OffUnsupported
 }
 
-func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host string, warn *llms.Warnings) {
+func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host string, openAIChat bool, warn *llms.Warnings) {
 	if reasoning.RejectsPenalties(model) {
 		const refused = "the door does not send the penalties on this model family"
 		addNonZeroChange(warn, "WithFrequencyPenalty", model, refused, req.FrequencyPenalty, nil)
@@ -557,9 +557,13 @@ func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host strin
 		addNonZeroIntChange(warn, "WithTopK", model, "the vendor's API has no top_k field", req.TopK, nil)
 		req.TopK = nil
 	}
-	if reasoning.ServedByDeepSeek(model, host) && req.N != nil {
+	if req.N != nil && (reasoning.ServedByDeepSeek(model, host) || openAIChat && (*req.N == 1 || reasoning.OpenAIRejectsN(model))) {
 		if *req.N > 1 {
-			warn.AddIntChange("WithN", model, "the vendor's API has no n field", req.N, nil)
+			reason := "the vendor's API has no n field"
+			if openAIChat {
+				reason = "the model writes one answer and refuses n"
+			}
+			warn.AddIntChange("WithN", model, reason, req.N, nil)
 		}
 		req.N = nil
 	}
@@ -696,7 +700,7 @@ func (o *LLM) setDeferredReasoning(
 	}
 	if delegated && reasoning.ThinkingOptIn(model) {
 		reportDelegatedDepth(warn, model, delegated, "")
-	} else if delegated && !reasoning.IsReasoningModel(model) {
+	} else if delegated && !reasoning.IsReasoningModel(reasoning.DashScopeRoute(model, o.host)) {
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: "WithAdaptiveReasoning", Model: model,
 			Asked: "adaptive", Reason: "the door sends no reasoning field on this model",
@@ -794,8 +798,7 @@ func (o *LLM) prepareCall(
 		if warn.KeepRefusal(model, "WithStopWords", strings.Join(opts.StopWords, ", "), "", refusal) {
 			return nil, false, refusal
 		}
-	}
-	if len(opts.StopWords) > 0 && reasoning.RejectsStop(model) && o.servedByTheModelsVendor(model) {
+	} else if len(opts.StopWords) > 0 && reasoning.RejectsStop(model) && o.servedByTheModelsVendor(model) {
 		refusal := &reasoning.ErrStopWordsUnsupported{Model: model}
 		stop := strings.Join(opts.StopWords, ", ")
 		if reasoning.GrokFamily(model) || warn.KeepRefusal(model, "WithStopWords", stop, stop, refusal) {

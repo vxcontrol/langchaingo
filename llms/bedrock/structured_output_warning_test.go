@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -145,6 +148,72 @@ func TestAStreamedSchemaIsRefusedWhereTheCardDocumentsItForNonStreamingCallsOnly
 		llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: json.RawMessage(warnSchema)}))
 	require.NoError(t, err, "the same model takes the schema on a non-streaming call")
 	require.NotEmpty(t, *sent)
+}
+
+func TestGPT6ConverseSchemas(t *testing.T) {
+	t.Parallel()
+
+	schema := llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: json.RawMessage(warnSchema)})
+	stream := llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil })
+	call := func(t *testing.T, model, method string) (map[string]any, *llms.ContentResponse, error) {
+		t.Helper()
+
+		var body map[string]any
+		client := bedrockruntime.New(bedrockruntime.Options{
+			Region:      "us-east-1",
+			Credentials: credentials.NewStaticCredentialsProvider("unit", "test", ""),
+			HTTPClient: smithyhttp.ClientDoFunc(func(req *http.Request) (*http.Response, error) {
+				require.NoError(t, json.NewDecoder(req.Body).Decode(&body))
+				require.Equal(t, "/model/"+model+"/"+method, req.URL.Path)
+				w := httptest.NewRecorder()
+				if method == "converse" {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, converseSchemaAnswer)
+				} else {
+					w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
+					enc := eventstream.NewEncoder()
+					writeConverseEvent(t, w, enc, "messageStart", `{"role":"assistant"}`)
+					writeConverseEvent(t, w, enc, "contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"{\"answer\":\"ok\"}"}}`)
+					writeConverseEvent(t, w, enc, "contentBlockStop", `{"contentBlockIndex":0}`)
+					writeConverseEvent(t, w, enc, "messageStop", `{"stopReason":"end_turn"}`)
+				}
+				return w.Result(), nil
+			}),
+		}, signWithSigV4)
+		llm, err := bedrock.New(bedrock.WithClient(client), bedrock.WithModel(model), bedrock.WithConverseAPI())
+		require.NoError(t, err)
+		opts := []llms.CallOption{schema}
+		if method == "converse-stream" {
+			opts = append(opts, stream)
+		}
+		resp, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, opts...)
+		return body, resp, err
+	}
+
+	for _, prefix := range []string{"openai.", "us.openai.", "global.openai."} {
+		for _, id := range []string{"gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
+			model := prefix + id
+			for _, method := range []string{"converse", "converse-stream"} {
+				t.Run(model+"/"+method, func(t *testing.T) {
+					body, resp, err := call(t, model, method)
+					if method == "converse-stream" && id != "gpt-6.2-sol" {
+						var refused *llms.ErrStructuredOutputUnsupported
+						require.ErrorAs(t, err, &refused)
+						require.Contains(t, refused.Reason, "non-streaming")
+						require.Nil(t, body)
+						return
+					}
+					require.NoError(t, err)
+					format, _ := body["outputConfig"].(map[string]any)
+					text, _ := format["textFormat"].(map[string]any)
+					require.Equal(t, "json_schema", text["type"])
+					extra, _ := body["additionalModelRequestFields"].(map[string]any)
+					require.Equal(t, map[string]any{"format": map[string]any{"strict": true}}, extra["text"])
+					require.NotContains(t, bedrockWarningsByOption(resp.Warnings), "WithModel")
+				})
+			}
+		}
+	}
 }
 
 func TestAStreamedSchemaReachesTheModelsWhoseCardsDocumentItOnConverseStream(t *testing.T) {

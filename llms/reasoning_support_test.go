@@ -54,6 +54,21 @@ func TestAnUnlistedVersionIsAnsweredStrictlyByTheReleaseItFollows(t *testing.T) 
 	}
 }
 
+func TestQwen4ReasoningControlsOnDashScope(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"dashscope/qwen4-max", "dashscope/qwen4-35b-a3b", "qwen_cloud/qwen4-max", "qwen_cloud/qwen4-35b-a3b"} {
+		s := ReasoningSupportFor(model, reasoning.ProviderOpenAI)
+		require.True(t, s.Known, model)
+		require.True(t, s.Supported, model)
+		require.False(t, s.CannotDisable, model)
+		require.NotNil(t, s.DefaultOn, model)
+		require.True(t, *s.DefaultOn, model)
+		require.Equal(t, ReasoningMechanismAdaptiveAndBudget, s.Mechanism, model)
+		require.Equal(t, []ReasoningEffort{"low", "high", "xhigh"}, s.Efforts, model)
+	}
+}
+
 func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven test
 	t.Parallel()
 

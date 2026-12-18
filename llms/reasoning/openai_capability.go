@@ -123,11 +123,11 @@ func openAICapsForForm(m string) OpenAIReasoningCaps {
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"minimal", "low", "medium", "high"}}
 	case hasGeneration(m, "gpt-5.1"):
 		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high"}}
-	case hasGeneration(m, "gpt-6-astra") || hasGeneration(m, "gpt-6.1-sol"):
+	case hasGeneration(m, "gpt-6-astra"), hasGeneration(m, "gpt-6.1-sol"), openAIGPT62Or63(m):
 		return OpenAIReasoningCaps{
 			Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high", "xhigh", "max"},
 		}
-	case hasGeneration(m, "gpt-6-sol") || hasGeneration(m, "gpt-6-luna") || openAIGPT56(m):
+	case hasGeneration(m, "gpt-6-sol"), hasGeneration(m, "gpt-6-luna"), hasGeneration(m, "gpt-6.1-terra"), openAIGPT56(m):
 		return OpenAIReasoningCaps{
 			Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high", "xhigh", "max"},
 		}
@@ -172,6 +172,14 @@ func openAIGPT56(m string) bool {
 	return hasGeneration(m, "gpt-5.6") && !hasGeneration(m, "gpt-5.6-cyber")
 }
 
+func openAIReasoningGPT(m string) bool {
+	return strings.HasPrefix(m, "gpt-") && !strings.HasPrefix(m, "gpt-oss") && openAICapsForForm(m).Known
+}
+
+func openAIGPT62Or63(m string) bool {
+	return hasGeneration(m, "gpt-6.2-sol") || hasGeneration(m, "gpt-6.2-astra") || hasGeneration(m, "gpt-6.3-astra")
+}
+
 func openAIXHighCeiling(m string) bool {
 	for _, generation := range []string{"gpt-5.2", "gpt-5.4", "gpt-5.5", "gpt-5.6"} {
 		if hasGeneration(m, generation) {
@@ -201,11 +209,16 @@ func OpenAIThinkingOptIn(model string) bool {
 // which is the empty string and instead omits the field.
 const OpenAIDisableEffort = "none"
 
+func OpenAIRejectsN(model string) bool {
+	return slices.ContainsFunc(modelSpellings(model), openAIGPT62Or63)
+}
+
 // ChatToolsUnsupported reports whether OpenAI serves the model's function tools
 // on the Responses API only.
 func ChatToolsUnsupported(model string) bool {
 	for _, form := range modelSpellings(model) {
-		if hasGeneration(form, "gpt-6-astra") || hasGeneration(form, "gpt-6.1-sol") {
+		if hasGeneration(form, "gpt-6-astra") || hasGeneration(form, "gpt-6.1-sol") ||
+			hasGeneration(form, "gpt-6.1-terra") || openAIGPT62Or63(form) {
 			return true
 		}
 	}
