@@ -265,7 +265,7 @@ func TestCloudToolCall(t *testing.T) {
 		// Continue conversation with tool response
 		content = append(content, llms.MessageContent{
 			Role:  llms.ChatMessageTypeAI,
-			Parts: []llms.ContentPart{t1},
+			Parts: []llms.ContentPart{llms.TextPartWithReasoning(c1.Content, c1.Reasoning), t1},
 		}, llms.MessageContent{
 			Role: llms.ChatMessageTypeTool,
 			Parts: []llms.ContentPart{

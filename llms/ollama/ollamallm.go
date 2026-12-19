@@ -285,17 +285,18 @@ func (o *LLM) getModel(opts llms.CallOptions) string {
 func (o *LLM) prepareMessages(messages []llms.MessageContent) ([]api.Message, error) {
 	chatMsgs := make([]api.Message, 0, len(messages))
 	for _, mc := range messages {
-		msg, err := o.convertMessageContent(mc)
+		msgs, err := o.convertMessageContent(mc)
 		if err != nil {
 			return nil, err
 		}
-		chatMsgs = append(chatMsgs, msg)
+		chatMsgs = append(chatMsgs, msgs...)
 	}
 	return chatMsgs, nil
 }
 
-// convertMessageContent converts a single message content to Ollama format.
-func (o *LLM) convertMessageContent(mc llms.MessageContent) (api.Message, error) {
+// convertMessageContent converts a single message content to Ollama format. Every
+// tool result is a message of its own.
+func (o *LLM) convertMessageContent(mc llms.MessageContent) ([]api.Message, error) {
 	// Our input is a sequence of MessageContent, each of which potentially has
 	// a sequence of Part that could be text, images etc.
 	// We have to convert it to a format Ollama undestands: ChatRequest, which
@@ -305,10 +306,11 @@ func (o *LLM) convertMessageContent(mc llms.MessageContent) (api.Message, error)
 
 	// Look at all the parts in mc; expect to find a single Text part and
 	// any number of binary parts.
-	var text string
+	var text, thinking string
 	foundText := false
 	var images []api.ImageData
 	var toolCalls []api.ToolCall
+	var results []api.Message
 
 	for _, p := range mc.Parts {
 		switch pt := p.(type) {
@@ -319,25 +321,34 @@ func (o *LLM) convertMessageContent(mc llms.MessageContent) (api.Message, error)
 				foundText = true
 				text = pt.Text
 			}
+			if thinking == "" && pt.Reasoning != nil {
+				thinking = pt.Reasoning.Content
+			}
 		case llms.BinaryContent:
 			images = append(images, pt.Data)
 		case llms.ToolCall:
 			tc, err := o.convertToolCall(pt)
 			if err != nil {
-				return api.Message{}, err
+				return nil, err
 			}
 			toolCalls = append(toolCalls, tc)
 		case llms.ToolCallResponse:
-			text = pt.Content
+			results = append(results, api.Message{Role: "tool", ToolName: pt.Name, Content: pt.Content})
 		default:
-			return api.Message{}, errors.New("only support Text and BinaryContent parts right now")
+			return nil, errors.New("only support Text and BinaryContent parts right now")
 		}
 	}
 
+	if len(results) > 0 && !foundText && len(images) == 0 && len(toolCalls) == 0 {
+		return results, nil
+	}
 	msg.Content = text
 	msg.Images = images
 	msg.ToolCalls = toolCalls
-	return msg, nil
+	if len(toolCalls) > 0 {
+		msg.Thinking = thinking
+	}
+	return append([]api.Message{msg}, results...), nil
 }
 
 // convertToolCall converts LangChain tool call to Ollama format.
