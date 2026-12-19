@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -11,6 +12,48 @@ import (
 type warnCtx struct {
 	model string
 	sink  *llms.Warnings
+}
+
+type samplingLimit struct {
+	maxTemperature, minTopP   float64
+	temperatureRule, topPRule string
+}
+
+const aboveZero = math.SmallestNonzeroFloat64
+
+var samplingLimits = map[reasoning.Vendor]samplingLimit{
+	reasoning.VendorZAI: {
+		1, 0.01,
+		"Z.ai takes a temperature from 0 to 1", "Z.ai takes a top_p from 0.01 to 1",
+	},
+	reasoning.VendorMistral: {
+		1.5, aboveZero,
+		"Mistral takes a temperature from 0 to 1.5", "Mistral takes a top_p above 0 and up to 1",
+	},
+	reasoning.VendorDashScope: {
+		1.99, aboveZero,
+		"Alibaba Cloud takes a temperature from 0 and below 2", "Alibaba Cloud takes a top_p above 0 and up to 1",
+	},
+	reasoning.VendorDeepSeek: {
+		2, aboveZero,
+		"DeepSeek takes a temperature from 0 to 2", "DeepSeek takes a top_p above 0 and up to 1",
+	},
+	reasoning.VendorXAI: {
+		2, aboveZero,
+		"xAI takes a temperature from 0 to 2", "xAI takes a top_p above 0 and up to 1",
+	},
+}
+
+func (o *LLM) samplingLimitOf(model string) (samplingLimit, bool) {
+	if reasoning.FixesSampling(model, o.host) {
+		return samplingLimit{}, false
+	}
+	vendor := reasoning.ServedBy(model, o.host)
+	if vendor == reasoning.VendorUnknown && o.reachesMistral(model) && reasoning.ServedByMistral(model) {
+		vendor = reasoning.VendorMistral
+	}
+	limit, ok := samplingLimits[vendor]
+	return limit, ok
 }
 
 type samplingSnapshot struct {

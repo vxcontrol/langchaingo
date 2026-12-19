@@ -177,6 +177,7 @@ func (s *subject) asks() []ask {
 	asks := []ask{
 		{}, {off: true}, {budget: 4096, maxTokens: 16000}, {maxTokens: 5000},
 		{effort: llms.ReasoningHigh, budget: 4096, maxTokens: 16000},
+		{budget: 500, maxTokens: 16000},
 	}
 	for _, effort := range efforts() {
 		asks = append(asks, ask{effort: effort})
@@ -195,6 +196,7 @@ func (s *subject) asks() []ask {
 		for _, change := range []func(*ask){
 			func(a *ask) { a.temperature = 0.3 },
 			func(a *ask) { a.temperature = 1.4 },
+			func(a *ask) { a.temperature = 2 },
 			func(a *ask) { a.topP = 0.5 },
 			func(a *ask) { a.topP = 0.97 },
 			func(a *ask) { a.temperature, a.topP = 0.3, 0.97 },

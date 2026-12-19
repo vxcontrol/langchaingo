@@ -141,6 +141,50 @@ func TestGLMOnZAIIsSentTheTopPRangeZAIDocuments(t *testing.T) {
 	}
 }
 
+func TestVendorsThatRefuseTheEndsOfTheRangeAreSentTheNearestValue(t *testing.T) {
+	t.Parallel()
+
+	for _, route := range []struct {
+		baseURL, model string
+		temperature    float64
+		options        []llms.CallOption
+	}{
+		{"https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.8-max", 1.99, nil},
+		{"https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "glm-5.4", 1.99, nil},
+		{"https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1", "qwen3.8-flash", 1.99, nil},
+		{"http://litellm.internal/v1", "dashscope/qwen4-max", 1.99, nil},
+		{"https://api.x.ai/v1", "grok-4.7", 2, nil},
+		{"http://litellm.internal/v1", "xai/grok-4.7", 2, nil},
+		{"https://api.deepseek.com/v1", "deepseek-v4.1-flash", 2, []llms.CallOption{llms.WithReasoningDisabled()}},
+	} {
+		body, warnings := hostCall(t, route.baseURL, route.model,
+			append(route.options, llms.WithTemperature(2), llms.WithTopP(0))...)
+		assert.InDelta(t, route.temperature, body["temperature"], 0, route)
+		assert.InDelta(t, 0.01, body["top_p"], 0, route)
+		assert.Equal(t, llms.WarningClamp, warnings["WithTopP"].Kind, route)
+		if route.temperature < 2 {
+			assert.Equal(t, llms.WarningClamp, warnings["WithTemperature"].Kind, route)
+		} else {
+			assert.NotContains(t, warnings, "WithTemperature", route)
+		}
+
+		body, warnings = hostCall(t, route.baseURL, route.model,
+			append(route.options, llms.WithTemperature(1.9), llms.WithTopP(0.001))...)
+		assert.InDelta(t, 1.9, body["temperature"], 0, route)
+		assert.InDelta(t, 0.001, body["top_p"], 0, route)
+		assert.NotContains(t, warnings, "WithTemperature", route)
+		assert.NotContains(t, warnings, "WithTopP", route)
+	}
+
+	body, warnings := hostCall(t, "http://vllm.internal/v1", "qwen3.8-max", llms.WithTemperature(2), llms.WithTopP(0))
+	assert.InDelta(t, 2, body["temperature"], 0)
+	assert.InDelta(t, 0, body["top_p"], 0)
+	assert.Empty(t, warnings)
+
+	_, warnings = hostCall(t, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "kimi-k3", llms.WithTemperature(2))
+	assert.Equal(t, "2", warnings["WithTemperature"].Asked, "a pinned model reports the value the caller gave")
+}
+
 func TestMistralIsSentTheSamplingRangeItsSchemaNames(t *testing.T) {
 	t.Parallel()
 

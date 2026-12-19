@@ -1038,25 +1038,17 @@ func (o *LLM) applySamplingPolicy(
 	req *openaiclient.ChatRequest, opts llms.CallOptions, thinks func() bool, warn *llms.Warnings,
 ) {
 	model := o.effectiveModel(opts)
-	mistral := o.reachesMistral(model) &&
-		(reasoning.ServedBy(model, o.host) == reasoning.VendorMistral || reasoning.ServedByMistral(model))
+	limit, limited := o.samplingLimitOf(model)
 	if t := req.Temperature; t != nil {
 		switch {
-		case (*t < 0 || *t > 1) && reasoning.ServedByZAI(model, o.host):
-			clampSampling(&req.Temperature, warn, "WithTemperature", model, min(max(*t, 0), 1), "Z.ai takes a temperature from 0 to 1")
-		case (*t < 0 || *t > 1.5) && mistral:
-			clampSampling(&req.Temperature, warn, "WithTemperature", model, min(max(*t, 0), 1.5), "Mistral takes a temperature from 0 to 1.5")
+		case limited && (*t < 0 || *t > limit.maxTemperature):
+			clampSampling(&req.Temperature, warn, "WithTemperature", model, min(max(*t, 0), limit.maxTemperature), limit.temperatureRule)
 		case !reasoning.ClaudeRejectsSampling(model) && !refusesSamplingWhileThinking(model, thinks):
 			req.Temperature = warn.ClampClaudeTemperature(model, req.Temperature)
 		}
 	}
-	if p := req.TopP; p != nil {
-		switch {
-		case (*p < 0.01 || *p > 1) && reasoning.ServedByZAI(model, o.host):
-			clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, 0.01), 1), "Z.ai takes a top_p from 0.01 to 1")
-		case (*p <= 0 || *p > 1) && mistral:
-			clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, 0.01), 1), "Mistral takes a top_p above 0 and up to 1")
-		}
+	if p := req.TopP; p != nil && limited && (*p < limit.minTopP || *p > 1) {
+		clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, 0.01), 1), limit.topPRule)
 	}
 	before := takeSamplingSnapshot(req, opts)
 	reason := samplingReason(model, o.host, thinks)
