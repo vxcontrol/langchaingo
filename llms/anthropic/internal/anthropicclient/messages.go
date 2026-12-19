@@ -445,7 +445,7 @@ func parseStreamingMessageResponse(
 				stopped = stopped || sent
 				continue
 			}
-			data := strings.TrimPrefix(line, "data: ")
+			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 			event, err := parseStreamEvent(data)
 			if err != nil {
 				if !scanner.Scan() {

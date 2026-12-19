@@ -78,3 +78,19 @@ func TestAnErrorEventKeepsItsTypeMessageAndCode(t *testing.T) {
 		require.ErrorIs(t, err, llms.ErrStreamFailed)
 	}
 }
+
+func TestAnEventWithoutASpaceAfterTheColonIsRead(t *testing.T) {
+	t.Parallel()
+
+	stream := `event:message_start` + "\n" +
+		`data:{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","content":[],"usage":{"input_tokens":1}}}` + "\n\n" +
+		`data:{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n" +
+		`data:{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"sixty"}}` + "\n\n" +
+		`data:{"type":"message_stop"}` + "\n\n"
+	resp, err := parseStreamingMessageResponse(t.Context(),
+		&http.Response{Body: io.NopCloser(strings.NewReader(stream))}, &messagePayload{})
+
+	require.NoError(t, err)
+	require.Len(t, resp.Content, 1)
+	assert.Equal(t, &TextContent{Type: "text", Text: "sixty"}, resp.Content[0])
+}
