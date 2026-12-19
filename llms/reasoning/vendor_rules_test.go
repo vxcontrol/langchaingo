@@ -27,6 +27,37 @@ func TestVendorRulesReachTheModelsAndHostsTheyAreWrittenFor(t *testing.T) {
 		assert.True(t, holds, name)
 	}
 
+	for name, holds := range map[string]bool{
+		"a word that starts with pro is no Pro model":    !ChatCompletionsUnsupported("gpt-5.4-prometheus"),
+		"GPT-5.6 takes prompt cache options":             TakesPromptCacheOptions("gpt-5.6-terra"),
+		"open Qwen3 thinks only in a stream":             DashScopeThinkingRequiresStream("dashscope/qwen3-8b", gateway),
+		"LiteLLM's dashscope route is not QwenCloud":     !DashScopeStreamsOnly("dashscope/qwen3.8-2.4t-a95b", gateway),
+		"Qwen reads enable_thinking":                     DashScopeTakesEnableThinking("dashscope/qwen3-8b"),
+		"MiniMax at Alibaba does not":                    !DashScopeTakesEnableThinking("dashscope/MiniMax-M3"),
+		"Kimi K2.5 at Alibaba thinks when the flag asks": DashScopeGuestThinkingEnabledByFlag("dashscope/kimi-k2.5"),
+		"GLM 4.5 at Alibaba takes a budget":              DashScopeTakesThinkingBudget("dashscope/glm-4.5"),
+		"GLM 5.3 at Alibaba takes no top_k":              DashScopeTakesNoTopK("dashscope/glm-5.3"),
+		"Kimi at Alibaba takes no repetition penalty":    DashScopeTakesNoRepetitionPenalty("dashscope/kimi-k3"),
+		"Gemini 3.6 takes no prefill":                    GeminiRejectsAssistantPrefill("gemini-3.6-flash"),
+		"Gemini 3 takes no penalties":                    GeminiTakesNoCandidatesOrPenalties("gemini-3.5-flash"),
+		"Gemini 3 image models take no budget":           GeminiTakesNoThinkingBudget("gemini-3.1-flash-image"),
+		"Gemini 3.8 Flash Cyber calls no functions":      GeminiServesNoFunctionCalling("gemini-3.8-flash-cyber"),
+		"Claude 4.5 on Bedrock caches for an hour":       !BedrockCachesFiveMinutesOnly("us.anthropic.claude-opus-4-5-20251101-v1:0"),
+		"GLM 5 on Bedrock does not think":                IsBedrockNonReasoningModel("zai.glm-5"),
+		"gpt-oss on Bedrock takes a schema":              BedrockSupportsStructuredOutput("openai.gpt-oss-120b"),
+	} {
+		assert.True(t, holds, name)
+	}
+
+	takes, shares := DashScopeThinkingBudget("qwen4-max", "dashscope-intl.aliyuncs.com")
+	assert.Equal(t, []bool{true, true}, []bool{takes, shares}, "the budget of Qwen4 counts against its answer")
+	takes, _ = DashScopeThinkingBudget("deepseek-v4-pro-0813", "maas.qwencloudapi.com")
+	assert.True(t, takes)
+	minimum, _, _ := GeminiBudgetRange("gemini-2.5-pro")
+	assert.Equal(t, 128, minimum)
+	assert.Equal(t, "max", DashScopeGuestEffort("dashscope/kimi/kimi-k3", "high"))
+	assert.Equal(t, "low", ReportedCaps([]string{"none", "low", "high"}).ClampEffort("minimal"))
+	assert.InDelta(t, NovaMinSampling, NovaClampTemperature("us.amazon.nova-2-lite-v1:0", 0), 0)
 	assert.Equal(t, []string{"frequency_penalty", "presence_penalty", "seed"}, RefusedChatFields("glm-5.2", "api.z.ai"))
 	assert.InDelta(t, 0.6, FixedTemperature("kimi-k2.6", false), 0)
 	assert.InDelta(t, 1, FixedTemperature("kimi-k2.6", true), 0)
