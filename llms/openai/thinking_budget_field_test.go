@@ -84,8 +84,8 @@ func TestABudgetOnAnEffortOnlyModelTravelsAsAnEffortLikeAdaptiveClaude(t *testin
 			}
 
 			w := warningFor(t, sendForWarnings(t, model, budget...), "WithReasoning")
-			if w.Kind != llms.WarningDrop || w.Asked != "1024 tokens" || w.Sent != "" {
-				t.Errorf("the caller must learn the budget itself did not travel, got %+v", w)
+			if w.Kind != llms.WarningSubstitute || w.Asked != "1024 tokens" || w.Sent != "low" {
+				t.Errorf("the caller must learn what travelled instead of the budget, got %+v", w)
 			}
 		})
 	}

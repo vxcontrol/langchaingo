@@ -125,9 +125,8 @@ func reportConverseInput(warn *llms.Warnings, input *ConverseInput, built *bedro
 	} else {
 		reportMechanismSwap(warn, model, input.ReasoningConfig, converseMechanismOnTheWire(built))
 	}
-	if cfg := input.ReasoningConfig; cfg != nil && cfg.HasExplicitTokens() {
-		reportThinkingBudget(warn, model, cfg.Tokens, converseThinkingBudget(built))
-	}
+	effort, _ := converseEffortOnTheWire(built)
+	warn.AddBudget(model, input.ReasoningConfig, converseThinkingBudget(built), effort)
 }
 
 func converseNovaDelegatedEffort(input *ConverseInput, built *bedrockruntime.ConverseInput) string {

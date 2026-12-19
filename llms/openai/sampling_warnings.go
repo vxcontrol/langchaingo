@@ -173,7 +173,7 @@ func reportOpenAIReasoning(
 		}
 	}
 	reportOpenAIEffort(warn, model, cfg, effort, reported)
-	reportOpenAIBudget(warn, model, cfg, budget)
+	warn.AddBudget(model, cfg, budget, effort)
 }
 
 func reportOpenAIEffort(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent string, reported bool) {
@@ -196,26 +196,6 @@ func reportOpenAIEffort(warn *llms.Warnings, model string, cfg *llms.ReasoningCo
 		warn.Add(llms.Warning{
 			Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
 			Asked: asked, Sent: sent, Reason: clamped,
-		})
-	}
-}
-
-func reportOpenAIBudget(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent int) {
-	if !cfg.HasExplicitTokens() || sent == cfg.Tokens {
-		return
-	}
-	switch {
-	case sent <= 0:
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
-			Asked:  strconv.Itoa(cfg.Tokens) + " tokens",
-			Reason: "the door sends no thinking budget on this model",
-		})
-	default:
-		warn.Add(llms.Warning{
-			Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
-			Asked: strconv.Itoa(cfg.Tokens) + " tokens", Sent: strconv.Itoa(sent) + " tokens",
-			Reason: "the thinking budget is capped by the answer limit and by what the model records",
 		})
 	}
 }

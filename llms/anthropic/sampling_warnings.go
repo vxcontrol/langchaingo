@@ -89,40 +89,20 @@ func reportClaudeOffFloor(warn *llms.Warnings, model string, thinking *anthropic
 	}
 }
 
-func reportAnthropicBudget(warn *llms.Warnings, model string, opts llms.CallOptions, thinking *anthropicclient.ThinkingPayload) {
-	cfg := opts.Reasoning
-	if cfg == nil || !cfg.HasExplicitTokens() {
-		return
-	}
-	sent := 0
-	if thinking != nil {
-		sent = thinking.Budget
-	}
-	if sent == cfg.Tokens {
-		return
-	}
-	if sent <= 0 {
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
-			Asked:  strconv.Itoa(cfg.Tokens) + " tokens",
-			Reason: "the door sends no thinking budget on this model",
-		})
-		return
-	}
-	warn.Add(llms.Warning{
-		Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
-		Asked: strconv.Itoa(cfg.Tokens) + " tokens", Sent: strconv.Itoa(sent) + " tokens",
-		Reason: "the thinking budget is capped by the answer limit and by what the model records",
-	})
-}
-
 func reportAnthropicSampling(
 	warn *llms.Warnings, model string, opts llms.CallOptions,
 	thinking *anthropicclient.ThinkingPayload, outputConfig *anthropicclient.OutputConfig,
 	temperature, topP *float64, topK *int, maxTokens int,
 ) {
 	reportAnthropicUnread(warn, model, opts)
-	reportAnthropicBudget(warn, model, opts, thinking)
+	budget, effort := 0, ""
+	if thinking != nil {
+		budget = thinking.Budget
+	}
+	if outputConfig != nil {
+		effort = outputConfig.Effort
+	}
+	warn.AddBudget(model, opts.Reasoning, budget, effort)
 	reportAnthropicMechanism(warn, model, opts, thinking)
 	reportClaudeOffFloor(warn, model, thinking)
 	reportAnthropicEffort(warn, model, opts, thinking, outputConfig)

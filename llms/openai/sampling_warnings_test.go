@@ -194,14 +194,14 @@ func TestASmallAnswerLimitDoesNotClampTheDashScopeBudget(t *testing.T) {
 	}
 }
 
-func TestABudgetThisDoorPutsOnNoFieldIsReportedAsDropped(t *testing.T) {
+func TestABudgetThisDoorSendsAsAnEffortIsReportedWithTheEffort(t *testing.T) {
 	t.Parallel()
 
 	resp := sendForWarnings(t, "anthropic/claude-sonnet-5",
 		llms.WithMaxTokens(4096), llms.WithReasoning(llms.ReasoningNone, 30000))
 
 	w := warningFor(t, resp, "WithReasoning")
-	if w.Kind != llms.WarningDrop || w.Asked != "30000 tokens" || w.Sent != "" {
+	if w.Kind != llms.WarningSubstitute || w.Asked != "30000 tokens" || w.Sent != "high" {
 		t.Errorf("reasoning warning = %+v (all: %v)", w, resp.Warnings)
 	}
 }

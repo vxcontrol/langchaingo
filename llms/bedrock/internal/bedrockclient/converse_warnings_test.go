@@ -199,6 +199,23 @@ func TestConverseReportsAThinkingBudgetItCut(t *testing.T) {
 		sentAdditionalFields(t, sent)["thinking"], "the warning reports the budget the request carries")
 }
 
+func TestConverseReportsTheEffortItMakesOfABudget(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"us.amazon.nova-2-lite-v1:0", "us.openai.gpt-oss-120b-1:0", "us.anthropic.claude-opus-5-5"} {
+		resp := converseCall(t, &ConverseInput{
+			Messages:        humanTurn(),
+			ModelID:         model,
+			ReasoningConfig: &llms.ReasoningConfig{Mode: llms.ReasoningOn, Tokens: 2048},
+		})
+
+		w := converseWarningsByOption(resp.Warnings)["WithReasoning"]
+		require.Equal(t, llms.WarningSubstitute, w.Kind, "%s: %v", model, resp.Warnings)
+		require.Equal(t, "2048 tokens", w.Asked, model)
+		require.Equal(t, "low", w.Sent, model)
+	}
+}
+
 func TestConverseSendsTheTopEffortsBedrockServesAndReportsTheOnesItLowers(t *testing.T) {
 	t.Parallel()
 

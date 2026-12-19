@@ -108,27 +108,20 @@ func reportLegacyAnthropic(
 	if options.MaxTokens != nil && *options.MaxTokens > 0 && input.MaxTokens != *options.MaxTokens {
 		reportLegacyInt(warn, "WithMaxTokens", modelID, reshaped, *options.MaxTokens, input.MaxTokens)
 	}
+	sentEffort, sentBudget := "", 0
+	if input.OutputConfig != nil {
+		sentEffort = input.OutputConfig.Effort
+	}
+	if input.Thinking != nil {
+		sentBudget = input.Thinking.BudgetTokens
+	}
 	if cfg := options.Reasoning; cfg != nil && cfg.Effort != "" && cfg.Effort != llms.ReasoningNone {
-		sent := ""
-		if input.OutputConfig != nil {
-			sent = input.OutputConfig.Effort
-		}
-		sentBudget := 0
-		if input.Thinking != nil {
-			sentBudget = input.Thinking.BudgetTokens
-		}
-		reportEffortClamp(warn, modelID, string(cfg.Effort), sent, input.Thinking != nil, cfg, sentBudget)
+		reportEffortClamp(warn, modelID, string(cfg.Effort), sentEffort, input.Thinking != nil, cfg, sentBudget)
 	}
 	if input.Thinking != nil {
 		reportMechanismSwap(warn, modelID, options.Reasoning, input.Thinking.Type)
 	}
-	if cfg := options.Reasoning; cfg != nil && cfg.HasExplicitTokens() {
-		sent := 0
-		if input.Thinking != nil {
-			sent = input.Thinking.BudgetTokens
-		}
-		reportThinkingBudget(warn, modelID, cfg.Tokens, sent)
-	}
+	warn.AddBudget(modelID, options.Reasoning, sentBudget, sentEffort)
 	if cfg := options.Reasoning; cfg.ResolveMode() == llms.ReasoningOn && input.Thinking == nil &&
 		cfg.Effort == "" && !cfg.HasExplicitTokens() {
 		reportThinkingUnsupported(warn, modelID, cfg)
@@ -266,25 +259,6 @@ func reportLegacyInt(warn *llms.Warnings, option, modelID, reason string, asked,
 	})
 }
 
-func reportThinkingBudget(warn *llms.Warnings, modelID string, asked, sent int) {
-	if asked <= 0 || sent == asked {
-		return
-	}
-	if sent <= 0 {
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithReasoning", Model: modelID,
-			Asked:  strconv.Itoa(asked) + " tokens",
-			Reason: "the door puts no thinking budget on the request for this model",
-		})
-		return
-	}
-	warn.Add(llms.Warning{
-		Kind: llms.WarningClamp, Option: "WithReasoning", Model: modelID,
-		Asked: strconv.Itoa(asked) + " tokens", Sent: strconv.Itoa(sent) + " tokens",
-		Reason: "the thinking budget is capped by the answer limit and by what the model records",
-	})
-}
-
 func reportEffortClamp(
 	warn *llms.Warnings, modelID, asked, sent string,
 	thinkingSent bool, cfg *llms.ReasoningConfig, sentBudget int,
@@ -341,13 +315,7 @@ func reportMechanismSwap(warn *llms.Warnings, modelID string, cfg *llms.Reasonin
 func reportNovaReasoning(warn *llms.Warnings, modelID string, options llms.CallOptions, effort string) {
 	const cleared = "the nova request drops the sampling values at this reasoning effort"
 
-	if cfg := options.Reasoning; cfg != nil && cfg.HasExplicitTokens() {
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithReasoning", Model: modelID,
-			Asked:  strconv.Itoa(cfg.Tokens) + " tokens",
-			Reason: "nova takes a reasoning effort, so a token budget has nowhere to go",
-		})
-	}
+	warn.AddBudget(modelID, options.Reasoning, 0, effort)
 	if effort != "" {
 		reportMechanismSwap(warn, modelID, options.Reasoning, "effort")
 	}

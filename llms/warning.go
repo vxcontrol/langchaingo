@@ -304,6 +304,28 @@ func (w *Warnings) ToolsWithAFunction(model string, tools []Tool) ([]Tool, error
 	return tools, nil
 }
 
+// AddBudget records a thinking budget that did not go out as asked: sentTokens is
+// the budget on the wire, sentEffort the effort beside it or in its place.
+func (w *Warnings) AddBudget(model string, cfg *ReasoningConfig, sentTokens int, sentEffort string) {
+	if !cfg.HasExplicitTokens() || cfg.Tokens == sentTokens {
+		return
+	}
+	warning := Warning{
+		Kind: WarningDrop, Option: "WithReasoning", Model: model,
+		Asked:  strconv.Itoa(cfg.Tokens) + " tokens",
+		Reason: "the door sends no thinking budget on this model",
+	}
+	switch {
+	case sentTokens > 0:
+		warning.Kind, warning.Sent = WarningClamp, strconv.Itoa(sentTokens)+" tokens"
+		warning.Reason = "the thinking budget is capped by the answer limit and by what the model records"
+	case sentEffort != "" && (cfg.Effort == "" || cfg.Effort == ReasoningNone):
+		warning.Kind, warning.Sent = WarningSubstitute, sentEffort
+		warning.Reason = "the door turns the thinking budget into the effort this model takes"
+	}
+	w.Add(warning)
+}
+
 func (w *Warnings) AddOffFloor(model, floor string) {
 	w.Add(Warning{
 		Kind: WarningSubstitute, Option: "WithReasoningDisabled", Model: model,
