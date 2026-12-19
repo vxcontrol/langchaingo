@@ -346,7 +346,7 @@ func AcceptsEffortWire(model string) bool {
 // thinking budget nor an effort level.
 func TakesNoThinkingDepth(model string) bool {
 	if OnOpenRouter(model) {
-		return !AcceptsEffortWire(model)
+		return IsReasoningModel(model) && !AcceptsEffortWire(model)
 	}
 	if DashScopeTakesThinkingBudget(model) {
 		return false

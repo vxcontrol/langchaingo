@@ -95,6 +95,7 @@ func TestTakesNoThinkingDepth(t *testing.T) {
 		{"openrouter/z-ai/glm-5.1", true},
 		{"openrouter/qwen/qwen3.7-plus", true},
 		{"openrouter/qwen/qwen3.7-flash", false},
+		{"openrouter/mistralai/codestral-2508", false},
 		{"openrouter/moonshotai/kimi-k2.6", true},
 		{"dashscope/glm-5", false},
 		{"dashscope/kimi-k2.7-code", false},
