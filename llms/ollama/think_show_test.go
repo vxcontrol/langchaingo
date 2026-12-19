@@ -120,8 +120,11 @@ func TestTheThinkValueFollowsTheValuesTheServerLists(t *testing.T) {
 	}{
 		{"a listed level travels as itself", `[false,"high","max"],"default":"high"`, llms.ReasoningHigh, "high"},
 		{"an unlisted level becomes the nearest lower one on a tie", `["low","high","max"],"default":"max"`, llms.ReasoningMedium, "low"},
+		{"the order of the list does not decide a tie", `["high","low"],"default":"high"`, llms.ReasoningMedium, "low"},
+		{"a level nobody ranks is passed over", `["turbo","high"],"default":"high"`, llms.ReasoningLow, "high"},
 		{"an effort above the list becomes its top level", `["low","medium","high"],"default":"medium"`, llms.ReasoningXHigh, "high"},
 		{"a model that lists only switches gets true", `[false,true],"default":true`, llms.ReasoningHigh, true},
+		{"a model that thinks only when asked gets true", `[false,true],"default":false`, llms.ReasoningHigh, true},
 		{"a model that lists only true gets true", `[true],"default":true`, llms.ReasoningLow, true},
 		{"an effort above every listed level takes true when true is listed", `[false,true,"medium"],"default":true`, llms.ReasoningHigh, true},
 		{"an effort below the listed levels takes the nearest level beside true", `[false,true,"medium"],"default":true`, llms.ReasoningLow, "medium"},
