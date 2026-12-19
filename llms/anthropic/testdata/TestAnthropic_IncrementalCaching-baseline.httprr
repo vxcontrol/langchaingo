@@ -1,5 +1,5 @@
 httprr trace v1
-3460 1986
+3460 2145
 POST https://api.anthropic.com/v1/messages HTTP/1.1
 Host: api.anthropic.com
 User-Agent: langchaingo-httprr
@@ -9,134 +9,166 @@ Anthropic-Version: 2023-06-01
 Content-Type: application/json
 X-Api-Key: test-api-key
 
-{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
-Content-Length: 946
-Anthropic-Ratelimit-Input-Tokens-Limit: 2000000
-Anthropic-Ratelimit-Input-Tokens-Remaining: 1999000
-Anthropic-Ratelimit-Input-Tokens-Reset: 2026-03-10T14:42:30Z
-Anthropic-Ratelimit-Output-Tokens-Limit: 400000
-Anthropic-Ratelimit-Output-Tokens-Remaining: 400000
-Anthropic-Ratelimit-Output-Tokens-Reset: 2026-03-10T14:42:33Z
-Anthropic-Ratelimit-Requests-Limit: 4000
-Anthropic-Ratelimit-Requests-Remaining: 3999
-Anthropic-Ratelimit-Requests-Reset: 2026-03-10T14:42:28Z
-Anthropic-Ratelimit-Tokens-Limit: 2400000
-Anthropic-Ratelimit-Tokens-Remaining: 2399000
-Anthropic-Ratelimit-Tokens-Reset: 2026-03-10T14:42:30Z
+{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
+Content-Length: 781
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 9999000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2026-12-19T09:31:18Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2026-12-19T09:31:18Z
+Anthropic-Ratelimit-Requests-Limit: 13000
+Anthropic-Ratelimit-Requests-Remaining: 12997
+Anthropic-Ratelimit-Requests-Reset: 2026-12-19T09:31:18Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 11999000
+Anthropic-Ratelimit-Tokens-Reset: 2026-12-19T09:31:18Z
 Cf-Cache-Status: DYNAMIC
 Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
 Content-Type: application/json
-Date: Tue, 10 Mar 2026 14:42:33 GMT
-Request-Id: req_011CYuaMTMwnaq4ooUYaaQHW
-Server: cloudflare
+Date: Sat, 19 Dec 2026 09:31:19 GMT
+Request-Id: req_011CiArMF3BaKKvpgjnev5hv
+Server: nginx
+Server-Timing: x-originResponse;dur=996
 Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-Vary: Accept-Encoding
-X-Envoy-Upstream-Service-Time: 5035
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-a238920f43822d2c3ab31652d327e61f-858d0585fbd5ee64-01
+Vary: Accept-Encoding, Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
 X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
 
-{"model":"claude-sonnet-4-5-20250929","id":"msg_01Bevy5uXHx26gTYx5QCp1Zv","type":"message","role":"assistant","content":[{"type":"text","text":"I'll help you book a flight from New York to Paris for tomorrow (2024-06-15). Let me start by executing the complete booking workflow.\n\n**STEP 1: Getting destination information (weather and time for Paris)**"},{"type":"tool_use","id":"toolu_015Uy35tmaRBx28LjuT7e4BM","name":"get_weather","input":{"city":"Paris","units":"celsius"},"caller":{"type":"direct"}},{"type":"tool_use","id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","name":"get_time","input":{"city":"Paris","format":"24h"},"caller":{"type":"direct"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":3,"cache_creation_input_tokens":1305,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":1305,"ephemeral_1h_input_tokens":0},"output_tokens":174,"service_tier":"standard","inference_geo":"not_available"}}4094 1760
+{"model":"claude-sonnet-5-5","id":"msg_011CiArMFHp5W9hYtrcakxgA","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01P815L9EyHLsk9kkQSbr6iu","name":"get_weather","input":{"city":"Paris"},"caller":{"type":"direct"}},{"type":"tool_use","id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","name":"get_time","input":{"city":"Paris"},"caller":{"type":"direct"}}],"container":null,"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":1402,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":1402,"ephemeral_1h_input_tokens":0},"output_tokens":96,"output_tokens_details":{"thinking_tokens":0},"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}4033 2096
 POST https://api.anthropic.com/v1/messages HTTP/1.1
 Host: api.anthropic.com
 User-Agent: langchaingo-httprr
-Content-Length: 3830
+Content-Length: 3769
 Anthropic-Beta: prompt-caching-2024-07-31
 Anthropic-Version: 2023-06-01
 Content-Type: application/json
 X-Api-Key: test-api-key
 
-{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_015Uy35tmaRBx28LjuT7e4BM","name":"get_weather","input":{"city":"Paris","units":"celsius"}}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","name":"get_time","input":{"city":"Paris","format":"24h"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_015Uy35tmaRBx28LjuT7e4BM","content":"Weather in Paris: Sunny, 18°C, humidity 65%, light breeze from west"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","content":"Current time in Paris: 14:30 CET (UTC+1)","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
-Content-Length: 720
-Anthropic-Ratelimit-Input-Tokens-Limit: 2000000
-Anthropic-Ratelimit-Input-Tokens-Remaining: 2000000
-Anthropic-Ratelimit-Input-Tokens-Reset: 2026-03-10T14:42:35Z
-Anthropic-Ratelimit-Output-Tokens-Limit: 400000
-Anthropic-Ratelimit-Output-Tokens-Remaining: 400000
-Anthropic-Ratelimit-Output-Tokens-Reset: 2026-03-10T14:42:36Z
-Anthropic-Ratelimit-Requests-Limit: 4000
-Anthropic-Ratelimit-Requests-Remaining: 3999
-Anthropic-Ratelimit-Requests-Reset: 2026-03-10T14:42:34Z
-Anthropic-Ratelimit-Tokens-Limit: 2400000
-Anthropic-Ratelimit-Tokens-Remaining: 2400000
-Anthropic-Ratelimit-Tokens-Reset: 2026-03-10T14:42:35Z
+{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01P815L9EyHLsk9kkQSbr6iu","name":"get_weather","input":{"city":"Paris"}}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","name":"get_time","input":{"city":"Paris"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01P815L9EyHLsk9kkQSbr6iu","content":"Weather in Paris: Sunny, 18°C, humidity 65%, light breeze from west"},{"type":"tool_result","tool_use_id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","content":"Current time in Paris: 14:30 CET (UTC+1)","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
+Content-Length: 730
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2026-12-19T09:31:20Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2026-12-19T09:31:21Z
+Anthropic-Ratelimit-Requests-Limit: 13000
+Anthropic-Ratelimit-Requests-Remaining: 12999
+Anthropic-Ratelimit-Requests-Reset: 2026-12-19T09:31:20Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2026-12-19T09:31:20Z
 Cf-Cache-Status: DYNAMIC
 Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
 Content-Type: application/json
-Date: Tue, 10 Mar 2026 14:42:36 GMT
-Request-Id: req_011CYuaMurePrw94R8Cfh6nL
-Server: cloudflare
+Date: Sat, 19 Dec 2026 09:31:21 GMT
+Request-Id: req_011CiArMR4S1rFPLbS5qfN1X
+Server: nginx
+Server-Timing: x-originResponse;dur=1042
 Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-Vary: Accept-Encoding
-X-Envoy-Upstream-Service-Time: 2162
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-440c5eb917205642943f847a3904591c-86a62290f4bb834f-01
+Vary: Accept-Encoding, Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
 X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
 
-{"model":"claude-sonnet-4-5-20250929","id":"msg_01HBB8f3fq4rYQChfiaKeKGn","type":"message","role":"assistant","content":[{"type":"text","text":"Now I'll check the available flight schedules from New York to Paris:"},{"type":"tool_use","id":"toolu_017ouT9ukSyE1EUXkQ7AmuYN","name":"check_flight_schedule","input":{"origin":"New York","destination":"Paris","date":"2024-06-15","class":"economy"},"caller":{"type":"direct"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":7,"cache_creation_input_tokens":221,"cache_read_input_tokens":1305,"cache_creation":{"ephemeral_5m_input_tokens":221,"ephemeral_1h_input_tokens":0},"output_tokens":128,"service_tier":"standard","inference_geo":"not_available"}}4589 1700
+{"model":"claude-sonnet-5-5","id":"msg_011CiArMRB8SQommX8kQUeav","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01CvYwLX65LU284UUAhCJB3N","name":"check_flight_schedule","input":{"origin":"New York","destination":"Paris","date":"2024-06-15","class":"economy"},"caller":{"type":"direct"}}],"container":null,"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":208,"cache_read_input_tokens":1402,"cache_creation":{"ephemeral_5m_input_tokens":208,"ephemeral_1h_input_tokens":0},"output_tokens":126,"output_tokens_details":{"thinking_tokens":0},"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}4528 2131
 POST https://api.anthropic.com/v1/messages HTTP/1.1
 Host: api.anthropic.com
 User-Agent: langchaingo-httprr
-Content-Length: 4325
+Content-Length: 4264
 Anthropic-Beta: prompt-caching-2024-07-31
 Anthropic-Version: 2023-06-01
 Content-Type: application/json
 X-Api-Key: test-api-key
 
-{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_015Uy35tmaRBx28LjuT7e4BM","name":"get_weather","input":{"city":"Paris","units":"celsius"}}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","name":"get_time","input":{"city":"Paris","format":"24h"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_015Uy35tmaRBx28LjuT7e4BM","content":"Weather in Paris: Sunny, 18°C, humidity 65%, light breeze from west"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","content":"Current time in Paris: 14:30 CET (UTC+1)"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_017ouT9ukSyE1EUXkQ7AmuYN","name":"check_flight_schedule","input":{"class":"economy","date":"2024-06-15","destination":"Paris","origin":"New York"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_017ouT9ukSyE1EUXkQ7AmuYN","content":"Available flights on 2024-06-15:\nFlight AF1234 - Air France\nDeparture: JFK 09:00 → Arrival: CDG 22:30\nEconomy class: €350, 45 seats available\nWindow seats available","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
-Content-Length: 660
-Anthropic-Ratelimit-Input-Tokens-Limit: 2000000
-Anthropic-Ratelimit-Input-Tokens-Remaining: 2000000
-Anthropic-Ratelimit-Input-Tokens-Reset: 2026-03-10T14:42:39Z
-Anthropic-Ratelimit-Output-Tokens-Limit: 400000
-Anthropic-Ratelimit-Output-Tokens-Remaining: 400000
-Anthropic-Ratelimit-Output-Tokens-Reset: 2026-03-10T14:42:40Z
-Anthropic-Ratelimit-Requests-Limit: 4000
-Anthropic-Ratelimit-Requests-Remaining: 3999
-Anthropic-Ratelimit-Requests-Reset: 2026-03-10T14:42:37Z
-Anthropic-Ratelimit-Tokens-Limit: 2400000
-Anthropic-Ratelimit-Tokens-Remaining: 2400000
-Anthropic-Ratelimit-Tokens-Reset: 2026-03-10T14:42:39Z
+{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01P815L9EyHLsk9kkQSbr6iu","name":"get_weather","input":{"city":"Paris"}}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","name":"get_time","input":{"city":"Paris"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01P815L9EyHLsk9kkQSbr6iu","content":"Weather in Paris: Sunny, 18°C, humidity 65%, light breeze from west"},{"type":"tool_result","tool_use_id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","content":"Current time in Paris: 14:30 CET (UTC+1)"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01CvYwLX65LU284UUAhCJB3N","name":"check_flight_schedule","input":{"class":"economy","date":"2024-06-15","destination":"Paris","origin":"New York"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01CvYwLX65LU284UUAhCJB3N","content":"Available flights on 2024-06-15:\nFlight AF1234 - Air France\nDeparture: JFK 09:00 → Arrival: CDG 22:30\nEconomy class: €350, 45 seats available\nWindow seats available","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
+Content-Length: 765
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2026-12-19T09:31:23Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2026-12-19T09:31:23Z
+Anthropic-Ratelimit-Requests-Limit: 13000
+Anthropic-Ratelimit-Requests-Remaining: 12999
+Anthropic-Ratelimit-Requests-Reset: 2026-12-19T09:31:22Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2026-12-19T09:31:23Z
 Cf-Cache-Status: DYNAMIC
 Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
 Content-Type: application/json
-Date: Tue, 10 Mar 2026 14:42:40 GMT
-Request-Id: req_011CYuaNA2Rtb42Jn36bmJba
-Server: cloudflare
+Date: Sat, 19 Dec 2026 09:31:23 GMT
+Request-Id: req_011CiArMbLp7NNA9xD6yccuR
+Server: nginx
+Server-Timing: x-originResponse;dur=1107
 Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-Vary: Accept-Encoding
-X-Envoy-Upstream-Service-Time: 2372
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-8e82c3d34a81695505bc9aa8cd7138d8-f487e264a75d6efb-01
+Vary: Accept-Encoding, Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
 X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
 
-{"model":"claude-sonnet-4-5-20250929","id":"msg_01QDXYK4egBvdRs6oSVfLxDq","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01GmX1urVtHmq7ZmPZJBZoSJ","name":"book_flight","input":{"flight_number":"AF1234","passenger_name":"John Smith","passenger_email":"john.smith@example.com","seat_preference":"window"},"caller":{"type":"direct"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":6,"cache_creation_input_tokens":182,"cache_read_input_tokens":1526,"cache_creation":{"ephemeral_5m_input_tokens":182,"ephemeral_1h_input_tokens":0},"output_tokens":121,"service_tier":"standard","inference_geo":"not_available"}}5118 2205
+{"model":"claude-sonnet-5-5","id":"msg_011CiArMbVVakDe9eHaU8nAX","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01XuPjYjf7cMaLHPHYtjdEfH","name":"book_flight","input":{"flight_number":"AF1234","passenger_name":"John Smith","passenger_email":"john.smith@example.com","seat_preference":"window"},"caller":{"type":"direct"}}],"container":null,"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":204,"cache_read_input_tokens":1610,"cache_creation":{"ephemeral_5m_input_tokens":204,"ephemeral_1h_input_tokens":0},"output_tokens":139,"output_tokens_details":{"thinking_tokens":0},"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}5057 2592
 POST https://api.anthropic.com/v1/messages HTTP/1.1
 Host: api.anthropic.com
 User-Agent: langchaingo-httprr
-Content-Length: 4854
+Content-Length: 4793
 Anthropic-Beta: prompt-caching-2024-07-31
 Anthropic-Version: 2023-06-01
 Content-Type: application/json
 X-Api-Key: test-api-key
 
-{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_015Uy35tmaRBx28LjuT7e4BM","name":"get_weather","input":{"city":"Paris","units":"celsius"}}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","name":"get_time","input":{"city":"Paris","format":"24h"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_015Uy35tmaRBx28LjuT7e4BM","content":"Weather in Paris: Sunny, 18°C, humidity 65%, light breeze from west"}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01T7MLiiTys4kBLj2Lq5gzus","content":"Current time in Paris: 14:30 CET (UTC+1)"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_017ouT9ukSyE1EUXkQ7AmuYN","name":"check_flight_schedule","input":{"class":"economy","date":"2024-06-15","destination":"Paris","origin":"New York"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_017ouT9ukSyE1EUXkQ7AmuYN","content":"Available flights on 2024-06-15:\nFlight AF1234 - Air France\nDeparture: JFK 09:00 → Arrival: CDG 22:30\nEconomy class: €350, 45 seats available\nWindow seats available"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01GmX1urVtHmq7ZmPZJBZoSJ","name":"book_flight","input":{"flight_number":"AF1234","passenger_email":"john.smith@example.com","passenger_name":"John Smith","seat_preference":"window"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01GmX1urVtHmq7ZmPZJBZoSJ","content":"✓ Booking Confirmed\nConfirmation Code: ABC123XYZ\nFlight: AF1234\nPassenger: John Smith\nSeat: 12A (window)\nTotal: €350\nConfirmation sent to: john.smith@example.com","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
-Content-Length: 1164
-Anthropic-Ratelimit-Input-Tokens-Limit: 2000000
-Anthropic-Ratelimit-Input-Tokens-Remaining: 2000000
-Anthropic-Ratelimit-Input-Tokens-Reset: 2026-03-10T14:42:42Z
-Anthropic-Ratelimit-Output-Tokens-Limit: 400000
-Anthropic-Ratelimit-Output-Tokens-Remaining: 400000
-Anthropic-Ratelimit-Output-Tokens-Reset: 2026-03-10T14:42:45Z
-Anthropic-Ratelimit-Requests-Limit: 4000
-Anthropic-Ratelimit-Requests-Remaining: 3999
-Anthropic-Ratelimit-Requests-Reset: 2026-03-10T14:42:41Z
-Anthropic-Ratelimit-Tokens-Limit: 2400000
-Anthropic-Ratelimit-Tokens-Remaining: 2400000
-Anthropic-Ratelimit-Tokens-Reset: 2026-03-10T14:42:42Z
+{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":[{"type":"text","text":"Book me a flight from New York to Paris for tomorrow (2024-06-15). Execute the complete booking workflow.\n\nPassenger details:\n- Name: John Smith\n- Email: john.smith@example.com\n- Seat preference: window\n- Travel class: economy"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01P815L9EyHLsk9kkQSbr6iu","name":"get_weather","input":{"city":"Paris"}}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","name":"get_time","input":{"city":"Paris"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01P815L9EyHLsk9kkQSbr6iu","content":"Weather in Paris: Sunny, 18°C, humidity 65%, light breeze from west"},{"type":"tool_result","tool_use_id":"toolu_01AEW72nCh6j7VhczYw9Cv7j","content":"Current time in Paris: 14:30 CET (UTC+1)"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01CvYwLX65LU284UUAhCJB3N","name":"check_flight_schedule","input":{"class":"economy","date":"2024-06-15","destination":"Paris","origin":"New York"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01CvYwLX65LU284UUAhCJB3N","content":"Available flights on 2024-06-15:\nFlight AF1234 - Air France\nDeparture: JFK 09:00 → Arrival: CDG 22:30\nEconomy class: €350, 45 seats available\nWindow seats available"}]},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01XuPjYjf7cMaLHPHYtjdEfH","name":"book_flight","input":{"flight_number":"AF1234","passenger_email":"john.smith@example.com","passenger_name":"John Smith","seat_preference":"window"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01XuPjYjf7cMaLHPHYtjdEfH","content":"✓ Booking Confirmed\nConfirmation Code: ABC123XYZ\nFlight: AF1234\nPassenger: John Smith\nSeat: 12A (window)\nTotal: €350\nConfirmation sent to: john.smith@example.com","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"system":[{"type":"text","text":"You are an automated flight booking assistant. You MUST follow this exact workflow:\n\nSTEP 1: When user requests a flight, FIRST call get_weather and get_time for destination\nSTEP 2: After receiving weather/time data, NEXT call check_flight_schedule\nSTEP 3: After receiving flight schedule, NEXT call book_flight with user details\nSTEP 4: After booking confirmation, provide final summary to user\n\nCRITICAL: You must call ALL required tools in sequence. Do not skip steps or summarize prematurely.","cache_control":{"type":"ephemeral","ttl":"5m"}}],"max_tokens":4096,"tools":[{"name":"get_weather","description":"IncrCacheTest-rfalse-sfalse-v2 Get current weather conditions for a specified city. Returns temperature, conditions, humidity, and wind speed.","input_schema":{"properties":{"city":{"description":"The city name to get weather for","type":"string"},"units":{"description":"Temperature unit preference","enum":["celsius","fahrenheit"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"get_time","description":"IncrCacheTest-rfalse-sfalse-v2 Get current local time for a specified city with timezone information. Returns time in 24-hour format along with timezone offset.","input_schema":{"properties":{"city":{"description":"The city name to get time for","type":"string"},"format":{"description":"Time format preference","enum":["12h","24h"],"type":"string"}},"required":["city"],"type":"object"}},{"name":"check_flight_schedule","description":"IncrCacheTest-rfalse-sfalse-v2 Check available flight schedules between two cities on a specified date. Returns flight numbers, departure/arrival times, airlines, and available seats.","input_schema":{"properties":{"class":{"description":"Preferred travel class","enum":["economy","business","first"],"type":"string"},"date":{"description":"Flight date in YYYY-MM-DD format","type":"string"},"destination":{"description":"Destination city or airport code","type":"string"},"origin":{"description":"Origin city or airport code","type":"string"}},"required":["origin","destination","date"],"type":"object"}},{"name":"book_flight","description":"IncrCacheTest-rfalse-sfalse-v2 Book a flight ticket for specified flight number and passenger details. Returns booking confirmation number and total price.","input_schema":{"properties":{"flight_number":{"description":"Flight number from schedule","type":"string"},"passenger_email":{"description":"Email for booking confirmation","type":"string"},"passenger_name":{"description":"Full name of passenger","type":"string"},"seat_preference":{"description":"Seat location preference","enum":["window","aisle","middle"],"type":"string"}},"required":["flight_number","passenger_name","passenger_email"],"type":"object"},"cache_control":{"type":"ephemeral","ttl":"5m"}}]}HTTP/2.0 200 OK
+Content-Length: 1225
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2026-12-19T09:31:27Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2026-12-19T09:31:27Z
+Anthropic-Ratelimit-Requests-Limit: 13000
+Anthropic-Ratelimit-Requests-Remaining: 12999
+Anthropic-Ratelimit-Requests-Reset: 2026-12-19T09:31:25Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2026-12-19T09:31:27Z
 Cf-Cache-Status: DYNAMIC
 Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
 Content-Type: application/json
-Date: Tue, 10 Mar 2026 14:42:45 GMT
-Request-Id: req_011CYuaNRXqRjr1YpKbAoDd8
-Server: cloudflare
+Date: Sat, 19 Dec 2026 09:31:27 GMT
+Request-Id: req_011CiArMn1Fw1CZQowaFMKSe
+Server: nginx
+Server-Timing: x-originResponse;dur=2137
 Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-Vary: Accept-Encoding
-X-Envoy-Upstream-Service-Time: 3910
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-9812f0f5b14048507d5c8535a63ea3bc-7a1fbdeda7959292-01
+Vary: Accept-Encoding, Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
 X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
 
-{"model":"claude-sonnet-4-5-20250929","id":"msg_01BAKFi21kHsTaJ2aiPH4ux1","type":"message","role":"assistant","content":[{"type":"text","text":"## ✈️ Booking Complete! \n\n### Flight Confirmation Summary:\n\n**Booking Reference:** ABC123XYZ\n\n**Flight Details:**\n- **Flight Number:** AF1234 (Air France)\n- **Route:** New York JFK → Paris CDG\n- **Date:** June 15, 2024\n- **Departure:** 09:00 (JFK)\n- **Arrival:** 22:30 (CDG)\n\n**Passenger Information:**\n- **Name:** John Smith\n- **Email:** john.smith@example.com\n- **Seat:** 12A (Window)\n- **Class:** Economy\n\n**Total Price:** €350\n\n**Destination Information:**\n- **Current time in Paris:** 14:30 CET (UTC+1)\n- **Weather forecast:** Sunny, 18°C, 65% humidity, light breeze from west\n\nA confirmation email has been sent to john.smith@example.com. Have a wonderful trip to Paris! 🇫🇷"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":6,"cache_creation_input_tokens":190,"cache_read_input_tokens":1708,"cache_creation":{"ephemeral_5m_input_tokens":190,"ephemeral_1h_input_tokens":0},"output_tokens":236,"service_tier":"standard","inference_geo":"not_available"}}
+{"model":"claude-sonnet-5-5","id":"msg_011CiArMn7xLpG8DwPv6vpyk","type":"message","role":"assistant","content":[{"type":"text","text":"Your flight is booked.\n\n**Booking confirmation**\n- **Confirmation code:** ABC123XYZ\n- **Passenger:** John Smith\n- **Flight:** Air France AF1234\n- **Date:** 2024-06-15\n- **Route:** New York (JFK) to Paris (CDG)\n- **Departure:** 09:00\n- **Arrival:** 22:30 (Paris local time)\n- **Class:** Economy\n- **Seat:** 12A (window)\n- **Total:** €350\n- **Confirmation email:** sent to john.smith@example.com\n\n**Paris conditions**\n- **Weather:** Sunny, 18°C, humidity 65%, light westerly breeze\n- **Local time:** 14:30 CET (UTC+1)\n\nWeather and time are current readings, not a forecast for your arrival. AF1234 was the only flight listed for that date, so I booked it."}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":226,"cache_read_input_tokens":1814,"cache_creation":{"ephemeral_5m_input_tokens":226,"ephemeral_1h_input_tokens":0},"output_tokens":299,"output_tokens_details":{"thinking_tokens":0},"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}

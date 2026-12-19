@@ -824,7 +824,7 @@ func TestAnthropic_IncrementalCaching(t *testing.T) {
 func runIncrementalCachingTest(t *testing.T, enableReasoning, enableStreaming bool) {
 	t.Helper()
 
-	llm := newHTTPRRClient(t, anthropic.WithModel("claude-sonnet-4-5"))
+	llm := newHTTPRRClient(t, anthropic.WithModel("claude-sonnet-5-5"))
 
 	// Use unique marker to prevent cache collision between test cases
 	marker := fmt.Sprintf("IncrCacheTest-r%v-s%v-v2 ", enableReasoning, enableStreaming)

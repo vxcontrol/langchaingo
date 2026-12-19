@@ -706,6 +706,10 @@ func processMessages(messages []llms.MessageContent, target string) ([]anthropic
 			if chatMessage, err = handleToolMessage(msg); err != nil {
 				return nil, nil, "", fmt.Errorf("anthropic: failed to handle tool message: %w", err)
 			}
+			if last := len(origins) - 1; last >= 0 && messages[origins[last]].Role == llms.ChatMessageTypeTool {
+				joinToolResults(&chatMessages[last], chatMessage)
+				continue
+			}
 		case llms.ChatMessageTypeGeneric, llms.ChatMessageTypeFunction:
 			return nil, nil, "", fmt.Errorf("anthropic: %w: %v", ErrUnsupportedMessageType, msg.Role)
 		default:
@@ -921,6 +925,22 @@ func handleToolMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, er
 		return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w for tool message", ErrInvalidContentType)
 	}
 	return anthropicclient.ChatMessage{Role: RoleUser, Content: append(results, texts...)}, nil
+}
+
+// joinToolResults keeps the results of one turn in one user message, ahead of any
+// text: Claude stops calling tools in parallel when the history splits them.
+func joinToolResults(turn *anthropicclient.ChatMessage, next anthropicclient.ChatMessage) {
+	turn.Content = append(turn.Content, next.Content...)
+	slices.SortStableFunc(turn.Content, func(a, b anthropicclient.Content) int {
+		return cmp.Compare(textAfterResults(a), textAfterResults(b))
+	})
+}
+
+func textAfterResults(part anthropicclient.Content) int {
+	if _, isResult := part.(*anthropicclient.ToolResultContent); isResult {
+		return 0
+	}
+	return 1
 }
 
 const (
