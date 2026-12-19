@@ -260,6 +260,27 @@ func TestADocumentedQwenAliasOrSnapshotAnswersAsItsStableID(t *testing.T) {
 	require.Equal(t, ResolveOff("qwen3.7-max", ProviderOpenAI), ResolveOff("qwen3.7-max-2026-05-20", ProviderOpenAI))
 }
 
+func TestAnUnlistedSiblingFollowsItsOwnGeneration(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]string{
+		"qwen4-flash": "qwen4-max", "qwen4-plus": "qwen4-max", "dashscope/qwen4-turbo": "qwen4-max",
+		"qwen3.8-plus": "qwen3.8-max", "qwen4.1-flash": "qwen4-max", "glm-5.4-flash": "glm-5.4", "glm-5.4-air": "glm-5.4",
+		"deepseek-v4.1-pro": "deepseek-flash", "gpt-5.5-mini": "gpt-5.5",
+	} {
+		documented, inherited := InheritedModel(name)
+		assert.True(t, inherited, name)
+		assert.Equal(t, want, documented, name)
+	}
+	for _, served := range []string{
+		"glm-5.3-prime", "glm-5.2-fast-preview", "glm-5-turbo", "kimi-k2.7-code-highspeed", "MiniMax-M4-Highspeed",
+		"qwen3.6-max-preview", "qwen4-35b-a3b",
+	} {
+		documented, inherited := InheritedModel(served)
+		assert.False(t, inherited, "%s reads as %s", served, documented)
+	}
+}
+
 func TestAVersionIsReadTheWayItsVendorWritesIt(t *testing.T) {
 	t.Parallel()
 
@@ -382,7 +403,7 @@ func TestAHiddenNewestReleaseReadsAsTheOneBeforeItInItsOwnLine(t *testing.T) {
 					continue
 				}
 				require.True(t, inherited, "%s with its release hidden", id)
-				require.Equal(t, previous.member(qualifier), documented, "%s with its release hidden", id)
+				require.Equal(t, previous.member(qualifier, f.sizes), documented, "%s with its release hidden", id)
 			}
 		}
 	}

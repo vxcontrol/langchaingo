@@ -240,14 +240,14 @@ var lineFamilies = []lineFamily{
 			{4, 5, map[string]string{"": "glm-4.5", "air": "glm-4.5-air", "airx": "glm-4.5-airx", "x": "glm-4.5-x", "flash": "glm-4.5-flash"}},
 			{4, 6, map[string]string{"": "glm-4.6"}},
 			{4, 7, map[string]string{"": "glm-4.7", "flash": "glm-4.7-flash", "flashx": "glm-4.7-flashx"}},
-			{5, 0, map[string]string{"": "glm-5"}},
+			{5, 0, map[string]string{"": "glm-5", "turbo": "glm-5-turbo"}},
 			{5, 1, map[string]string{"": "glm-5.1"}},
 			{5, 2, map[string]string{"": "glm-5.2"}},
 			{5, 3, map[string]string{"": "glm-5.3", "flash": "glm-5.3-flash", "flashx": "glm-5.3-flashx"}},
 			{5, 4, map[string]string{"": "glm-5.4"}},
 		}},
-		qualifiers: []string{"air", "airx", "x", "flash", "flashx", "turbo", "fast", "prime"},
-		stages:     []string{"preview"},
+		qualifiers: []string{"air", "airx", "x", "flash", "flashx", "turbo"},
+		stages:     []string{"preview", "fast", "prime"},
 		dashMinor:  true,
 	},
 	{
@@ -261,9 +261,8 @@ var lineFamilies = []lineFamily{
 			"code":     {{2, 7, map[string]string{"": "kimi-k2.7-code"}}},
 			"pro":      {{3, 1, map[string]string{"": "kimi-k3.1-pro"}}},
 		},
-		products:   []string{"thinking", "code", "pro"},
-		qualifiers: []string{"highspeed"},
-		stages:     []string{"preview"},
+		products: []string{"thinking", "code", "pro"},
+		stages:   []string{"preview", "highspeed"},
 	},
 	{
 		prefix: "deepseek-v",
@@ -287,16 +286,15 @@ var lineFamilies = []lineFamily{
 			},
 			"flash": {{3, 1, map[string]string{"": "minimax-m3.1-flash"}}},
 		},
-		products:   []string{"flash", "her"},
-		qualifiers: []string{"highspeed", "stable"},
-		stages:     []string{"preview"},
+		products: []string{"flash", "her"},
+		stages:   []string{"preview", "highspeed", "stable"},
 	},
 	{
 		prefix: "qwen",
 		lines: map[string][]generation{"": {
 			{3, 0, map[string]string{"max": "qwen3-max"}},
 			{3, 5, map[string]string{"plus": "qwen3.5-plus", "flash": "qwen3.5-flash"}},
-			{3, 6, map[string]string{"plus": "qwen3.6-plus", "flash": "qwen3.6-flash"}},
+			{3, 6, map[string]string{"max": "qwen3.6-max-preview", "plus": "qwen3.6-plus", "flash": "qwen3.6-flash"}},
 			{3, 7, map[string]string{"max": "qwen3.7-max", "plus": "qwen3.7-plus", "flash": "qwen3.7-flash"}},
 			{3, 8, map[string]string{"max": "qwen3.8-max", "flash": "qwen3.8-flash"}},
 			{4, 0, map[string]string{"": "qwen4-35b-a3b", "max": "qwen4-max"}},
@@ -319,7 +317,7 @@ var lineFamilies = []lineFamily{
 type parsedName struct {
 	product, qualifier string
 	major, minor       int
-	dashMinor          bool
+	dashMinor, sized   bool
 	core               string
 }
 
@@ -333,7 +331,7 @@ func (f *lineFamily) parse(name string) (parsedName, bool) {
 	if !ok {
 		return parsedName{}, false
 	}
-	p := parsedName{major: major, minor: minor}
+	p := parsedName{major: major, minor: minor, sized: f.sizes}
 	core := []string{f.prefix + version}
 	inDate := false
 	for i, token := range tokens[1:] {
@@ -396,35 +394,34 @@ func (f *lineFamily) follow(name string) (p parsedName, line []generation, g gen
 }
 
 func (f *lineFamily) inherit(name string) (string, bool) {
-	p, _, g, listed, ok := f.follow(name)
+	p, _, g, _, ok := f.follow(name)
 	if !ok {
 		return "", false
 	}
 	documented := p.spell(g)
 	release, _ := f.parse(documented)
-	if documented == "" || documented == name || release.core == p.core ||
-		listed && p.qualifier != "" && release.product == p.product {
+	if documented == "" || documented == name || release.core == p.core {
 		return "", false
 	}
 	return documented, true
 }
 
 func (p parsedName) spell(g generation) string {
-	id := g.member(p.qualifier)
+	id := g.member(p.qualifier, p.sized)
 	if !p.dashMinor {
 		return id
 	}
 	return strings.Replace(id, fmt.Sprintf("%d.%d", g.major, g.minor), fmt.Sprintf("%d-%d", g.major, g.minor), 1)
 }
 
-func (g generation) member(qualifier string) string {
-	if id, ok := g.members[qualifier]; ok {
+func (g generation) member(qualifier string, sized bool) string {
+	if id, ok := g.members[qualifier]; ok || qualifier == "" {
 		return id
 	}
-	if id, ok := g.members[""]; ok || qualifier == "" {
+	if id, ok := g.members[""]; ok && !sized {
 		return id
 	}
-	for _, preferred := range []string{"max", "pro", "plus", "flash"} {
+	for _, preferred := range []string{"max", "pro", "plus", "flash", ""} {
 		if id, ok := g.members[preferred]; ok {
 			return id
 		}
