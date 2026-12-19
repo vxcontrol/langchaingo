@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/vxcontrol/langchaingo/internal/streamend"
 	"github.com/vxcontrol/langchaingo/llms"
@@ -194,6 +195,22 @@ type ToolChoice struct {
 type ToolFunction struct {
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
+}
+
+func (f *ToolFunction) UnmarshalJSON(data []byte) error {
+	var function struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(data, &function); err != nil {
+		return err
+	}
+	f.Name = function.Name
+	// Mistral documents the arguments as an object or a string.
+	if err := json.Unmarshal(function.Arguments, &f.Arguments); err != nil {
+		f.Arguments = string(function.Arguments)
+	}
+	return nil
 }
 
 // ToolCall is a call to a tool.
@@ -925,15 +942,65 @@ func (c *Client) createChat(ctx context.Context, payload *ChatRequest) (*ChatCom
 	if r.StatusCode != http.StatusOK {
 		return nil, statusError(r)
 	}
-	if payload.Stream {
+	answer := bufio.NewReader(r.Body)
+	if payload.Stream && !startsJSONObject(answer) {
+		r.Body = io.NopCloser(answer)
 		return parseStreamingChatResponse(ctx, r, payload)
 	}
 
-	response, err := parseChatResponse(r.Body)
+	response, err := parseChatResponse(answer)
 	if err != nil {
 		return nil, err
 	}
-	return response, response.providerError()
+	if err := response.providerError(); err != nil || !payload.Stream {
+		return response, err
+	}
+	return response, callWithWholeAnswer(ctx, response, payload.StreamingFunc)
+}
+
+// startsJSONObject tells an answer a host sent whole, whatever the request asked
+// for, from a stream of events.
+func startsJSONObject(answer *bufio.Reader) bool {
+	for {
+		first, err := answer.ReadByte()
+		if err != nil {
+			return false
+		}
+		if unicode.IsSpace(rune(first)) {
+			continue
+		}
+		return answer.UnreadByte() == nil && first == '{'
+	}
+}
+
+func callWithWholeAnswer(ctx context.Context, response *ChatCompletionResponse, callback streaming.Callback) error {
+	defer streaming.CallWithDone(ctx, callback) //nolint:errcheck
+
+	for _, choice := range response.Choices {
+		thought := &reasoning.ContentReasoning{Content: choice.Message.ReasoningContent}
+		if err := streaming.CallWithReasoning(ctx, callback, thought); err != nil {
+			return fmt.Errorf("streaming reasoning func returned an error: %w", err)
+		}
+		if err := streaming.CallWithText(ctx, callback, choice.Message.Content); err != nil {
+			return fmt.Errorf("streaming text func returned an error: %w", err)
+		}
+		for _, call := range choice.Message.ToolCalls {
+			if err := callWithToolCall(ctx, callback, call.ID, call.Function.Name, call.Function.Arguments); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func callWithToolCall(ctx context.Context, callback streaming.Callback, id, name, arguments string) error {
+	if id == "" || name == "" {
+		return nil
+	}
+	if err := streaming.CallWithToolCall(ctx, callback, streaming.NewToolCall(id, name, arguments)); err != nil {
+		return fmt.Errorf("streaming tool call func returned an error: %w", err)
+	}
+	return nil
 }
 
 func mergeExtraBody(payload []byte, extraBody map[string]any) ([]byte, error) {
@@ -1008,8 +1075,13 @@ func parseChatResponse(body io.Reader) (*ChatCompletionResponse, error) {
 		return nil, fmt.Errorf("error decoding response: %w", err)
 	}
 
+	response.Choices = slices.DeleteFunc(response.Choices, func(choice *ChatCompletionChoice) bool { return choice == nil })
+
 	// Try to restore reasoning content (some model providers don't return reasoning content)
 	for _, choice := range response.Choices {
+		choice.Message.ToolCalls = slices.DeleteFunc(choice.Message.ToolCalls, func(call ToolCall) bool {
+			return call.ID == "" && call.Function.Name == ""
+		})
 		if choice.Message.ReasoningContent == "" {
 			choice.Message.ReasoningContent = choice.Message.Reasoning
 		}
@@ -1214,12 +1286,6 @@ DoStream:
 			if choice.Delta.FunctionCall != nil {
 				functionCall := choice.Delta.FunctionCall
 				updateFunctionCall(&responseChoice.Message, functionCall)
-
-				toolCall := streaming.NewToolCall("", functionCall.Name, functionCall.Arguments)
-				if err := streaming.CallWithToolCall(ctx, payload.StreamingFunc, toolCall); err != nil {
-					streamErr = fmt.Errorf("streaming tool call func returned an error: %w", err)
-					break DoStream
-				}
 			}
 
 			for _, toolCall := range choice.Delta.ToolCalls {
@@ -1232,9 +1298,8 @@ DoStream:
 				}
 				updateToolCall(&responseChoice.Message, toolCall, toolCallNameCache)
 
-				toolCall := streaming.NewToolCall(toolCall.ID, toolCall.Function.Name, toolCall.Function.Arguments)
-				if err := streaming.CallWithToolCall(ctx, payload.StreamingFunc, toolCall); err != nil {
-					streamErr = fmt.Errorf("streaming tool call func returned an error: %w", err)
+				streamErr = callWithToolCall(ctx, payload.StreamingFunc, toolCall.ID, toolCall.Function.Name, toolCall.Function.Arguments)
+				if streamErr != nil {
 					break DoStream
 				}
 			}
@@ -1328,7 +1393,7 @@ func getChunkContent(choice StreamedChatResponseChunk, splitter reasoning.ChunkC
 }
 
 func updateChatUsage(chatUsage *ChatUsage, streamUsage *Usage) {
-	if streamUsage == nil {
+	if streamUsage == nil || *streamUsage == (Usage{}) {
 		return
 	}
 
@@ -1365,7 +1430,8 @@ func updateToolCall(message *ChatMessage, delta *StreamedToolCall, nameCache map
 	if delta.Index == nil {
 		// An identifying chunk (ID + name) starts a new tool call. Type is optional
 		// since some providers omit it; requiring it would drop the whole call.
-		if delta.ID != "" && delta.Function.Name != "" {
+		last := len(message.ToolCalls) - 1
+		if delta.ID != "" && delta.Function.Name != "" && (last < 0 || message.ToolCalls[last].ID != delta.ID) {
 			message.ToolCalls = append(message.ToolCalls, ToolCall{})
 		}
 		// Get the index of the last tool call
@@ -1390,6 +1456,9 @@ func updateToolCall(message *ChatMessage, delta *StreamedToolCall, nameCache map
 	toolCall := &message.ToolCalls[*delta.Index]
 
 	switch {
+	case delta.ID != "" && delta.Function.Name != "" && toolCall.ID == delta.ID:
+		// The provider names the call in every chunk of it.
+		toolCall.Function.Arguments += delta.Function.Arguments
 	case delta.ID != "" && delta.Function.Name != "":
 		// Identifying chunk: set fields (Type optional) and start arguments.
 		toolCall.ID = delta.ID

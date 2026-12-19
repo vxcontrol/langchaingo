@@ -58,8 +58,8 @@ func TestReasoningItemsOfALiteLLMGatewayGoBackWithTheToolLoop(t *testing.T) {
 			require.NoError(t, err)
 			opts = append(opts, llms.WithTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "lookup"}}}))
 
-			history := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "compare them")}
-			answer, err := llm.GenerateContent(t.Context(), history, opts...)
+			question := llms.TextParts(llms.ChatMessageTypeHuman, "compare them")
+			answer, err := llm.GenerateContent(t.Context(), []llms.MessageContent{question}, opts...)
 			require.NoError(t, err)
 			require.Equal(t, "both cities", answer.Choices[0].Reasoning.Content)
 
@@ -67,9 +67,9 @@ func TestReasoningItemsOfALiteLLMGatewayGoBackWithTheToolLoop(t *testing.T) {
 			require.NoError(t, err)
 			var turn llms.MessageContent
 			require.NoError(t, json.Unmarshal(stored, &turn))
-			history = append(history, turn, llms.MessageContent{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			history := []llms.MessageContent{question, turn, {Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
 				llms.ToolCallResponse{ToolCallID: "call_1", Name: "lookup", Content: "sunny"},
-			}})
+			}}}
 			_, err = llm.GenerateContent(t.Context(), history, opts...)
 			require.NoError(t, err)
 

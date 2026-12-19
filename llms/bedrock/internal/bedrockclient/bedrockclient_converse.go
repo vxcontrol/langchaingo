@@ -1207,10 +1207,10 @@ func (c *ConverseClient) convertConverseResponse(
 					argsJSON = []byte("{}")
 				}
 				toolCall := llms.ToolCall{
-					ID:   *block.Value.ToolUseId,
+					ID:   aws.ToString(block.Value.ToolUseId),
 					Type: "function",
 					FunctionCall: &llms.FunctionCall{
-						Name:      *block.Value.Name,
+						Name:      aws.ToString(block.Value.Name),
 						Arguments: string(argsJSON),
 					},
 				}

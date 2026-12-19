@@ -347,6 +347,16 @@ func TestAToolSchemaReachesGoogleAsTheCallerWroteIt(t *testing.T) {
 	}
 }
 
+func TestANullPartOfAnAnswerIsSkipped(t *testing.T) {
+	t.Parallel()
+
+	resp, err := convertResponse(&genai.GenerateContentResponse{Candidates: []*genai.Candidate{{
+		Content: &genai.Content{Parts: []*genai.Part{nil, {Text: "kept"}}},
+	}}})
+	require.NoError(t, err)
+	assert.Equal(t, "kept", resp.Choices[0].Content)
+}
+
 func TestConvertPartsSendsAnImageLinkWithItsImageMIMEType(t *testing.T) {
 	t.Parallel()
 

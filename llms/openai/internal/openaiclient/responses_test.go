@@ -205,6 +205,44 @@ func TestAnErrorStatusFromResponsesKeepsTheVendorMessage(t *testing.T) {
 	require.Equal(t, "Unsupported parameter: 'stop'.", status.Message)
 }
 
+func TestACompletedEventWithoutOutputKeepsWhatWasStreamed(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := responsesServer(t, http.StatusOK, responsesStream(
+		`{"type":"response.output_text.delta","sequence_number":1,"item_id":"msg_1","output_index":0,"content_index":0,"delta":"Star"}`,
+		`{"type":"response.completed","sequence_number":2,"response":{"id":"resp_1","status":"completed","output":[]}}`,
+	))
+	resp, err := client.CreateResponse(t.Context(), streamedRequest(nil))
+	require.NoError(t, err)
+	require.Equal(t, "Star", resp.ChatResponse().Choices[0].Message.Content)
+}
+
+func streamedRequest(heard *string) *ResponsesRequest {
+	return &ResponsesRequest{Model: "gpt-6-luna", StreamingFunc: func(_ context.Context, chunk streaming.Chunk) error {
+		if heard != nil {
+			*heard += chunk.Content
+		}
+		return nil
+	}}
+}
+
+func TestAWholeResponseToAStreamingCallIsHeardAndReturned(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := responsesServer(t, http.StatusOK, `{"id":"resp_1","status":"completed","output":[`+
+		`{"type":"message","id":"msg_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Star"}]}]}`)
+	var heard string
+	resp, err := client.CreateResponse(t.Context(), streamedRequest(&heard))
+	require.NoError(t, err)
+	require.Equal(t, "Star", resp.ChatResponse().Choices[0].Message.Content)
+	require.Equal(t, "Star", heard)
+
+	client, _, _ = responsesServer(t, http.StatusOK, `{"error":{"message":"overloaded","type":"server_error"}}`)
+	_, err = client.CreateResponse(t.Context(), streamedRequest(nil))
+	require.ErrorIs(t, err, llms.ErrStreamFailed)
+	require.ErrorContains(t, err, "overloaded")
+}
+
 func TestAStreamThatEndsIncompleteIsTheFinalResponse(t *testing.T) {
 	t.Parallel()
 

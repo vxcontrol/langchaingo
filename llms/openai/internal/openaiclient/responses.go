@@ -197,14 +197,18 @@ func (c *Client) CreateResponse(ctx context.Context, payload *ResponsesRequest) 
 		return nil, statusError(r)
 	}
 
-	if payload.Stream {
-		return parseResponsesStream(ctx, r.Body, payload.StreamingFunc)
+	answer := bufio.NewReader(r.Body)
+	if payload.Stream && !startsJSONObject(answer) {
+		return parseResponsesStream(ctx, answer, payload.StreamingFunc)
 	}
 	var response ResponsesResponse
-	if err := json.NewDecoder(r.Body).Decode(&response); err != nil {
+	if err := json.NewDecoder(answer).Decode(&response); err != nil {
 		return nil, err
 	}
-	return &response, response.providerError()
+	if err := response.providerError(); err != nil || !payload.Stream {
+		return &response, err
+	}
+	return &response, callWithWholeAnswer(ctx, response.ChatResponse(), payload.StreamingFunc)
 }
 
 func withoutInternalMetadata(metadata map[string]any) map[string]any {
@@ -278,13 +282,10 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 	if final == nil {
 		return arrived.partial(), streamend.Incomplete(ctx, scanner.Err())
 	}
-	err := final.providerError()
-	if err != nil {
-		if partial := arrived.partial(); partial != nil && len(partial.Output) > len(final.Output) {
-			final.Output = partial.Output
-		}
+	if partial := arrived.partial(); partial != nil && len(partial.Output) > len(final.Output) {
+		final.Output = partial.Output
 	}
-	return final, err
+	return final, final.providerError()
 }
 
 type streamedOutput struct {

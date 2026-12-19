@@ -514,6 +514,9 @@ func (g *GoogleAI) generateStreamingContent(
 		}
 
 		for _, part := range candidate.Content.Parts {
+			if part == nil {
+				continue
+			}
 			// Accumulate thought signature from any part
 			if len(part.ThoughtSignature) > 0 {
 				thoughtSignature = part.ThoughtSignature
@@ -661,6 +664,9 @@ func convertResponse(resp *genai.GenerateContentResponse) (*llms.ContentResponse
 
 		if candidate.Content != nil {
 			for idx, part := range candidate.Content.Parts {
+				if part == nil {
+					continue
+				}
 				if len(part.Text) > 0 {
 					// Check if this is thinking content
 					if part.Thought {

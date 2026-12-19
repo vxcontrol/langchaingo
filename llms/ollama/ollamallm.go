@@ -541,6 +541,15 @@ func (o *LLM) processTools(req *api.ChatRequest, tools []llms.Tool) error {
 	return nil
 }
 
+func splitStreamed(splitter reasoning.ChunkContentSplitter, response api.ChatResponse) (text, thought string) {
+	text, thought = splitter.Split(response.Message.Content)
+	if response.Done {
+		lastText, lastThought := splitter.Flush()
+		text, thought = text+lastText, thought+lastThought
+	}
+	return text, thought + response.Message.Thinking
+}
+
 // handleChat sends the chat request and processes the streaming response.
 func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.CallOptions) (api.ChatResponse, error) {
 	defer streaming.CallWithDone(ctx, opts.StreamingFunc) //nolint:errcheck
@@ -555,12 +564,7 @@ func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.Ca
 
 	splitter := reasoning.NewChunkContentSplitter()
 	fn := func(response api.ChatResponse) error {
-		textContent, reasoningContent := splitter.Split(response.Message.Content)
-		if response.Done {
-			text, thought := splitter.Flush()
-			textContent, reasoningContent = textContent+text, reasoningContent+thought
-		}
-		reasoningContent += response.Message.Thinking
+		textContent, reasoningContent := splitStreamed(splitter, response)
 		if opts.StreamingFunc != nil {
 			reasoning := &reasoning.ContentReasoning{Content: reasoningContent}
 			if err := streaming.CallWithReasoning(ctx, opts.StreamingFunc, reasoning); err != nil {
