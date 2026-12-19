@@ -24,6 +24,7 @@ func TestServedBy(t *testing.T) {
 		{"mistral-large-4", "api.eu.mistral.ai", VendorMistral},
 		{"mistral-large-4", "api.us.mistral.ai", VendorMistral},
 		{"mistral-large-4", "docs.mistral.ai", VendorUnknown},
+		{"qwen3.8-max", "dashscope.aliyuncs.com", VendorDashScope},
 		{"qwen3.8-max", "dashscope-us.aliyuncs.com", VendorDashScope},
 		{"qwen3.8-max", "coding-intl.dashscope.aliyuncs.com", VendorDashScope},
 		{"qwen3.8-max", "oss-cn-beijing.aliyuncs.com", VendorUnknown},

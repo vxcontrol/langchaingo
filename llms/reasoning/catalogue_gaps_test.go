@@ -438,6 +438,27 @@ func TestOllamaTagSpellingResolvesLikeTheHyphenOne(t *testing.T) {
 	}
 }
 
+func TestAnOllamaGemmaTagAnswersAsItsRelease(t *testing.T) {
+	t.Parallel()
+
+	if !IsReasoningModel("gemma4:31b") || IsReasoningModel("gemma3:27b") {
+		t.Errorf("IsReasoningModel: gemma4:31b = %v, gemma3:27b = %v; only Gemma 4 thinks",
+			IsReasoningModel("gemma4:31b"), IsReasoningModel("gemma3:27b"))
+	}
+}
+
+func TestQwenCloudStreamsItsLargestOpenModelInEveryRegion(t *testing.T) {
+	t.Parallel()
+
+	for host, want := range map[string]bool{
+		"maas.qwencloudapi.com": true, "ap-southeast-1.maas.qwencloudapi.com": true, "dashscope-intl.aliyuncs.com": false,
+	} {
+		if got := DashScopeStreamsOnly("qwen3.8-2.4t-a95b", host); got != want {
+			t.Errorf("DashScopeStreamsOnly on %s = %v, want %v", host, got, want)
+		}
+	}
+}
+
 func TestFamiliesThatRefuseAnExplicitOff(t *testing.T) {
 	t.Parallel()
 
@@ -609,6 +630,7 @@ func TestGeminiThinkingLevelsFollowTheVendorTable(t *testing.T) {
 		"gemini-2.5-flash":               nil,
 		"gemini-4-carbon":                {"low", "medium", "high"},
 		"gemini-4-argon":                 {"low", "medium", "high"},
+		"gemini-4-argon:free":            {"low", "medium", "high"},
 		"gemini-4-hydrogen":              {"low", "medium", "high", "xhigh"},
 		"gemini-4-neon":                  {"low", "medium", "high", "xhigh"},
 		"gemini-4-helium":                {"minimal", "low", "medium", "high", "xhigh"},

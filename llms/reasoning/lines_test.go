@@ -36,7 +36,7 @@ func TestAClaudeVersionTheTablesDoNotListFollowsTheNewestOneBelowIt(t *testing.T
 	for _, documented := range []string{
 		"claude-opus-4-1-20250805", "claude-opus-4-20250514", "claude-opus-5-5", "claude-sonnet-4-5-20250929",
 		"anthropic.claude-haiku-4-5-20251001-v1:0", "claude-opus-latest", "claude-mythos-preview",
-		"claude-3-5-haiku-20241022", "claude-opus-3",
+		"claude-3-5-haiku-20241022", "claude-opus-3", "claude-opus-4-100",
 	} {
 		_, inherited := inheritClaude(canonicalClaude(documented))
 		require.False(t, inherited, documented)
