@@ -64,7 +64,9 @@ func OpenAIReasoningCapsFor(model string) OpenAIReasoningCaps {
 		return caps
 	}
 	if template, ok := chatTemplateOf(model); ok {
-		return OpenAIReasoningCaps{Known: len(template.efforts) > 0, CanDisable: true, Efforts: slices.Clone(template.efforts)}
+		return OpenAIReasoningCaps{
+			Known: len(template.efforts) > 0, CanDisable: template.argument != "", Efforts: slices.Clone(template.efforts),
+		}
 	}
 	for _, form := range modelSpellings(model) {
 		if caps := openAICapsForForm(form); caps.Known {

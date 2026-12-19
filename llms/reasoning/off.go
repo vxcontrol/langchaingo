@@ -189,7 +189,10 @@ func thinkingObjectOffOnHost(model string) OffWire {
 }
 
 func openAIOffWire(model string) OffWire {
-	if ChatTemplateSwitch(model) != "" {
+	if template, ok := chatTemplateOf(model); ok {
+		if template.argument == "" {
+			return OffUnsupported
+		}
 		return OffChatTemplate
 	}
 	if !IsReasoningModel(model) {

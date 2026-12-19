@@ -12,7 +12,8 @@ const ownServerRoute = "hosted_vllm/"
 // chatTemplate is how the template of open weights takes their thinking on a server
 // that renders it (vLLM, SGLang): by an argument of chat_template_kwargs, and by the
 // levels it lists in reasoning_effort. Qwen3.8 and DeepSeek V4.1 refuse any other.
-// A row holds until the next one of its family; weights without an argument always think.
+// A row holds until the next one of its family, a row without a version for the weights
+// it names; weights without an argument always think and refuse to be told otherwise.
 type chatTemplate struct {
 	family       string
 	major, minor int
@@ -23,6 +24,7 @@ type chatTemplate struct {
 var chatTemplates = []chatTemplate{
 	{"qwen/qwen", 3, 0, "enable_thinking", nil},
 	{"qwen/qwen", 3, 8, "enable_thinking", []string{"low", "medium", "xhigh"}},
+	{"qwen/qwen3.8-2.4t", 0, 0, "", []string{"low", "medium", "xhigh"}},
 	{"qwen/qwen", 4, 0, "enable_thinking", []string{"low", "high", "xhigh"}},
 	{"zai-org/glm-", 4, 5, "enable_thinking", nil},
 	{"zai-org/glm-", 5, 2, "enable_thinking", []string{"high", "max"}},
@@ -36,20 +38,30 @@ var chatTemplates = []chatTemplate{
 
 func chatTemplateOf(route string) (chatTemplate, bool) {
 	name, own := strings.CutPrefix(strings.ToLower(route), ownServerRoute)
-	if !own || !takesThinkingSwitch(name) {
+	name, _, _ = strings.Cut(name, ":")
+	if !own || !hasThinkingTemplate(name) {
 		return chatTemplate{}, false
 	}
 	var newest chatTemplate
 	for _, template := range chatTemplates {
-		major, minor, ok := generationAfter(template.family, name)
-		if ok && (major > template.major || major == template.major && minor >= template.minor) {
+		if template.holdsFor(name) {
 			newest = template
 		}
 	}
-	return newest, newest.argument != ""
+	return newest, newest.argument != "" || newest.efforts != nil
 }
 
-func takesThinkingSwitch(name string) bool {
+func (t chatTemplate) holdsFor(name string) bool {
+	rest, ok := strings.CutPrefix(name, t.family)
+	if !ok || t.major == 0 {
+		return ok
+	}
+	version, _, _ := strings.Cut(rest, "-")
+	major, minor, ok := parseVersion(strings.TrimSuffix(version, "v"))
+	return ok && (major > t.major || major == t.major && minor >= t.minor)
+}
+
+func hasThinkingTemplate(name string) bool {
 	maker, weights, _ := strings.Cut(name, "/")
 	for _, part := range strings.Split(weights, "-") {
 		switch part {

@@ -4,8 +4,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
 func TestOpenWeightsOnAServerOfOnesOwnTakeThinkingThroughTheirTemplate(t *testing.T) {
@@ -65,6 +67,21 @@ func TestAReleaseNobodyListedTakesTheTemplateOfItsLine(t *testing.T) {
 		assert.NotContains(t, body, "reasoning_effort", tc.model)
 		assert.Equal(t, llms.WarningInherit, warnings["WithModel"].Kind, tc.model)
 	}
+}
+
+func TestWeightsWhoseTemplateRefusesOffAreRefusedBeforeTheRequest(t *testing.T) {
+	t.Parallel()
+
+	const vllm, model = "http://vllm.internal:8000/v1", "Qwen/Qwen3.8-2.4T-A95B"
+	doer := &bodyDoer{}
+	_, err := newUnitLLM(t, WithBaseURL(vllm), WithModel(model), WithHTTPClient(doer)).GenerateContent(t.Context(),
+		[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, llms.WithReasoningDisabled())
+	require.ErrorAs(t, err, new(*reasoning.ErrReasoningOffUnsupported))
+	assert.Empty(t, doer.path)
+
+	body, _ := hostCall(t, vllm, model, llms.WithReasoning(llms.ReasoningHigh, 0))
+	assert.Equal(t, "xhigh", body["reasoning_effort"])
+	assert.NotContains(t, body, "chat_template_kwargs")
 }
 
 func TestThinkingWithoutALevelIsTurnedOnInTheTemplate(t *testing.T) {

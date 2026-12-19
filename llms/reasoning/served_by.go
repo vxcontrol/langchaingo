@@ -123,8 +123,10 @@ func reasonsOnOpenRouter(model string) bool {
 // RouteOn returns the name the tables read for a model sent to host.
 func RouteOn(model, host string) string {
 	if host != "openrouter.ai" && !strings.HasSuffix(host, ".openrouter.ai") {
-		if host != "" && !PublicProviderHost(host) && ChatTemplateSwitch(ownServerRoute+model) != "" {
-			return ownServerRoute + model
+		if host != "" && !PublicProviderHost(host) {
+			if _, open := chatTemplateOf(ownServerRoute + model); open {
+				return ownServerRoute + model
+			}
 		}
 		return DashScopeRoute(model, host)
 	}

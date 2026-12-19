@@ -156,6 +156,8 @@ type lineFamily struct {
 	compounds map[string]string
 	// sizes lets parameter counts (26b, a4b) stand without changing the line.
 	sizes bool
+	// openWeights lets a quantization (fp8, awq) stand without changing the line.
+	openWeights bool
 	// dashMinor reads glm-5-3 as 5.3; decimalMinor reads grok-4.20 as 4.2.
 	dashMinor, decimalMinor bool
 }
@@ -192,7 +194,8 @@ var lineFamilies = []lineFamily{
 		stages:     []string{"preview"},
 	},
 	{
-		prefix: "gemma-",
+		prefix:      "gemma-",
+		openWeights: true,
 		lines: map[string][]generation{"": {
 			{3, 0, map[string]string{"": "gemma-3-27b-it"}}, {4, 0, map[string]string{"": "gemma-4-26b-a4b-it"}},
 		}},
@@ -235,7 +238,8 @@ var lineFamilies = []lineFamily{
 		qualifiers: []string{"mini", "nano", "max"},
 	},
 	{
-		prefix: "glm-",
+		prefix:      "glm-",
+		openWeights: true,
 		lines: map[string][]generation{"": {
 			{4, 5, map[string]string{"": "glm-4.5", "air": "glm-4.5-air", "airx": "glm-4.5-airx", "x": "glm-4.5-x", "flash": "glm-4.5-flash"}},
 			{4, 6, map[string]string{"": "glm-4.6"}},
@@ -251,7 +255,8 @@ var lineFamilies = []lineFamily{
 		dashMinor:  true,
 	},
 	{
-		prefix: "kimi-k",
+		prefix:      "kimi-k",
+		openWeights: true,
 		lines: map[string][]generation{
 			"": {
 				{2, 0, map[string]string{"": "kimi-k2"}}, {2, 5, map[string]string{"": "kimi-k2.5"}},
@@ -265,7 +270,8 @@ var lineFamilies = []lineFamily{
 		stages:   []string{"preview", "highspeed"},
 	},
 	{
-		prefix: "deepseek-v",
+		prefix:      "deepseek-v",
+		openWeights: true,
 		lines: map[string][]generation{"": {
 			{3, 1, map[string]string{"": "deepseek-v3.1"}},
 			{3, 2, map[string]string{"": "deepseek-v3.2"}},
@@ -276,7 +282,8 @@ var lineFamilies = []lineFamily{
 		stages:     []string{"preview", "exp"},
 	},
 	{
-		prefix: "minimax-m",
+		prefix:      "minimax-m",
+		openWeights: true,
 		lines: map[string][]generation{
 			"": {
 				{2, 0, map[string]string{"": "minimax-m2"}}, {2, 1, map[string]string{"": "minimax-m2.1"}},
@@ -290,7 +297,8 @@ var lineFamilies = []lineFamily{
 		stages:   []string{"preview", "highspeed", "stable"},
 	},
 	{
-		prefix: "qwen",
+		prefix:      "qwen",
+		openWeights: true,
 		lines: map[string][]generation{"": {
 			{3, 0, map[string]string{"max": "qwen3-max"}},
 			{3, 5, map[string]string{"plus": "qwen3.5-plus", "flash": "qwen3.5-flash"}},
@@ -349,7 +357,8 @@ func (f *lineFamily) parse(name string) (parsedName, bool) {
 		case p.product != "" && f.compounds[token] == p.product:
 			p.product += "-" + token
 			core = append(core, token)
-		case f.sizes && parameterCount.MatchString(token), slices.Contains(quantizations, token):
+		case f.sizes && parameterCount.MatchString(strings.TrimPrefix(token, "e")),
+			f.openWeights && slices.Contains(quantizations, token):
 		case p.qualifier == "" && slices.Contains(f.qualifiers, token):
 			p.qualifier = token
 			core = append(core, token)
@@ -430,7 +439,7 @@ func (g generation) member(qualifier string, sized bool) string {
 }
 
 var (
-	parameterCount = regexp.MustCompile(`^[ae]?\d+(\.\d+)?[bt]$`)
+	parameterCount = regexp.MustCompile(`^a?\d+(\.\d+)?[bt]$`)
 	quantizations  = []string{"fp8", "fp16", "bf16", "awq", "gptq", "int4", "int8", "gguf", "nvfp4"}
 )
 

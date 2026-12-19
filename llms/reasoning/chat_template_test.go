@@ -30,13 +30,16 @@ func TestOpenWeightsOnAServerOfOnesOwnReadTheTemplateOfTheirRelease(t *testing.T
 		{"moonshotai/Kimi-K2.6", "thinking", nil},
 		{"google/gemma-4-E4B-it", "enable_thinking", nil},
 		{"google/gemma-5-27b-it-FP8", "enable_thinking", nil},
+		{"Qwen/Qwen3.8-2.4T-A95B-FP8", "", []string{"low", "medium", "xhigh"}},
 	} {
 		route := RouteOn(tc.model, "vllm.internal")
 		assert.Equal(t, "hosted_vllm/"+tc.model, route)
 		assert.Equal(t, route, RouteOn(route, "litellm.internal"))
 		assert.Equal(t, tc.argument, ChatTemplateSwitch(route), tc.model)
 		assert.True(t, IsReasoningModel(route), tc.model)
-		assert.Equal(t, OffChatTemplate, ResolveOff(route, ProviderOpenAI), tc.model)
+		off := map[bool]OffWire{true: OffChatTemplate, false: OffUnsupported}[tc.argument != ""]
+		assert.Equal(t, off, ResolveOff(route, ProviderOpenAI), tc.model)
+		assert.Equal(t, tc.argument != "", OpenAIReasoningCapsFor(route).CanDisable, tc.model)
 		assert.Equal(t, len(tc.efforts) > 0, OpenAIReasoningCapsFor(route).Known, tc.model)
 		assert.Equal(t, tc.efforts, DocumentedEfforts(route), tc.model)
 	}
@@ -47,6 +50,8 @@ func TestOpenWeightsOnAServerOfOnesOwnReadTheTemplateOfTheirRelease(t *testing.T
 		{"Qwen/Qwen3-8B-Base", "vllm.internal"},
 		{"Qwen/Qwen3-Embedding-8B", "vllm.internal"},
 		{"Qwen/Qwen3-Reranker-8B", "vllm.internal"},
+		{"Qwen/Qwen3Guard-Gen-8B", "vllm.internal"},
+		{"Qwen/Qwen3-Next-80B-A3B-Instruct:latest", "vllm.internal"},
 		{"Qwen/Qwen2.5-72B-Instruct", "vllm.internal"},
 		{"Qwen/Qwen2.5-VL-7B", "vllm.internal"},
 		{"zai-org/GLM-4-32B-0414", "vllm.internal"},
@@ -88,8 +93,8 @@ func TestAQuantizedReleaseNobodyListedFollowsItsLine(t *testing.T) {
 		assert.True(t, inherited, model)
 		assert.Equal(t, documented, release, model)
 	}
-	for _, listed := range []string{"Qwen/Qwen4-35B-A3B-FP8", "Qwen/Qwen3.8-27B-FP8", "zai-org/GLM-5.4-FP8"} {
-		_, inherited := InheritedModel(listed)
-		assert.False(t, inherited, listed)
+	for _, other := range []string{"Qwen/Qwen4-35B-A3B-FP8", "Qwen/Qwen3.8-27B-FP8", "zai-org/GLM-5.4-FP8", "gpt-5.7-fp8", "grok-4.8-awq"} {
+		_, inherited := InheritedModel(other)
+		assert.False(t, inherited, other)
 	}
 }
