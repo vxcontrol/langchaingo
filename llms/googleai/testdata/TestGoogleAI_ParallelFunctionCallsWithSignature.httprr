@@ -1,24 +1,23 @@
 httprr trace v1
-1023 2083
+1033 2244
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 697
+Content-Length: 707
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What's the temperature in Paris and London?"}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the current temperature for a location","name":"get_temperature","parameters":{"properties":{"location":{"description":"The city name, e.g. Paris","type":"STRING"}},"required":["location"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 1491
+{"contents":[{"parts":[{"text":"What's the temperature in Paris and London?"}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the current temperature for a location","name":"get_temperature","parametersJsonSchema":{"properties":{"location":{"description":"The city name, e.g. Paris","type":"string"}},"required":["location"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1659
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 21:03:29 GMT
+Date: Sat, 19 Dec 2026 09:49:39 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=1096
+Server-Timing: gfet4t7; dur=808
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -38,9 +37,9 @@ X-Xss-Protection: 1; mode=block
               "args": {
                 "location": "Paris"
               },
-              "id": "call_624416"
+              "id": "call_124015607719379154"
             },
-            "thoughtSignature": "ErYCCrMCAWkUfRMHHsiwRwQ1V6O9gvfHU/zW1hc3WQPHsG/5SXeInprg+dnnGCb4uEqHgn3jxKCcHpa6efBWSx+H363+DJ3EQz+FKTCi3om2oYH7dIX8wQOyZ48eijKTsZSn+1nNQ/dJv3wLF29qvSlGTdjIu8x+1WN61/DBra3VnbHn31sw95pfLBbtSUpopkOy3W/Jehv1OTHqM8oPdcp4r5r3HfyB/oH0M/YtK5gA3xaGHR2aZRYdJLS2CIYUZmqMJZnWnNlUZpLcuxYLhMzJfS5indZ46A547N4msXCAxN+u3TyOZt6u7rkI3o2byPPsXtLIiiivl1UymSt7HJhSxc4YWK9WKW01lkKbla0L79OYGtI9Pq50gjQcL95vZzSWfGTrWUTxvdKshL8yRM/4mhH6sPvbhg=="
+            "thoughtSignature": "EqIDCp8DAVjVB3th561TZArS+fADlxFkXfzfMjXGYz5wDlWmlpr+cX1E29RiQKdH4DQDJYd1RCkmlqrp7gD6V5yc5Hs4q0L+vTuCf0gByJBFu91r1lOlgozeYdnfvRjG1GzhCeNOQ590bTbDtNA5/Hiieyy6YgU9ZHH7Db9Ky3yHjVYb1VSBYuzRJviDaJGWPkYKWrq3Fmc0IDWcuZznFXlzKTfglob1IBKG3KCn+NMV11R9LYZcS6ySqCPqnvTYNeY2W5D+zvHLNd8NsS7r6yi9+LJFRhUV2ST5ZFHmCn/FUoUsI2Fz1Y7bEXOnKVd3eJtr3/SkjlqO8k5+Uwlk08CVi8+r6I+Ml0LE06RcbYOwmq4I5p3mi07EP1E+WivsbVW+n3eXBixHwmfRlj1sc0O2jubhcamVGn66bBhpUKgs34jNn2A8vNsTQih5m2AalwKHtkaSd4m2wAj/17vHQoe83E5gZ0y2V69o41qD5vCnE9n3bOWx1FxgNxjs4PAaVhNBl/bQDLS0uyiciXSn77vV9t5MQgS43qHuzX92uRY6a8MmxQ=="
           },
           {
             "functionCall": {
@@ -48,7 +47,7 @@ X-Xss-Protection: 1; mode=block
               "args": {
                 "location": "London"
               },
-              "id": "call_624417"
+              "id": "call_124015607719382847"
             }
           }
         ],
@@ -62,39 +61,38 @@ X-Xss-Protection: 1; mode=block
   "usageMetadata": {
     "promptTokenCount": 69,
     "candidatesTokenCount": 32,
-    "totalTokenCount": 144,
+    "totalTokenCount": 154,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
         "tokenCount": 69
       }
     ],
-    "thoughtsTokenCount": 43,
+    "thoughtsTokenCount": 53,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3-flash-preview",
-  "responseId": "IBzAau2_PNTfxs0Pj-iT-Aw"
+  "responseId": "M1Mma8_qBLHqkdUPyO2GsAw"
 }
-1635 1200
+1827 1210
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 1308
+Content-Length: 1500
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What's the temperature in Paris and London?"}],"role":"user"},{"parts":[{"functionCall":{"args":{"location":"Paris"},"id":"call_624416","name":"get_temperature"},"thoughtSignature":"ErYCCrMCAWkUfRMHHsiwRwQ1V6O9gvfHU/zW1hc3WQPHsG/5SXeInprg+dnnGCb4uEqHgn3jxKCcHpa6efBWSx+H363+DJ3EQz+FKTCi3om2oYH7dIX8wQOyZ48eijKTsZSn+1nNQ/dJv3wLF29qvSlGTdjIu8x+1WN61/DBra3VnbHn31sw95pfLBbtSUpopkOy3W/Jehv1OTHqM8oPdcp4r5r3HfyB/oH0M/YtK5gA3xaGHR2aZRYdJLS2CIYUZmqMJZnWnNlUZpLcuxYLhMzJfS5indZ46A547N4msXCAxN+u3TyOZt6u7rkI3o2byPPsXtLIiiivl1UymSt7HJhSxc4YWK9WKW01lkKbla0L79OYGtI9Pq50gjQcL95vZzSWfGTrWUTxvdKshL8yRM/4mhH6sPvbhg=="},{"functionCall":{"args":{"location":"London"},"id":"call_624417","name":"get_temperature"}}],"role":"model"},{"parts":[{"functionResponse":{"id":"call_624416","name":"get_temperature","response":{"response":"22°C"}}},{"functionResponse":{"id":"call_624417","name":"get_temperature","response":{"response":"22°C"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
-Content-Length: 610
+{"contents":[{"parts":[{"text":"What's the temperature in Paris and London?"}],"role":"user"},{"parts":[{"functionCall":{"args":{"location":"Paris"},"id":"call_124015607719379154","name":"get_temperature"},"thoughtSignature":"EqIDCp8DAVjVB3th561TZArS+fADlxFkXfzfMjXGYz5wDlWmlpr+cX1E29RiQKdH4DQDJYd1RCkmlqrp7gD6V5yc5Hs4q0L+vTuCf0gByJBFu91r1lOlgozeYdnfvRjG1GzhCeNOQ590bTbDtNA5/Hiieyy6YgU9ZHH7Db9Ky3yHjVYb1VSBYuzRJviDaJGWPkYKWrq3Fmc0IDWcuZznFXlzKTfglob1IBKG3KCn+NMV11R9LYZcS6ySqCPqnvTYNeY2W5D+zvHLNd8NsS7r6yi9+LJFRhUV2ST5ZFHmCn/FUoUsI2Fz1Y7bEXOnKVd3eJtr3/SkjlqO8k5+Uwlk08CVi8+r6I+Ml0LE06RcbYOwmq4I5p3mi07EP1E+WivsbVW+n3eXBixHwmfRlj1sc0O2jubhcamVGn66bBhpUKgs34jNn2A8vNsTQih5m2AalwKHtkaSd4m2wAj/17vHQoe83E5gZ0y2V69o41qD5vCnE9n3bOWx1FxgNxjs4PAaVhNBl/bQDLS0uyiciXSn77vV9t5MQgS43qHuzX92uRY6a8MmxQ=="},{"functionCall":{"args":{"location":"London"},"id":"call_124015607719382847","name":"get_temperature"}}],"role":"model"},{"parts":[{"functionResponse":{"id":"call_124015607719379154","name":"get_temperature","response":{"response":"22°C"}}},{"functionResponse":{"id":"call_124015607719382847","name":"get_temperature","response":{"response":"22°C"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
+Content-Length: 626
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 21:03:32 GMT
+Date: Sat, 19 Dec 2026 09:49:41 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=927
+Server-Timing: gfet4t7; dur=718
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -109,7 +107,7 @@ X-Xss-Protection: 1; mode=block
       "content": {
         "parts": [
           {
-            "text": "The current temperature in both Paris and London is 22°C."
+            "text": "The current temperature in Paris is 22°C, and it is also 22°C in London."
           }
         ],
         "role": "model"
@@ -119,17 +117,17 @@ X-Xss-Protection: 1; mode=block
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 118,
-    "candidatesTokenCount": 15,
-    "totalTokenCount": 133,
+    "promptTokenCount": 128,
+    "candidatesTokenCount": 24,
+    "totalTokenCount": 152,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 118
+        "tokenCount": 128
       }
     ],
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3-flash-preview",
-  "responseId": "IxzAaq61GY-a28oPxf6OkQo"
+  "responseId": "NVMma4izCfuckdUPkpXTmQ4"
 }

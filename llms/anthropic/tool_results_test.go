@@ -98,7 +98,7 @@ func TestResultsOfOneTurnShareAUserMessageAheadOfItsText(t *testing.T) {
 		} `json:"messages"`
 	}
 	require.NoError(t, json.Unmarshal(canned.requests[0], &payload))
-	var sent [][]any
+	sent := make([][]any, 0, len(payload.Messages))
 	for _, message := range payload.Messages {
 		blocks := []any{message.Role}
 		for _, block := range message.Content {

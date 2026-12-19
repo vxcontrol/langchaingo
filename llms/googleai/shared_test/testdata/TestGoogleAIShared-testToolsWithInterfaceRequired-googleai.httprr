@@ -1,24 +1,23 @@
 httprr trace v1
-1031 1850
+1041 1910
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 711
+Content-Length: 721
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What is the weather like in Chicago?"}],"role":"user"}],"generationConfig":{"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the current weather in a given location","name":"getCurrentWeather","parameters":{"properties":{"location":{"description":"The city and state, e.g. San Francisco, CA","type":"STRING"}},"required":["location"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 1259
+{"contents":[{"parts":[{"text":"What is the weather like in Chicago?"}],"role":"user"}],"generationConfig":{"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the current weather in a given location","name":"getCurrentWeather","parametersJsonSchema":{"properties":{"location":{"description":"The city and state, e.g. San Francisco, CA","type":"string"}},"required":["location"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1324
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 21:04:44 GMT
+Date: Sat, 19 Dec 2026 09:49:42 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=927
+Server-Timing: gfet4t7; dur=1976
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -38,9 +37,9 @@ X-Xss-Protection: 1; mode=block
               "args": {
                 "location": "Chicago, IL"
               },
-              "id": "call_522830"
+              "id": "call_6159555652057125666"
             },
-            "thoughtSignature": "Eq4CCqsCAWkUfRN180rEKwG1wPyUfQ1J5QQPgm3N9QTBMLnXkErA/u/GR6woRkx2BfdrEpFS1FPAvmFHkdYhSvYcZlYhMTR2iTppFALinPJsj/7dCoXS2MU/3ZX5MCMu3Ul5O9XDkdkkIf2QvL9LrYOkCipb/ojK6Mh+PORNb23FkPMQ7chATBlvh5QLfdiGpu49VZDOgwj5UtT5RMeptV2e7Pdrqfmkzq+QkVA70JiuP0zMoW2aAJHQnxUaWXiRnufEAMaxeMFc263gU4QpelhL+q0dzBKUd3PUyVKWuPEg7uBUR0PkmMObEqqX7eqjrJV4UingWlbxk3viFV88RADwMaakqIyihG7NLw/sa0DGsDy6tV8rqb0Odl0d0MrTWrINFn1Et9YVWTL4BWY3kHs="
+            "thoughtSignature": "EtQCCtECAVjVB3ugSelI0RcgELfIKgIjYyrLfEAznusXImmafi5JVYnvzojj4+JNBpEr8SMofYCpIUxFtfCmi9zxPJtLZve6iSCK3mA2L6IOLM6kfXWTit4Qp0u3BkIbw/P/L3LSUNICp9eJggLA/kjBQmhOZldtrbjojQF7k1J6tpKsnOzcyn1FpPURCy6FyjXWF/Tj7pIoecr1mDHxTyHuokJ430XGDxlRUtraezQG568OTxaP44IGPDyDI+atUufpjd8WNNYH0Kl0jneDrgOcb96xHAixJ2JFi+VjVEdlwQQSmbhfWFMEUfuhJq6uT8VyGmNxP85+SLzW+wrZRdoYzxSFiVA0mLS4EW+opOOLE+vxyAW6B6dg+OjCjauJzgc3TQbhhrgdOMrmg2w4Rik5hFxocyYb7oS3njlG4OMmEGmD6tfzQYqPUAqN+RGML/4Sd99jvA=="
           }
         ],
         "role": "model"
@@ -53,39 +52,38 @@ X-Xss-Protection: 1; mode=block
   "usageMetadata": {
     "promptTokenCount": 71,
     "candidatesTokenCount": 17,
-    "totalTokenCount": 134,
+    "totalTokenCount": 129,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
         "tokenCount": 71
       }
     ],
-    "thoughtsTokenCount": 46,
+    "thoughtsTokenCount": 41,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3.8-flash",
-  "responseId": "axzAaoTpIeSW28oP9IfAmQk"
+  "responseId": "NFMma62vFdvrkdUP6_Ka6Qg"
 }
-1703 1524
+1778 1628
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 1382
+Content-Length: 1457
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What is the weather like in Chicago?"}],"role":"user"},{"parts":[{"functionCall":{"args":{"location":"Chicago, IL"},"id":"call_522830","name":"getCurrentWeather"},"thoughtSignature":"Eq4CCqsCAWkUfRN180rEKwG1wPyUfQ1J5QQPgm3N9QTBMLnXkErA/u/GR6woRkx2BfdrEpFS1FPAvmFHkdYhSvYcZlYhMTR2iTppFALinPJsj/7dCoXS2MU/3ZX5MCMu3Ul5O9XDkdkkIf2QvL9LrYOkCipb/ojK6Mh+PORNb23FkPMQ7chATBlvh5QLfdiGpu49VZDOgwj5UtT5RMeptV2e7Pdrqfmkzq+QkVA70JiuP0zMoW2aAJHQnxUaWXiRnufEAMaxeMFc263gU4QpelhL+q0dzBKUd3PUyVKWuPEg7uBUR0PkmMObEqqX7eqjrJV4UingWlbxk3viFV88RADwMaakqIyihG7NLw/sa0DGsDy6tV8rqb0Odl0d0MrTWrINFn1Et9YVWTL4BWY3kHs="}],"role":"model"},{"parts":[{"functionResponse":{"name":"getCurrentWeather","response":{"response":"64 and sunny"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the current weather in a given location","name":"getCurrentWeather","parameters":{"properties":{"location":{"description":"The city and state, e.g. San Francisco, CA","type":"STRING"}},"required":["location"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 934
+{"contents":[{"parts":[{"text":"What is the weather like in Chicago?"}],"role":"user"},{"parts":[{"functionCall":{"args":{"location":"Chicago, IL"},"id":"call_6159555652057125666","name":"getCurrentWeather"},"thoughtSignature":"EtQCCtECAVjVB3ugSelI0RcgELfIKgIjYyrLfEAznusXImmafi5JVYnvzojj4+JNBpEr8SMofYCpIUxFtfCmi9zxPJtLZve6iSCK3mA2L6IOLM6kfXWTit4Qp0u3BkIbw/P/L3LSUNICp9eJggLA/kjBQmhOZldtrbjojQF7k1J6tpKsnOzcyn1FpPURCy6FyjXWF/Tj7pIoecr1mDHxTyHuokJ430XGDxlRUtraezQG568OTxaP44IGPDyDI+atUufpjd8WNNYH0Kl0jneDrgOcb96xHAixJ2JFi+VjVEdlwQQSmbhfWFMEUfuhJq6uT8VyGmNxP85+SLzW+wrZRdoYzxSFiVA0mLS4EW+opOOLE+vxyAW6B6dg+OjCjauJzgc3TQbhhrgdOMrmg2w4Rik5hFxocyYb7oS3njlG4OMmEGmD6tfzQYqPUAqN+RGML/4Sd99jvA=="}],"role":"model"},{"parts":[{"functionResponse":{"name":"getCurrentWeather","response":{"response":"64 and sunny"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the current weather in a given location","name":"getCurrentWeather","parametersJsonSchema":{"properties":{"location":{"description":"The city and state, e.g. San Francisco, CA","type":"string"}},"required":["location"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1042
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 21:04:46 GMT
+Date: Sat, 19 Dec 2026 09:49:44 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=912
+Server-Timing: gfet4t7; dur=1393
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -101,7 +99,7 @@ X-Xss-Protection: 1; mode=block
         "parts": [
           {
             "text": "The current weather in Chicago is 64°F and sunny.",
-            "thoughtSignature": "EsgBCsUBAWkUfRO9vfqEm9YOaHKVK56D6MaCaOCzerebAwkktQUd1wYYhOGFC2hz9CvKLmNPQKcHZd5Spvg45ZFaPWu5aooA3J0uSwVXInscoM4GFgJbHL0cqNoQ9T7Av1wmsHdi7xLMWxTKXs2VDV8lLm1kxOoVUFaod0toctehgtt0XzfdQO9mKn9JVMS50vvjr/s3eJlMlgZI+uWS/n1nVAPDLGC0zQ0LcEfQ7lLZo51OviZhemzkwGtAyGQKKS7A0e1zpP/WaT0="
+            "thoughtSignature": "EpoCCpcCAVjVB3tR+DyRKzSW/lYa61ABd2Pz3gGalH9OGKn41YQbZB4uH65YXo+TuqwNuHOzTK3Qo1v0z/QP/xOqjApw2SPxObF78IeVscFnPPkQfDLUbLx8TuaJecYjCJ6CMDA8QPWciPzfbfenFpGNti7g+kjgwyfmVBobgIf5zGerJ7otLgN/9NP8ok1JzXufrIlTA5ivQkk/cwxoCoQQNTA6jARcyCY6DLmQGer008BHE2eLZlxY3QEFViW5qV9aib0q7nYUYurdLlAYN3pLcL5UD8kK2SxHfhDmaFte0mODBv7HdHcO0SEPeCtYNLRH0Cj7lPyVAlxpryeXHnRmQA0me1jaa2n7mkPZOeCOBBC7MXK3aUSTTgER"
           }
         ],
         "role": "model"
@@ -111,18 +109,18 @@ X-Xss-Protection: 1; mode=block
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 150,
+    "promptTokenCount": 145,
     "candidatesTokenCount": 14,
-    "totalTokenCount": 187,
+    "totalTokenCount": 183,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 150
+        "tokenCount": 145
       }
     ],
-    "thoughtsTokenCount": 23,
+    "thoughtsTokenCount": 24,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3.8-flash",
-  "responseId": "bRzAatHcM7bTxN8P9O3H0QU"
+  "responseId": "N1Mma4rbJKz2xN8P08686QE"
 }

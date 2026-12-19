@@ -1,24 +1,23 @@
 httprr trace v1
-1014 1745
+1024 1638
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 694
+Content-Length: 704
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What's the weather in New York?"}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the weather for a location","name":"getWeather","parameters":{"properties":{"location":{"description":"The location to get weather for","type":"STRING"}},"required":["location"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 1154
+{"contents":[{"parts":[{"text":"What's the weather in New York?"}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the weather for a location","name":"getWeather","parametersJsonSchema":{"properties":{"location":{"description":"The location to get weather for","type":"string"}},"required":["location"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1053
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 20:47:39 GMT
+Date: Sat, 19 Dec 2026 09:49:51 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=759
+Server-Timing: gfet4t7; dur=524
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -37,9 +36,10 @@ X-Xss-Protection: 1; mode=block
               "name": "getWeather",
               "args": {
                 "location": "New York"
-              }
+              },
+              "id": "call_16076402333437487105"
             },
-            "thoughtSignature": "CoECAWkUfRMz031AGchzOzpIkcmyiv7Whcbc38tB7aCwCKoux/q8rLrLPzzHSPUgXDaEtVRoSgD+aoY7BP+nU3EwfR3bDPsgJUQ0qefxxW2QsAYQxOTwj7uJCKopZvOAxmPYbQd7hGvDvnazEssvqwgVWW9R72OSVpymeiwjt+4KeBNDsrV6VUIJQyiY9PyCyGG2CL/L21HWCwRQ6pbPHsmgjSsd9dTRdSIQNn9HRJ56LvzZVHj1uIrpA8C7OlSVQvvWxF3KgW3EYSHQ4n1WNW5GRgZco13IkgqjrDc33vppZhrykWq1clIn7w7Rti/d1Gq8BRSVXsFoo2tpO7b/XLPMmF4="
+            "thoughtSignature": "EqQBCqEBAVjVB3tDi4Wmgqww13Y+jXnvXS/j2E9/5VGZXAdn/3/6tcoUECp2atVKMrs3wuPyR9rePxzULzUi/+RYULxzSZ43EfmAe5ZurDzKoBwBe0SU7cBZrKRmsXJ3Mj/9ss/FhgFWANJC+iZxVrxqjeQ7riigmrOgpO+m8Jki0SDUMtjy/ka9p5VO5jLRaoLMBiO8L7cJKvxxc/APv2nDrS0qR2Q="
           }
         ],
         "role": "model"
@@ -50,18 +50,17 @@ X-Xss-Protection: 1; mode=block
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 51,
-    "candidatesTokenCount": 15,
-    "totalTokenCount": 118,
+    "promptTokenCount": 63,
+    "candidatesTokenCount": 16,
+    "totalTokenCount": 79,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 51
+        "tokenCount": 63
       }
     ],
-    "thoughtsTokenCount": 52,
     "serviceTier": "standard"
   },
-  "modelVersion": "gemini-2.5-flash",
-  "responseId": "axjAasndCKa4vdIP7Iy20A8"
+  "modelVersion": "gemini-3.5-flash-lite",
+  "responseId": "PlMma_WcIM-vvdIPsvW_6AQ"
 }

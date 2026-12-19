@@ -90,88 +90,90 @@ func nameOnWire(s *subject, e exchange) string {
 	return name
 }
 
+var spelledReleases = []struct {
+	door, host, listed string
+	written            []string
+}{
+	{"openai", hostOpenAI, "gpt-6.1-sol", []string{"GPT-6.1-Sol", "gpt-6.1-sol-2026-09-29"}},
+	{"openai", hostOpenAI, "gpt-6-luna", []string{"GPT-6-LUNA", "gpt-6-luna-2026-09-22"}},
+	{"openai", hostOpenAI, "gpt-5.4-mini", []string{"gpt-5.4-mini-2026-03-17"}},
+	{"openai", hostOpenAI, "gpt-5.4", []string{"gpt-5.4-2026-03-05"}},
+	{"openai", hostOpenAI, "gpt-4.1", []string{"gpt-4.1-2025-04-14", "ft:gpt-4.1-2025-04-14:acme::abc123"}},
+	{"openai", hostGateway, "gpt-6.1-sol", []string{"openai/gpt-6.1-sol"}},
+	{"openai", hostGateway, "moonshot/kimi-k3", []string{"moonshot/Kimi-K3"}},
+	{"openai", hostGateway, "zai/glm-5.3", []string{"zai/GLM-5.3"}},
+
+	{"anthropic", hostAnthropic, "claude-opus-5-5", []string{
+		"Claude-Opus-5-5", "claude-opus-5-5-20260922", "claude-opus-5-5-latest", "claude-opus-5.5", "anthropic/claude-opus-5-5",
+	}},
+	{"anthropic", hostAnthropic, "claude-sonnet-5-5", []string{"claude-sonnet-5-5-20260928", "CLAUDE-SONNET-5-5"}},
+	{"anthropic", hostAnthropic, "claude-haiku-4-5", []string{"claude-haiku-4-5-20251001", "claude-haiku-4-5-latest"}},
+
+	{"googleai", hostGemini, "gemini-3.8-flash", []string{
+		"models/gemini-3.8-flash", "Gemini-3.8-Flash", "gemini-3.8-flash-001", "gemini-flash-latest",
+	}},
+	{"googleai", hostGemini, "gemini-3.5-flash-lite", []string{
+		"models/gemini-3.5-flash-lite", "gemini-3.5-flash-lite-001", "gemini-flash-lite-latest",
+	}},
+	{"googleai", hostGemini, "gemini-3.1-pro-preview", []string{
+		"models/gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools", "gemini-pro-latest",
+	}},
+	{"googleai", hostGemini, "gemini-2.5-flash-lite", []string{"gemini-2.5-flash-lite-preview-09-2025"}},
+	{"googleai", hostGemini, "gemma-4-31b-it", []string{"models/gemma-4-31b-it"}},
+	{"vertex", hostVertex, "gemini-3.8-flash", []string{"gemini-3.8-flash-001"}},
+
+	{"bedrock", hostBedrock, "us.anthropic.claude-opus-5-5", []string{
+		"anthropic.claude-opus-5-5", "eu.anthropic.claude-opus-5-5", "au.anthropic.claude-opus-5-5",
+		"jp.anthropic.claude-opus-5-5", "global.anthropic.claude-opus-5-5",
+		"arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-opus-5-5",
+		"arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-opus-5-5",
+	}},
+	{"bedrock", hostBedrock, "us.anthropic.claude-haiku-5-5", []string{"ca.anthropic.claude-haiku-5-5", "in.anthropic.claude-haiku-5-5"}},
+	{"bedrock", hostBedrock, "us.anthropic.claude-haiku-4-5-20251001-v1:0", []string{
+		"in.anthropic.claude-haiku-4-5-20251001-v1:0", "jp.anthropic.claude-haiku-4-5-20251001-v1:0",
+	}},
+	{"bedrock", hostBedrock, "us.amazon.nova-2-lite-v1:0", []string{"amazon.nova-2-lite-v1:0", "jp.amazon.nova-2-lite-v1:0"}},
+	{"bedrock", hostBedrock, "openai.gpt-oss-120b-1:0", []string{"us-gov.openai.gpt-oss-120b-1:0"}},
+	{"bedrock", hostBedrock, "us.xai.grok-4.7", []string{"global.xai.grok-4.7"}},
+	{"bedrock", hostBedrock, "us.moonshotai.kimi-k3", []string{"in.moonshotai.kimi-k3", "global.moonshotai.kimi-k3"}},
+
+	{"openai", hostXAI, "grok-4.7", []string{"grok-4.7-latest", "Grok-4.7"}},
+	{"openai", hostXAI, "grok-4.5", []string{"grok-4.5-latest", "grok-build-latest"}},
+	{"openai", hostXAI, "grok-4.3", []string{"grok-4.3-latest"}},
+	{"openai", hostXAI, "grok-4.20-0309-reasoning", []string{
+		"grok-4.20", "grok-4.20-reasoning", "grok-4.20-0309", "grok-4.20-reasoning-latest", "grok-4.20-beta",
+	}},
+	{"openai", hostXAI, "grok-4.20-0309-non-reasoning", []string{"grok-4.20-non-reasoning", "grok-4.20-non-reasoning-latest"}},
+
+	{"openai", hostDeepSeek, "deepseek-flash", []string{"DeepSeek-Flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}},
+	{"openai", hostDeepSeek, "deepseek-v4-pro", []string{"DeepSeek-V4-Pro"}},
+	{"openai", hostMoonshot, "kimi-k3", []string{"Kimi-K3"}},
+	{"openai", hostMiniMax, "MiniMax-M4", []string{"minimax-m4", "MINIMAX-M4"}},
+	{"openai", hostZAI, "glm-5.3", []string{"GLM-5.3"}},
+	{"openai", hostZAI, "glm-5.3-flash", []string{"GLM-5.3-Flash", "glm-5.3-flashx", "glm-5.3-flashx-legal"}},
+	{"openai", hostDashScope, "qwen3.8-max", []string{"Qwen3.8-Max", "qwen3.8-max-0902", "qwen3.8-max-2026-09-02"}},
+	{"openai", hostDashScope, "qwen3.7-max", []string{"qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08"}},
+	{"openai", hostDashScope, "qwen3.6-plus", []string{"qwen3.6-plus-2026-04-02"}},
+	{"openai", hostDashScope, "qwen-plus", []string{"qwen-plus-latest", "qwen-plus-2025-12-01"}},
+	{"openai", hostDashScope, "glm-5.3", []string{"glm-5.3-prime"}},
+	{"openai", hostMistral, "mistral-small-2603", []string{"mistral-small-latest", "Mistral-Small-2603"}},
+	{"openai", hostMistral, "mistral-medium-3-5", []string{"mistral-medium-latest"}},
+	{"openai", hostMistral, "zai-glm-5-3", []string{"zai-glm-5", "zai-glm-latest"}},
+
+	{"openai", hostVLLM, "glm-5.3", []string{"zai-org/GLM-5.3", "zai-org/GLM-5.3-FP8", "zai-org/GLM-5.3-AWQ", "unsloth/GLM-5.3-GGUF"}},
+	{"openai", hostVLLM, "qwen3.8-27b", []string{
+		"Qwen/Qwen3.8-27B", "Qwen/Qwen3.8-27B-FP8", "Qwen/Qwen3.8-27B-AWQ", "Qwen/Qwen3.8-27B-GPTQ-Int4", "unsloth/Qwen3.8-27B-GGUF",
+	}},
+	{"openai", hostVLLM, "deepseek-v4-pro", []string{"deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4-Pro-FP8"}},
+	{"openai", hostVLLM, "minimax-m3", []string{"MiniMaxAI/MiniMax-M3", "MiniMaxAI/MiniMax-M3-AWQ"}},
+	{"openai", hostVLLM, "kimi-k3", []string{"moonshotai/Kimi-K3", "moonshotai/Kimi-K3-FP8"}},
+	{"openai", hostVLLM, "gpt-oss-120b", []string{"openai/gpt-oss-120b", "unsloth/gpt-oss-120b-GGUF"}},
+}
+
 func TestEverySpellingOfAReleaseGetsItsRow(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		door, host, listed string
-		written            []string
-	}{
-		{"openai", hostOpenAI, "gpt-6.1-sol", []string{"GPT-6.1-Sol", "gpt-6.1-sol-2026-09-29"}},
-		{"openai", hostOpenAI, "gpt-6-luna", []string{"GPT-6-LUNA", "gpt-6-luna-2026-09-22"}},
-		{"openai", hostOpenAI, "gpt-5.4-mini", []string{"gpt-5.4-mini-2026-03-17"}},
-		{"openai", hostOpenAI, "gpt-5.4", []string{"gpt-5.4-2026-03-05"}},
-		{"openai", hostOpenAI, "gpt-4.1", []string{"gpt-4.1-2025-04-14", "ft:gpt-4.1-2025-04-14:acme::abc123"}},
-		{"openai", hostGateway, "gpt-6.1-sol", []string{"openai/gpt-6.1-sol"}},
-		{"openai", hostGateway, "moonshot/kimi-k3", []string{"moonshot/Kimi-K3"}},
-		{"openai", hostGateway, "zai/glm-5.3", []string{"zai/GLM-5.3"}},
-
-		{"anthropic", hostAnthropic, "claude-opus-5-5", []string{
-			"Claude-Opus-5-5", "claude-opus-5-5-20260922", "claude-opus-5-5-latest", "claude-opus-5.5", "anthropic/claude-opus-5-5",
-		}},
-		{"anthropic", hostAnthropic, "claude-sonnet-5-5", []string{"claude-sonnet-5-5-20260928", "CLAUDE-SONNET-5-5"}},
-		{"anthropic", hostAnthropic, "claude-haiku-4-5", []string{"claude-haiku-4-5-20251001", "claude-haiku-4-5-latest"}},
-
-		{"googleai", hostGemini, "gemini-3.8-flash", []string{
-			"models/gemini-3.8-flash", "Gemini-3.8-Flash", "gemini-3.8-flash-001", "gemini-flash-latest",
-		}},
-		{"googleai", hostGemini, "gemini-3.5-flash-lite", []string{
-			"models/gemini-3.5-flash-lite", "gemini-3.5-flash-lite-001", "gemini-flash-lite-latest",
-		}},
-		{"googleai", hostGemini, "gemini-3.1-pro-preview", []string{
-			"models/gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools", "gemini-pro-latest",
-		}},
-		{"googleai", hostGemini, "gemini-2.5-flash-lite", []string{"gemini-2.5-flash-lite-preview-09-2025"}},
-		{"googleai", hostGemini, "gemma-4-31b-it", []string{"models/gemma-4-31b-it"}},
-		{"vertex", hostVertex, "gemini-3.8-flash", []string{"gemini-3.8-flash-001"}},
-
-		{"bedrock", hostBedrock, "us.anthropic.claude-opus-5-5", []string{
-			"anthropic.claude-opus-5-5", "eu.anthropic.claude-opus-5-5", "au.anthropic.claude-opus-5-5",
-			"jp.anthropic.claude-opus-5-5", "global.anthropic.claude-opus-5-5",
-			"arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-opus-5-5",
-			"arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-opus-5-5",
-		}},
-		{"bedrock", hostBedrock, "us.anthropic.claude-haiku-5-5", []string{"ca.anthropic.claude-haiku-5-5", "in.anthropic.claude-haiku-5-5"}},
-		{"bedrock", hostBedrock, "us.anthropic.claude-haiku-4-5-20251001-v1:0", []string{
-			"in.anthropic.claude-haiku-4-5-20251001-v1:0", "jp.anthropic.claude-haiku-4-5-20251001-v1:0",
-		}},
-		{"bedrock", hostBedrock, "us.amazon.nova-2-lite-v1:0", []string{"amazon.nova-2-lite-v1:0", "jp.amazon.nova-2-lite-v1:0"}},
-		{"bedrock", hostBedrock, "openai.gpt-oss-120b-1:0", []string{"us-gov.openai.gpt-oss-120b-1:0"}},
-		{"bedrock", hostBedrock, "us.xai.grok-4.7", []string{"global.xai.grok-4.7"}},
-		{"bedrock", hostBedrock, "us.moonshotai.kimi-k3", []string{"in.moonshotai.kimi-k3", "global.moonshotai.kimi-k3"}},
-
-		{"openai", hostXAI, "grok-4.7", []string{"grok-4.7-latest", "Grok-4.7"}},
-		{"openai", hostXAI, "grok-4.5", []string{"grok-4.5-latest", "grok-build-latest"}},
-		{"openai", hostXAI, "grok-4.3", []string{"grok-4.3-latest"}},
-		{"openai", hostXAI, "grok-4.20-0309-reasoning", []string{
-			"grok-4.20", "grok-4.20-reasoning", "grok-4.20-0309", "grok-4.20-reasoning-latest", "grok-4.20-beta",
-		}},
-		{"openai", hostXAI, "grok-4.20-0309-non-reasoning", []string{"grok-4.20-non-reasoning", "grok-4.20-non-reasoning-latest"}},
-
-		{"openai", hostDeepSeek, "deepseek-flash", []string{"DeepSeek-Flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}},
-		{"openai", hostDeepSeek, "deepseek-v4-pro", []string{"DeepSeek-V4-Pro"}},
-		{"openai", hostMoonshot, "kimi-k3", []string{"Kimi-K3"}},
-		{"openai", hostMiniMax, "MiniMax-M4", []string{"minimax-m4", "MINIMAX-M4"}},
-		{"openai", hostZAI, "glm-5.3", []string{"GLM-5.3"}},
-		{"openai", hostZAI, "glm-5.3-flash", []string{"GLM-5.3-Flash", "glm-5.3-flashx", "glm-5.3-flashx-legal"}},
-		{"openai", hostDashScope, "qwen3.8-max", []string{"Qwen3.8-Max", "qwen3.8-max-0902", "qwen3.8-max-2026-09-02"}},
-		{"openai", hostDashScope, "qwen3.7-max", []string{"qwen3.7-max-2026-05-20", "qwen3.7-max-2026-06-08"}},
-		{"openai", hostDashScope, "qwen3.6-plus", []string{"qwen3.6-plus-2026-04-02"}},
-		{"openai", hostDashScope, "qwen-plus", []string{"qwen-plus-latest", "qwen-plus-2025-12-01"}},
-		{"openai", hostDashScope, "glm-5.3", []string{"glm-5.3-prime"}},
-		{"openai", hostMistral, "mistral-small-2603", []string{"mistral-small-latest", "Mistral-Small-2603"}},
-		{"openai", hostMistral, "mistral-medium-3-5", []string{"mistral-medium-latest"}},
-		{"openai", hostMistral, "zai-glm-5-3", []string{"zai-glm-5", "zai-glm-latest"}},
-
-		{"openai", hostVLLM, "glm-5.3", []string{"zai-org/GLM-5.3", "zai-org/GLM-5.3-FP8", "zai-org/GLM-5.3-AWQ", "unsloth/GLM-5.3-GGUF"}},
-		{"openai", hostVLLM, "qwen3.8-27b", []string{
-			"Qwen/Qwen3.8-27B", "Qwen/Qwen3.8-27B-FP8", "Qwen/Qwen3.8-27B-AWQ", "Qwen/Qwen3.8-27B-GPTQ-Int4", "unsloth/Qwen3.8-27B-GGUF",
-		}},
-		{"openai", hostVLLM, "deepseek-v4-pro", []string{"deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4-Pro-FP8"}},
-		{"openai", hostVLLM, "minimax-m3", []string{"MiniMaxAI/MiniMax-M3", "MiniMaxAI/MiniMax-M3-AWQ"}},
-		{"openai", hostVLLM, "kimi-k3", []string{"moonshotai/Kimi-K3", "moonshotai/Kimi-K3-FP8"}},
-		{"openai", hostVLLM, "gpt-oss-120b", []string{"openai/gpt-oss-120b", "unsloth/gpt-oss-120b-GGUF"}},
-	} {
+	for _, tc := range spelledReleases {
 		listed := named(tc.door, tc.host, tc.listed)
 		for _, name := range tc.written {
 			written := named(tc.door, tc.host, name)

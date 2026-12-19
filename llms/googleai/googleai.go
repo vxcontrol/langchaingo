@@ -919,241 +919,29 @@ func convertTools(tools []llms.Tool) ([]*genai.Tool, error) {
 		return nil, nil
 	}
 
-	var functionDeclarations []*genai.FunctionDeclaration
-
+	functionDeclarations := make([]*genai.FunctionDeclaration, 0, len(tools))
 	for i, tool := range tools {
 		if tool.Type != "function" {
 			return nil, fmt.Errorf("tool [%d]: unsupported type %q, want 'function'", i, tool.Type)
 		}
-
-		genaiFuncDecl := &genai.FunctionDeclaration{
-			Name:        tool.Function.Name,
-			Description: tool.Function.Description,
+		declaration := &genai.FunctionDeclaration{Name: tool.Function.Name, Description: tool.Function.Description}
+		functionDeclarations = append(functionDeclarations, declaration)
+		if toolcall.NoParameters(tool.Function.Parameters) {
+			continue
 		}
-
-		schema, err := convertToSchema(toolcall.Schema(tool.Function.Parameters), true, i, "")
+		schema, err := toolcall.SchemaValue(tool.Function.Parameters)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("tool [%d]: %w", i, err)
 		}
-		// A schema that declares no properties is a function without
-		// arguments, which goes out as a declaration without parameters.
-		if len(schema.Properties) > 0 {
-			genaiFuncDecl.Parameters = schema
+		if _, isObject := schema.(map[string]any); !isObject {
+			return nil, fmt.Errorf("tool [%d]: unsupported type %T of Parameters", i, tool.Function.Parameters)
 		}
-
-		functionDeclarations = append(functionDeclarations, genaiFuncDecl)
+		declaration.ParametersJsonSchema = schema
 	}
 
 	return []*genai.Tool{{
 		FunctionDeclarations: functionDeclarations,
 	}}, nil
-}
-
-func convertMaps(i any) (any, error) {
-	var err error
-	switch v := i.(type) {
-	case map[any]any:
-		m := make(map[string]any)
-		for key, val := range v {
-			sKey, ok := key.(string)
-			if !ok {
-				return v, nil
-			}
-			m[sKey], err = convertMaps(val)
-			if err != nil {
-				return nil, err
-			}
-		}
-		return m, nil
-	case []any:
-		s := make([]any, len(v))
-		for idx, val := range v {
-			s[idx], err = convertMaps(val)
-			if err != nil {
-				s[idx] = val
-			}
-		}
-		return s, nil
-	default:
-		d, err := json.Marshal(i)
-		if err != nil {
-			return i, err
-		}
-		var m any
-		if err := json.Unmarshal(d, &m); err != nil {
-			return i, err
-		}
-		return m, nil
-	}
-}
-
-func convertToSchema(e any, topLevel bool, toolIndex int, propertyPath string) (*genai.Schema, error) {
-	e, err := convertMaps(e)
-	if err != nil {
-		return nil, err
-	}
-	schema := &genai.Schema{}
-
-	eMap, ok := e.(map[string]any)
-	if !ok {
-		if propertyPath != "" {
-			return nil, fmt.Errorf("tool [%d], property [%s]: unsupported type %T of Parameters", toolIndex, propertyPath, e)
-		}
-		return nil, fmt.Errorf("tool [%d]: unsupported type %T of Parameters", toolIndex, e)
-	}
-
-	if ty, ok := eMap["type"]; ok {
-		tyString, ok := ty.(string)
-		if !ok {
-			if propertyPath != "" {
-				return nil, fmt.Errorf("tool [%d], property [%s]: expected string for type", toolIndex, propertyPath)
-			}
-			return nil, fmt.Errorf("tool [%d]: expected string for type", toolIndex)
-		}
-		schema.Type = convertToolSchemaType(tyString)
-
-		if topLevel && schema.Type != genai.TypeObject {
-			return nil, fmt.Errorf("tool [%d]: top-level schema must be an object", toolIndex)
-		}
-	}
-
-	if properties, ok := eMap["properties"]; ok {
-		paramProperties, ok := properties.(map[string]any)
-		if !ok {
-			if propertyPath != "" {
-				return nil, fmt.Errorf("tool [%d], property [%s]: expected map[string]any for properties", toolIndex, propertyPath)
-			}
-			return nil, fmt.Errorf("tool [%d]: expected map[string]any for properties", toolIndex)
-		}
-		schema.Properties = make(map[string]*genai.Schema)
-		for propName, propValue := range paramProperties {
-			// Build nested path for better error messages
-			nestedPath := propName
-			if propertyPath != "" {
-				nestedPath = propertyPath + "." + propName
-			}
-
-			recSchema, err := convertToSchema(propValue, false, toolIndex, nestedPath)
-			if err != nil {
-				return nil, err
-			}
-			schema.Properties[propName] = recSchema
-		}
-	}
-
-	if items, ok := eMap["items"]; ok {
-		if schema.Type == genai.TypeArray {
-			// Build items path for better error messages
-			itemsPath := propertyPath + "[]"
-			itemsSchema, err := convertToSchema(items, false, toolIndex, itemsPath)
-			if err != nil {
-				return nil, err
-			}
-			schema.Items = itemsSchema
-		} else {
-			// items field present but type is not array
-			itemsSchema, err := convertToSchema(items, false, toolIndex, propertyPath)
-			if err != nil {
-				return nil, err
-			}
-			schema.Items = itemsSchema
-		}
-	} else if schema.Type == genai.TypeArray {
-		if propertyPath != "" {
-			return nil, fmt.Errorf("tool [%d], property [%s]: array schema must have items", toolIndex, propertyPath)
-		}
-		return nil, fmt.Errorf("tool [%d]: array schema must have items", toolIndex)
-	}
-
-	if description, ok := eMap["description"]; ok {
-		descString, ok := description.(string)
-		if !ok {
-			if propertyPath != "" {
-				return nil, fmt.Errorf("tool [%d], property [%s]: expected string for description", toolIndex, propertyPath)
-			}
-			return nil, fmt.Errorf("tool [%d]: expected string for description", toolIndex)
-		}
-		schema.Description = descString
-	}
-
-	if nullable, ok := eMap["nullable"]; ok {
-		nullableBool, ok := nullable.(bool)
-		if !ok {
-			if propertyPath != "" {
-				return nil, fmt.Errorf("tool [%d], property [%s]: expected bool for nullable", toolIndex, propertyPath)
-			}
-			return nil, fmt.Errorf("tool [%d]: expected bool for nullable", toolIndex)
-		}
-		schema.Nullable = &nullableBool
-	}
-
-	if enum, ok := eMap["enum"]; ok {
-		enumSlice, err := convertToSliceOfStrings(enum, toolIndex, propertyPath)
-		if err != nil {
-			return nil, err
-		}
-		schema.Enum = enumSlice
-	}
-
-	if required, ok := eMap["required"]; ok {
-		requiredSlice, err := convertToSliceOfStrings(required, toolIndex, propertyPath)
-		if err != nil {
-			return nil, err
-		}
-		schema.Required = requiredSlice
-	}
-
-	if topLevel && len(schema.Properties) == 0 && len(schema.Required) > 0 {
-		// A top-level schema that requires arguments must declare them
-		return nil, fmt.Errorf("tool [%d]: expected to find a map of properties", toolIndex)
-	}
-
-	return schema, nil
-}
-
-func convertToSliceOfStrings(e any, toolIndex int, propertyPath string) ([]string, error) {
-	if rs, ok := e.([]string); ok {
-		return rs, nil
-	}
-
-	ri, ok := e.([]interface{})
-	if !ok {
-		if propertyPath != "" {
-			return nil, fmt.Errorf("tool [%d], property [%s]: expected []string or []interface{} for slice", toolIndex, propertyPath)
-		}
-		return nil, fmt.Errorf("tool [%d]: expected []string or []interface{} for slice", toolIndex)
-	}
-	rs := make([]string, 0, len(ri))
-	for _, r := range ri {
-		rString, ok := r.(string)
-		if !ok {
-			if propertyPath != "" {
-				return nil, fmt.Errorf("tool [%d], property [%s]: expected string element in slice", toolIndex, propertyPath)
-			}
-			return nil, fmt.Errorf("tool [%d]: expected string element in slice", toolIndex)
-		}
-		rs = append(rs, rString)
-	}
-	return rs, nil
-}
-
-func convertToolSchemaType(ty string) genai.Type {
-	switch ty {
-	case "object":
-		return genai.TypeObject
-	case "string":
-		return genai.TypeString
-	case "number":
-		return genai.TypeNumber
-	case "integer":
-		return genai.TypeInteger
-	case "boolean":
-		return genai.TypeBoolean
-	case "array":
-		return genai.TypeArray
-	default:
-		return genai.TypeUnspecified
-	}
 }
 
 func showContent(w io.Writer, cs []*genai.Content) {

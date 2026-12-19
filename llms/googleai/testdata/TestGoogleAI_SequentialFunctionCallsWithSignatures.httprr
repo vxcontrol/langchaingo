@@ -1,24 +1,23 @@
 httprr trace v1
-1266 3570
+1286 3668
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 940
+Content-Length: 960
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"First get the number 10, then get the number 32, then add them together."}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get a specific number","name":"get_number","parameters":{"properties":{"which":{"description":"Which number to get (first or second)","type":"STRING"}},"required":["which"],"type":"OBJECT"}},{"description":"Add two numbers together","name":"add_numbers","parameters":{"properties":{"a":{"description":"First number","type":"NUMBER"},"b":{"description":"Second number","type":"NUMBER"}},"required":["a","b"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 2978
+{"contents":[{"parts":[{"text":"First get the number 10, then get the number 32, then add them together."}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get a specific number","name":"get_number","parametersJsonSchema":{"properties":{"which":{"description":"Which number to get (first or second)","type":"string"}},"required":["which"],"type":"object"}},{"description":"Add two numbers together","name":"add_numbers","parametersJsonSchema":{"properties":{"a":{"description":"First number","type":"number"},"b":{"description":"Second number","type":"number"}},"required":["a","b"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 3082
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 21:03:36 GMT
+Date: Sat, 19 Dec 2026 09:49:45 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=2958
+Server-Timing: gfet4t7; dur=2482
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -38,18 +37,9 @@ X-Xss-Protection: 1; mode=block
               "args": {
                 "which": "first"
               },
-              "id": "call_432031"
+              "id": "call_12638765430554711721"
             },
-            "thoughtSignature": "EpsLCpgLAWkUfRP2kw2h3nlOkxzer1stIYLJKMnBeTfvC/dXcgJ+LAABNJB6F6UWADO4bI2Q2eB0PNdWrOilcFpFeYIrt+QiMTdWZ+WhmqjOfn8u3QcH1bJo9ATnhysIEOndwqnzAhHCBLw5t64AJcGT1YVfKrt7AI0yXkLh7T6Y1yTUhDmVxayX020vppSvVnJazx0iSH0pSc6IVoPq8NhCu2HvJiHE0C6EjRNg8Bm55FqrBWu6FQhhnEvEtwaqhJ+o1aez6Yn3dlu9PXIOl4bywdm2WGN5eFu4AAJDgtYP2tSn1VPFqQ5YVuCBJz7HcCF5XSX++PUd7RoBZOpF25ddCrrwkzEZvQEbk9IAxs29etlkOOeHyt08hcM2UOSWPXDSKO1aa045CT6U8nvoVDKlIsURdshVT6L2XnFUrNKErf9M43VjT2QfirkrLJM1dxlV/ddvo3y1zKXLwwCrDUj8vJ+4A8iBNKanPWkm8N4nNZMnUnt0lbLlpoZQwcz1yy7dvlcypRf9Gk1bXppvSlC6I8hBDLTdeifYgQ8lL5Yo8K/28ogZbbJ4cJ+1EPrMBX4LaE8zoJ6D4FWcP2CmhjdkeA1lF4nQQxo2h7sKrvOtgunzPs7/sWecCDNFT2/B9E++xBGWrlEdi4ptbWlWTg2u9cJ37RrdQ5BasxFQj3b8i48RqpBS+vwiWfPoO71sDQhP9kHxNxvQeLLzfNKGn+CgwTxkN0DzmBwC/cTjJsStyJ8aH1ca3/3v824IqdfViXMDRNrLzwujc2HP3yOHkoPTa1I0cBgrz4ak4QeCzdP+aztFjzvPdd83krghVQeSQ4WLOQF4h8I824y+8CF2eKgM8r4SUBj38YeVpTqyGq2ttqk0bAGgARwz8+V13fMU1CSdXSo4yoAed6y/gdMq66QXfRh1P+ydUI1koplVGTE07onnKvsL47Isz0//B/tq78N31yJDi+DvIySV6U1huUyh6AKO+Ve/UPRxMzQ8e54F5KMy1W5Op9jE1Qbi7uOBO6EH/zFboWWLsHxW7UnNpaIidLOL3wnB3dHNR85bcDAig8xTOQas1+rA13v/Xk/jAF7z4cpsR67RFQ8f1+Ss23Lkc0dfXgSP5RMB8L7ZbF6KNzPkn0mhpcNoXNnWgIGF1k6lpCu2p4B0gpqTKs6pkrohAWxuX9LXo4ShrGKR8lXVX0lid+wTxs0J24rIM9udck9R9BVAaMATYe4dOpSk4pPlIZJlUpPXNoYl1gxI83ybTYGaXOsY5GWEz7AR3gtkgNj12CggkbG59wsfL0JtxV70eBIMx6lBTYgHKzIBtlEn0ATuFP17+CTn0xWSfHyC83WJHeNa5LKEb4UeUGyc5aQZFozStLlhdLgAzvo/+GcuQNAzUHrB+J23VDGryzJ0hB4HfjEBst0n6uSBEJ5TXt/pX+Lc/4dfnRvS0iPLapjKYCgzTk4tJ9a9D/er0G+FFu3S8rMxk2ebtgNsQiDlSTKIiYmxs1odsXskpcupAs/1FJzBi40VT79j0MEx8DbQu9o/MmdmDvXhpAL3AA545EwUpM62HbmMpnZpX5HwH+wGyxt+7V6M1OI/EJKpb4KbSV/DckKgqWTLEWNbJ+iTP0VbguruN3XcPsX8Yhb+CczKSIC771QHV9vKFsHbZK8ome4UyJmeq3chjzI6L+56BG28maBZkFNsOZw9U1CL7IQ/k8wLzWz/43bhuM1uSUuhXiUFk4IMiZPjPvAp9VhfXi2LhZSMP3K6EpxdKdk87ZHsAf/Uldru/fwql8QeFESP/2JCIMG+O9TGm3yE8dZC64fJOWFedFtcimpNKE8f0oxZNd7ogirhhxSMXoE47ZU06PuzJyjLqyDiyQbfNEvFjEWO+L3NhINYSGeLIrnsltE4oa4kldXd74vyucqStw=="
-          },
-          {
-            "functionCall": {
-              "name": "get_number",
-              "args": {
-                "which": "second"
-              },
-              "id": "call_432032"
-            }
+            "thoughtSignature": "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"
           }
         ],
         "role": "model"
@@ -61,40 +51,39 @@ X-Xss-Protection: 1; mode=block
   ],
   "usageMetadata": {
     "promptTokenCount": 144,
-    "candidatesTokenCount": 32,
-    "totalTokenCount": 562,
+    "candidatesTokenCount": 16,
+    "totalTokenCount": 595,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
         "tokenCount": 144
       }
     ],
-    "thoughtsTokenCount": 386,
+    "thoughtsTokenCount": 435,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3-flash-preview",
-  "responseId": "JRzAavquJ_7lxN8PrtW0mQ0"
+  "responseId": "N1Mma4qbDvDjkdUPiemL-Qo"
 }
-3436 1692
+3788 1758
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 3109
+Content-Length: 3461
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"First get the number 10, then get the number 32, then add them together."}],"role":"user"},{"parts":[{"functionCall":{"args":{"which":"first"},"id":"call_432031","name":"get_number"},"thoughtSignature":"EpsLCpgLAWkUfRP2kw2h3nlOkxzer1stIYLJKMnBeTfvC/dXcgJ+LAABNJB6F6UWADO4bI2Q2eB0PNdWrOilcFpFeYIrt+QiMTdWZ+WhmqjOfn8u3QcH1bJo9ATnhysIEOndwqnzAhHCBLw5t64AJcGT1YVfKrt7AI0yXkLh7T6Y1yTUhDmVxayX020vppSvVnJazx0iSH0pSc6IVoPq8NhCu2HvJiHE0C6EjRNg8Bm55FqrBWu6FQhhnEvEtwaqhJ+o1aez6Yn3dlu9PXIOl4bywdm2WGN5eFu4AAJDgtYP2tSn1VPFqQ5YVuCBJz7HcCF5XSX++PUd7RoBZOpF25ddCrrwkzEZvQEbk9IAxs29etlkOOeHyt08hcM2UOSWPXDSKO1aa045CT6U8nvoVDKlIsURdshVT6L2XnFUrNKErf9M43VjT2QfirkrLJM1dxlV/ddvo3y1zKXLwwCrDUj8vJ+4A8iBNKanPWkm8N4nNZMnUnt0lbLlpoZQwcz1yy7dvlcypRf9Gk1bXppvSlC6I8hBDLTdeifYgQ8lL5Yo8K/28ogZbbJ4cJ+1EPrMBX4LaE8zoJ6D4FWcP2CmhjdkeA1lF4nQQxo2h7sKrvOtgunzPs7/sWecCDNFT2/B9E++xBGWrlEdi4ptbWlWTg2u9cJ37RrdQ5BasxFQj3b8i48RqpBS+vwiWfPoO71sDQhP9kHxNxvQeLLzfNKGn+CgwTxkN0DzmBwC/cTjJsStyJ8aH1ca3/3v824IqdfViXMDRNrLzwujc2HP3yOHkoPTa1I0cBgrz4ak4QeCzdP+aztFjzvPdd83krghVQeSQ4WLOQF4h8I824y+8CF2eKgM8r4SUBj38YeVpTqyGq2ttqk0bAGgARwz8+V13fMU1CSdXSo4yoAed6y/gdMq66QXfRh1P+ydUI1koplVGTE07onnKvsL47Isz0//B/tq78N31yJDi+DvIySV6U1huUyh6AKO+Ve/UPRxMzQ8e54F5KMy1W5Op9jE1Qbi7uOBO6EH/zFboWWLsHxW7UnNpaIidLOL3wnB3dHNR85bcDAig8xTOQas1+rA13v/Xk/jAF7z4cpsR67RFQ8f1+Ss23Lkc0dfXgSP5RMB8L7ZbF6KNzPkn0mhpcNoXNnWgIGF1k6lpCu2p4B0gpqTKs6pkrohAWxuX9LXo4ShrGKR8lXVX0lid+wTxs0J24rIM9udck9R9BVAaMATYe4dOpSk4pPlIZJlUpPXNoYl1gxI83ybTYGaXOsY5GWEz7AR3gtkgNj12CggkbG59wsfL0JtxV70eBIMx6lBTYgHKzIBtlEn0ATuFP17+CTn0xWSfHyC83WJHeNa5LKEb4UeUGyc5aQZFozStLlhdLgAzvo/+GcuQNAzUHrB+J23VDGryzJ0hB4HfjEBst0n6uSBEJ5TXt/pX+Lc/4dfnRvS0iPLapjKYCgzTk4tJ9a9D/er0G+FFu3S8rMxk2ebtgNsQiDlSTKIiYmxs1odsXskpcupAs/1FJzBi40VT79j0MEx8DbQu9o/MmdmDvXhpAL3AA545EwUpM62HbmMpnZpX5HwH+wGyxt+7V6M1OI/EJKpb4KbSV/DckKgqWTLEWNbJ+iTP0VbguruN3XcPsX8Yhb+CczKSIC771QHV9vKFsHbZK8ome4UyJmeq3chjzI6L+56BG28maBZkFNsOZw9U1CL7IQ/k8wLzWz/43bhuM1uSUuhXiUFk4IMiZPjPvAp9VhfXi2LhZSMP3K6EpxdKdk87ZHsAf/Uldru/fwql8QeFESP/2JCIMG+O9TGm3yE8dZC64fJOWFedFtcimpNKE8f0oxZNd7ogirhhxSMXoE47ZU06PuzJyjLqyDiyQbfNEvFjEWO+L3NhINYSGeLIrnsltE4oa4kldXd74vyucqStw=="}],"role":"model"},{"parts":[{"functionResponse":{"id":"call_432031","name":"get_number","response":{"response":"10"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get a specific number","name":"get_number","parameters":{"properties":{"which":{"description":"Which number to get (first or second)","type":"STRING"}},"required":["which"],"type":"OBJECT"}},{"description":"Add two numbers together","name":"add_numbers","parameters":{"properties":{"a":{"description":"First number","type":"NUMBER"},"b":{"description":"Second number","type":"NUMBER"}},"required":["a","b"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 1100
+{"contents":[{"parts":[{"text":"First get the number 10, then get the number 32, then add them together."}],"role":"user"},{"parts":[{"functionCall":{"args":{"which":"first"},"id":"call_12638765430554711721","name":"get_number"},"thoughtSignature":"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"}],"role":"model"},{"parts":[{"functionResponse":{"id":"call_12638765430554711721","name":"get_number","response":{"response":"10"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get a specific number","name":"get_number","parametersJsonSchema":{"properties":{"which":{"description":"Which number to get (first or second)","type":"string"}},"required":["which"],"type":"object"}},{"description":"Add two numbers together","name":"add_numbers","parametersJsonSchema":{"properties":{"a":{"description":"First number","type":"number"},"b":{"description":"Second number","type":"number"}},"required":["a","b"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1173
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 21:03:38 GMT
+Date: Sat, 19 Dec 2026 09:49:47 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=1084
+Server-Timing: gfet4t7; dur=665
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -114,9 +103,9 @@ X-Xss-Protection: 1; mode=block
               "args": {
                 "which": "second"
               },
-              "id": "call_664260"
+              "id": "call_11076861188324825510"
             },
-            "thoughtSignature": "Er0BCroBAWkUfRPKlsAbP7SsjmIQY3XYU81bwJkVC/UhI5os3RncHrqmeZeAwGBfVGxrNYlAmNvHzwcDIXzuzPJTnn0IffbVxDNtXMZ7baMNoD8cuI8owKU5SgzFNArx90kDFhMqG9X9X+rACgFy7GoGdOXJJ3VU6Qg+iKzdwxFyHM4K7K2P6zaVGcYMpYbCW5Tk5scqtQV79pBgdLmYn27J0EOnIK6xW4g8AjoKPTAK0Gy157BUeidVN6q/AGuC"
+            "thoughtSignature": "EugBCuUBAVjVB3tSQTHdJ1vZwqWXr2h1OAxcj0Sz8YAK5pzd3v5DfQcnsvUFKPLb72+kyEvqcVO00cY5tCAbnEhfADogALJnorc71JaxcIUayzqaI/KTGdxINQfGbk/OLxCqWEMHJFTHS6SH8qsio+SS6Qa6SdINW3+p7OcD+6QjfikxwpH73VyIMO7gb+aItExSo4GNvHvO5OTGSoWIw/p8lIoRyrH3npCaBUogeai4PCEae6YqLLER8AqPpGZkahjPgzaeU7yWx7eMVkTuUu/PPLkX4gX8qWJAFYayAg/CFWCJnziANcoY+w=="
           }
         ],
         "role": "model"
@@ -127,18 +116,18 @@ X-Xss-Protection: 1; mode=block
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 561,
+    "promptTokenCount": 610,
     "candidatesTokenCount": 16,
-    "totalTokenCount": 603,
+    "totalTokenCount": 645,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 561
+        "tokenCount": 610
       }
     ],
-    "thoughtsTokenCount": 26,
+    "thoughtsTokenCount": 19,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3-flash-preview",
-  "responseId": "KRzAasvcOpK-vdIPsKHvmAk"
+  "responseId": "OlMma_bjPPPlxN8PvKbZeA"
 }

@@ -1,24 +1,23 @@
 httprr trace v1
-996 1696
+1006 1637
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 676
+Content-Length: 686
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What is 15 * 7?"}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Perform a calculation","name":"calculate","parameters":{"properties":{"expression":{"description":"Mathematical expression to evaluate","type":"STRING"}},"required":["expression"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 1105
+{"contents":[{"parts":[{"text":"What is 15 * 7?"}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Perform a calculation","name":"calculate","parametersJsonSchema":{"properties":{"expression":{"description":"Mathematical expression to evaluate","type":"string"}},"required":["expression"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1052
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 20:48:17 GMT
+Date: Sat, 19 Dec 2026 09:49:52 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=538
+Server-Timing: gfet4t7; dur=436
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -37,9 +36,10 @@ X-Xss-Protection: 1; mode=block
               "name": "calculate",
               "args": {
                 "expression": "15 * 7"
-              }
+              },
+              "id": "call_14537452510215151711"
             },
-            "thoughtSignature": "Ct4BAWkUfRN2bRu1o4sUZN28sF3UJcBGtPIaEDCdLKYk5QWukBRvKdG8UyY12HDFUBRPwmzNJjP8F8XFHY50cXxB/YOEu5gxeLE1+fugZZO+Vjligi/p0FInpnyUHP1qLYZrLztKpIK/Ks7v1AdoBru7Mb224MQaF51ojVHEz3u4mQn+tHAHVbMu/dtXc78KfovbQ0Y+oC1x+Y3PYyvRWn0A9hV3IBi4s6uQSVcSWGA5DR5H4Z5NoGI97MYexL1O1l+cq2SXKAbZeRpxuKdfCmfywNwG2KOX1LMBAge9Y2WY"
+            "thoughtSignature": "EqQBCqEBAVjVB3uZ+WIfMd1PqQekeDi27WRKCqP5kDa8uhCMsEmf9xTnaSCDA3YWegRKmLMv+4QX1iQ86OS70RajvjuHocg5rw3qGsng6fB1W9FZV4vpeBomT1EQi11XKizvKmbWYuWy5edAbo9h6ugs1tCQRLYFlS4RT9WYG5APAB9I/lWkQ7k8TowXnUir3asQE00frI716Lzm00R+I6C2AsF0ZKI="
           }
         ],
         "role": "model"
@@ -50,22 +50,21 @@ X-Xss-Protection: 1; mode=block
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 46,
-    "candidatesTokenCount": 17,
-    "totalTokenCount": 104,
+    "promptTokenCount": 57,
+    "candidatesTokenCount": 18,
+    "totalTokenCount": 75,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 46
+        "tokenCount": 57
       }
     ],
-    "thoughtsTokenCount": 41,
     "serviceTier": "standard"
   },
-  "modelVersion": "gemini-2.5-flash",
-  "responseId": "kRjAaoCmIfLaxs0Pp7zK0Aw"
+  "modelVersion": "gemini-3.5-flash-lite",
+  "responseId": "QFMma42zEeeD7M8PkunSoAs"
 }
-1513 1159
+1513 1404
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
@@ -74,17 +73,16 @@ Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"What is 15 * 7?"}],"role":"user"},{"parts":[{"functionCall":{"args":{"expression":"15 * 7"},"name":"calculate"},"thoughtSignature":"Ct4BAWkUfRN2bRu1o4sUZN28sF3UJcBGtPIaEDCdLKYk5QWukBRvKdG8UyY12HDFUBRPwmzNJjP8F8XFHY50cXxB/YOEu5gxeLE1+fugZZO+Vjligi/p0FInpnyUHP1qLYZrLztKpIK/Ks7v1AdoBru7Mb224MQaF51ojVHEz3u4mQn+tHAHVbMu/dtXc78KfovbQ0Y+oC1x+Y3PYyvRWn0A9hV3IBi4s6uQSVcSWGA5DR5H4Z5NoGI97MYexL1O1l+cq2SXKAbZeRpxuKdfCmfywNwG2KOX1LMBAge9Y2WY"}],"role":"model"},{"parts":[{"functionResponse":{"name":"calculate","response":{"response":"105"}}}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Perform a calculation","name":"calculate","parameters":{"properties":{"expression":{"description":"Mathematical expression to evaluate","type":"STRING"}},"required":["expression"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 569
+{"contents":[{"parts":[{"text":"What is 15 * 7?"}],"role":"user"},{"parts":[{"functionCall":{"args":{"expression":"15 * 7"},"id":"call_14537452510215151711","name":"calculate"},"thoughtSignature":"EqQBCqEBAVjVB3uZ+WIfMd1PqQekeDi27WRKCqP5kDa8uhCMsEmf9xTnaSCDA3YWegRKmLMv+4QX1iQ86OS70RajvjuHocg5rw3qGsng6fB1W9FZV4vpeBomT1EQi11XKizvKmbWYuWy5edAbo9h6ugs1tCQRLYFlS4RT9WYG5APAB9I/lWkQ7k8TowXnUir3asQE00frI716Lzm00R+I6C2AsF0ZKI="}],"role":"model"},{"parts":[{"functionResponse":{"id":"call_14537452510215151711","name":"calculate","response":{"response":"105"}}}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":16384},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Perform a calculation","name":"calculate","parametersJsonSchema":{"properties":{"expression":{"description":"Mathematical expression to evaluate","type":"string"}},"required":["expression"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 820
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
 Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Fri, 02 Oct 2026 20:48:19 GMT
+Date: Sat, 19 Dec 2026 09:49:54 GMT
 Server: nginx
-Server-Timing: gfet4t7; dur=444
+Server-Timing: gfet4t7; dur=322
 Strict-Transport-Security: max-age=31536000
-Vary: Accept-Encoding
-Vary: Origin, X-Origin, Referer
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
 X-Content-Type-Options: nosniff
 X-Frame-Options: SAMEORIGIN
@@ -99,7 +97,8 @@ X-Xss-Protection: 1; mode=block
       "content": {
         "parts": [
           {
-            "text": "15 multiplied by 7 is 105."
+            "text": "15 * 7 = 105",
+            "thoughtSignature": "EqQBCqEBAVjVB3vzchlnaIMcuKKChsPvvWHaDo2xr99IiY0omiQd/Wk3irUsjcHmU76NPevD2NItS7TtBQQpsugTnlqou7slGY2bNKGvB09JqOJ5gB/gHa6fRD+lBwxQJho7nH/vo/0l2qsg36z69bcdX0u7BJrIXmGlfNJIuhoDnC7AK7zvxuL26icog9ghMSrq8kWoDlkxL7rpR/khqsUo2XD2Wi0="
           }
         ],
         "role": "model"
@@ -109,17 +108,17 @@ X-Xss-Protection: 1; mode=block
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 78,
-    "candidatesTokenCount": 12,
-    "totalTokenCount": 90,
+    "promptTokenCount": 89,
+    "candidatesTokenCount": 10,
+    "totalTokenCount": 99,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 78
+        "tokenCount": 89
       }
     ],
     "serviceTier": "standard"
   },
-  "modelVersion": "gemini-2.5-flash",
-  "responseId": "kxjAapOUGpCOvdIP_d-PyAg"
+  "modelVersion": "gemini-3.5-flash-lite",
+  "responseId": "QVMma82MO_uckdUPkpXTmQ4"
 }

@@ -945,63 +945,6 @@ func TestSafetySettings(t *testing.T) {
 	}
 }
 
-func TestToolsConversion(t *testing.T) {
-	t.Parallel()
-
-	t.Run("valid tools", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "get_weather",
-					Description: "Get weather information",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"location": map[string]any{
-								"type":        "string",
-								"description": "The location",
-							},
-						},
-						"required": []string{"location"},
-					},
-				},
-			},
-		}
-
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		decl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "get_weather", decl.Name)
-		assert.Equal(t, "Get weather information", decl.Description)
-		assert.NotNil(t, decl.Parameters)
-	})
-
-	t.Run("unsupported tool type", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "unsupported_type",
-				Function: &llms.FunctionDefinition{
-					Name: "test",
-				},
-			},
-		}
-
-		_, err := convertTools(tools)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unsupported type")
-	})
-
-	t.Run("empty tools", func(t *testing.T) {
-		result, err := convertTools([]llms.Tool{})
-		assert.NoError(t, err)
-		assert.Nil(t, result)
-	})
-}
-
 func TestThinkingConfig(t *testing.T) {
 	t.Parallel()
 

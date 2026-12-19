@@ -295,328 +295,56 @@ func TestGoogleAIImplementsModelInterface(t *testing.T) {
 	var _ llms.Model = &GoogleAI{}
 }
 
-func TestConvertToolSchemaType(t *testing.T) {
+func TestConvertToolsRefusesWhatIsNotAFunctionWithASchema(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		input    string
-		expected string // We'll compare the string representation
-	}{
-		{"object", "OBJECT"},
-		{"string", "STRING"},
-		{"number", "NUMBER"},
-		{"integer", "INTEGER"},
-		{"boolean", "BOOLEAN"},
-		{"array", "ARRAY"},
-		{"unknown", "TYPE_UNSPECIFIED"},
-		{"", "TYPE_UNSPECIFIED"},
+	for _, none := range [][]llms.Tool{nil, {}} {
+		result, err := convertTools(none)
+		require.NoError(t, err)
+		assert.Nil(t, result)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := convertToolSchemaType(tt.input)
-			// Convert to string for comparison
-			resultStr := string(result)
-			assert.Equal(t, tt.expected, resultStr)
-		})
-	}
+	_, err := convertTools([]llms.Tool{{Type: "unsupported"}})
+	require.ErrorContains(t, err, "unsupported type")
+
+	_, err = convertTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "test", Parameters: "invalid"}}})
+	require.ErrorContains(t, err, "unsupported type")
 }
 
-func TestConvertTools(t *testing.T) { //nolint:funlen // comprehensive test //nolint:funlen // comprehensive test
+func TestAToolSchemaReachesGoogleAsTheCallerWroteIt(t *testing.T) {
 	t.Parallel()
 
-	t.Run("empty tools", func(t *testing.T) {
-		result, err := convertTools(nil)
-		assert.NoError(t, err)
-		assert.Nil(t, result)
+	for name, schema := range map[string]string{
+		"an MCP server's": `{
+			"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "additionalProperties": false,
+			"required": ["path"],
+			"properties": {
+				"path": {"type": "string", "minLength": 1, "pattern": "^/", "examples": ["/etc/hosts"]},
+				"note": {"type": ["string", "null"], "description": "optional"},
+				"limit": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9007199254740993}, {"type": "null"}], "default": null},
+				"headers": {"type": "object", "additionalProperties": {"type": "string"}},
+				"tags": {"type": "array"}
+			}}`,
+		"nested objects and arrays": `{"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {
+			"type": "object", "required": ["id"], "properties": {"id": {"type": "string", "enum": ["a", "b"]}}}}}}`,
+		"no arguments": `{"type": "object", "properties": {}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-		result, err = convertTools([]llms.Tool{})
-		assert.NoError(t, err)
-		assert.Nil(t, result)
-	})
-
-	t.Run("unsupported tool type", func(t *testing.T) {
-		tools := []llms.Tool{
-			{Type: "unsupported"},
-		}
-		result, err := convertTools(tools)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unsupported type")
-		assert.Nil(t, result)
-	})
-
-	t.Run("invalid parameters type", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "test",
-					Description: "test function",
-					Parameters:  "invalid", // should be map[string]any
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unsupported type")
-		assert.Nil(t, result)
-	})
-
-	t.Run("parameters without properties", func(t *testing.T) {
-		for name, params := range map[string]any{
-			"no properties":          map[string]any{"type": "object"},
-			"empty properties":       map[string]any{"type": "object", "properties": map[string]any{}},
-			"no required properties": map[string]any{"type": "object", "required": []string{}},
-		} {
-			t.Run(name, func(t *testing.T) {
-				result, err := convertTools([]llms.Tool{{
-					Type: "function",
-					Function: &llms.FunctionDefinition{
-						Name:        "test",
-						Description: "test function",
-						Parameters:  params,
-					},
-				}})
-				require.NoError(t, err)
-				require.Len(t, result, 1)
-				require.Len(t, result[0].FunctionDeclarations, 1)
-				assert.Equal(t, "test", result[0].FunctionDeclarations[0].Name)
-				assert.Nil(t, result[0].FunctionDeclarations[0].Parameters,
-					"a function without arguments goes out without parameters")
-			})
-		}
-	})
-
-	t.Run("required properties that are never declared", func(t *testing.T) {
-		for name, params := range map[string]any{
-			"no properties": map[string]any{
-				"type":     "object",
-				"required": []string{"location"},
-			},
-			"empty properties": map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
-				"required":   []string{"location"},
-			},
-		} {
-			t.Run(name, func(t *testing.T) {
-				result, err := convertTools([]llms.Tool{{
-					Type: "function",
-					Function: &llms.FunctionDefinition{
-						Name:        "test",
-						Description: "test function",
-						Parameters:  params,
-					},
-				}})
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), "expected to find a map of properties")
-				assert.Nil(t, result)
-			})
-		}
-	})
-
-	t.Run("valid function tool", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "get_weather",
-					Description: "Get weather information",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"location": map[string]any{
-								"type":        "string",
-								"description": "City name",
-							},
-							"unit": map[string]any{
-								"type":        "string",
-								"description": "Temperature unit",
-							},
-						},
-						"required": []string{"location"},
-					},
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		funcDecl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "get_weather", funcDecl.Name)
-		assert.Equal(t, "Get weather information", funcDecl.Description)
-		assert.NotNil(t, funcDecl.Parameters)
-		assert.Len(t, funcDecl.Parameters.Properties, 2)
-		assert.Contains(t, funcDecl.Parameters.Required, "location")
-	})
-
-	t.Run("nested object schema", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "create_user",
-					Description: "Create a user with nested address",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"name": map[string]any{
-								"type":        "string",
-								"description": "User name",
-							},
-							"address": map[string]any{
-								"type":        "object",
-								"description": "User address",
-								"properties": map[string]any{
-									"street": map[string]any{
-										"type":        "string",
-										"description": "Street address",
-									},
-									"city": map[string]any{
-										"type":        "string",
-										"description": "City name",
-									},
-									"coordinates": map[string]any{
-										"type":        "object",
-										"description": "GPS coordinates",
-										"properties": map[string]any{
-											"lat": map[string]any{
-												"type":        "number",
-												"description": "Latitude",
-											},
-											"lng": map[string]any{
-												"type":        "number",
-												"description": "Longitude",
-											},
-										},
-										"required": []string{"lat", "lng"},
-									},
-								},
-								"required": []string{"street", "city"},
-							},
-						},
-						"required": []string{"name", "address"},
-					},
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		funcDecl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "create_user", funcDecl.Name)
-		assert.Equal(t, "Create a user with nested address", funcDecl.Description)
-		assert.NotNil(t, funcDecl.Parameters)
-		assert.Len(t, funcDecl.Parameters.Properties, 2)
-		assert.Contains(t, funcDecl.Parameters.Required, "name")
-		assert.Contains(t, funcDecl.Parameters.Required, "address")
-
-		// Check nested address object
-		addressProp := funcDecl.Parameters.Properties["address"]
-		assert.NotNil(t, addressProp)
-		assert.Len(t, addressProp.Properties, 3)
-		assert.Contains(t, addressProp.Required, "street")
-		assert.Contains(t, addressProp.Required, "city")
-
-		// Check deeply nested coordinates object
-		coordsProp := addressProp.Properties["coordinates"]
-		assert.NotNil(t, coordsProp)
-		assert.Len(t, coordsProp.Properties, 2)
-		assert.Contains(t, coordsProp.Required, "lat")
-		assert.Contains(t, coordsProp.Required, "lng")
-	})
-
-	t.Run("array with nested objects", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "create_order",
-					Description: "Create an order with array of items",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"customer_id": map[string]any{
-								"type":        "string",
-								"description": "Customer ID",
-							},
-							"items": map[string]any{
-								"type":        "array",
-								"description": "Order items",
-								"items": map[string]any{
-									"type":        "object",
-									"description": "Individual item",
-									"properties": map[string]any{
-										"product_id": map[string]any{
-											"type":        "string",
-											"description": "Product ID",
-										},
-										"quantity": map[string]any{
-											"type":        "integer",
-											"description": "Quantity",
-										},
-										"customizations": map[string]any{
-											"type":        "array",
-											"description": "Item customizations",
-											"items": map[string]any{
-												"type":        "object",
-												"description": "Customization option",
-												"properties": map[string]any{
-													"option": map[string]any{
-														"type":        "string",
-														"description": "Customization option name",
-													},
-													"value": map[string]any{
-														"type":        "string",
-														"description": "Customization value",
-													},
-												},
-												"required": []string{"option", "value"},
-											},
-										},
-									},
-									"required": []string{"product_id", "quantity"},
-								},
-							},
-						},
-						"required": []string{"customer_id", "items"},
-					},
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		funcDecl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "create_order", funcDecl.Name)
-		assert.Equal(t, "Create an order with array of items", funcDecl.Description)
-		assert.NotNil(t, funcDecl.Parameters)
-		assert.Len(t, funcDecl.Parameters.Properties, 2)
-		assert.Contains(t, funcDecl.Parameters.Required, "customer_id")
-		assert.Contains(t, funcDecl.Parameters.Required, "items")
-
-		// Check items array
-		itemsProp := funcDecl.Parameters.Properties["items"]
-		assert.NotNil(t, itemsProp)
-		assert.NotNil(t, itemsProp.Items)
-		assert.Len(t, itemsProp.Items.Properties, 3)
-		assert.Contains(t, itemsProp.Items.Required, "product_id")
-		assert.Contains(t, itemsProp.Items.Required, "quantity")
-
-		// Check nested customizations array
-		customizationsProp := itemsProp.Items.Properties["customizations"]
-		assert.NotNil(t, customizationsProp)
-		assert.NotNil(t, customizationsProp.Items)
-		assert.Len(t, customizationsProp.Items.Properties, 2)
-		assert.Contains(t, customizationsProp.Items.Required, "option")
-		assert.Contains(t, customizationsProp.Items.Required, "value")
-	})
+			result, err := convertTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{
+				Name: "read", Description: "reads", Parameters: json.RawMessage(schema),
+			}}})
+			require.NoError(t, err)
+			sent, err := json.Marshal(result)
+			require.NoError(t, err)
+			assert.JSONEq(t, `[{"functionDeclarations": [{"name": "read", "description": "reads", "parametersJsonSchema": `+schema+`}]}]`,
+				string(sent))
+			if name == "an MCP server's" {
+				assert.Contains(t, string(sent), "9007199254740993")
+			}
+		})
+	}
 }
 
 func TestConvertPartsSendsAnImageLinkWithItsImageMIMEType(t *testing.T) {
