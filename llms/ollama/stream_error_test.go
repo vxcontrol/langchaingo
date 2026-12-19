@@ -1,11 +1,13 @@
 package ollama
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -169,4 +171,82 @@ func TestAnHTTP2ResetIsAReadFailureNotAServerError(t *testing.T) {
 			assert.Equal(t, "sixty rooms are free", resp.Choices[0].Content)
 		})
 	}
+}
+
+type failingTailBody struct {
+	reader io.Reader
+	err    error
+}
+
+func (b *failingTailBody) Read(p []byte) (int, error) {
+	n, err := b.reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		return n, b.err
+	}
+	return n, err
+}
+
+func (b *failingTailBody) Close() error {
+	return nil
+}
+
+func TestABodyCloseErrorAfterTheFinalFrameLeavesTheOllamaAnswerComplete(t *testing.T) {
+	t.Parallel()
+
+	final := cutFrame("sixty rooms are free") + "\n" +
+		`{"model":"llama3","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}` + "\n"
+	for name, tailErr := range map[string]error{
+		"read on closed body":        http.ErrBodyReadAfterClose,
+		"http2 response body closed": errors.New("http2: response body closed"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			rt := showRoundTripper(func(*http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": {"application/x-ndjson"}},
+					Body:       &failingTailBody{reader: strings.NewReader(final), err: tailErr},
+				}, nil
+			})
+			llm, err := New(WithServerURL("http://ollama.test"), WithModel("llama3"),
+				WithHTTPClient(&http.Client{Transport: rt}))
+			require.NoError(t, err)
+
+			resp, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "how many rooms are free?")},
+				llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil }))
+
+			require.NoError(t, err)
+			require.NotNil(t, resp)
+			assert.Equal(t, "sixty rooms are free", resp.Choices[0].Content)
+		})
+	}
+}
+
+func TestAnOversizedOllamaFrameIsAReadFailureNotAServerError(t *testing.T) {
+	t.Parallel()
+
+	oversized := cutFrame("sixty rooms are") + "\n" +
+		`{"model":"llama3","message":{"role":"assistant","content":"` + strings.Repeat("a", 8_000_000) + `"}}` + "\n"
+	rt := showRoundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"application/x-ndjson"}},
+			Body:       io.NopCloser(strings.NewReader(oversized)),
+		}, nil
+	})
+	llm, err := New(WithServerURL("http://ollama.test"), WithModel("llama3"),
+		WithHTTPClient(&http.Client{Transport: rt}))
+	require.NoError(t, err)
+
+	resp, err := llm.GenerateContent(t.Context(),
+		[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "how many rooms are free?")},
+		llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil }))
+
+	require.ErrorIs(t, err, llms.ErrIncompleteStream)
+	require.ErrorIs(t, err, bufio.ErrTooLong)
+	require.NotErrorIs(t, err, llms.ErrStreamFailed)
+	require.NotNil(t, resp)
+	assert.Equal(t, "sixty rooms are", resp.Choices[0].Content)
 }

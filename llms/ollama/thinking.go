@@ -21,19 +21,20 @@ type modelThinking struct {
 }
 
 func (o *LLM) thinkingOf(ctx context.Context, name string) modelThinking {
-	if cached, ok := o.thinking.Load(name); ok {
-		return cached.(modelThinking)
-	}
-	resp, err := o.client.Show(ctx, &api.ShowRequest{Model: name})
+	info, err := o.thinking.Lookup(ctx, name, func(ctx context.Context) (modelThinking, error) {
+		resp, err := o.client.Show(ctx, &api.ShowRequest{Model: name})
+		if err != nil {
+			return modelThinking{}, err
+		}
+		return modelThinking{
+			reported:   len(resp.Capabilities) > 0,
+			thinks:     slices.Contains(resp.Capabilities, model.CapabilityThinking),
+			descriptor: resp.Thinking,
+		}, nil
+	})
 	if err != nil {
 		return modelThinking{showErr: fmt.Errorf("ollama: show model %q: %w", name, err)}
 	}
-	info := modelThinking{
-		reported:   len(resp.Capabilities) > 0,
-		thinks:     slices.Contains(resp.Capabilities, model.CapabilityThinking),
-		descriptor: resp.Thinking,
-	}
-	o.thinking.Store(name, info)
 	return info
 }
 

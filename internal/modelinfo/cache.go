@@ -36,16 +36,27 @@ func New[T any](ttl time.Duration) *Cache[T] {
 }
 
 func (c *Cache[T]) Get(ctx context.Context, key string, lookup func(context.Context) (T, error)) T {
+	value, _ := c.get(ctx, key, lookup, true)
+	return value
+}
+
+func (c *Cache[T]) Lookup(ctx context.Context, key string, lookup func(context.Context) (T, error)) (T, error) {
+	return c.get(ctx, key, lookup, false)
+}
+
+func (c *Cache[T]) get(
+	ctx context.Context, key string, lookup func(context.Context) (T, error), rememberFailure bool,
+) (T, error) {
 	if c == nil {
 		var zero T
-		return zero
+		return zero, nil
 	}
-	last, fresh := c.stored(key)
+	last, hasLast, fresh := c.stored(key)
 	if fresh {
-		return last
+		return last, nil
 	}
 	done := c.group.DoChan(key, func() (any, error) {
-		if value, fresh := c.stored(key); fresh {
+		if value, _, fresh := c.stored(key); fresh {
 			return value, nil
 		}
 		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookupTimeout)
@@ -54,7 +65,14 @@ func (c *Cache[T]) Get(ctx context.Context, key string, lookup func(context.Cont
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if err != nil {
-			value = c.entries[key].value
+			prev, hasPrev := c.entries[key]
+			if rememberFailure {
+				c.entries[key] = entry[T]{value: prev.value, until: c.now().Add(c.ttl)}
+			}
+			if hasPrev {
+				return prev.value, nil
+			}
+			return prev.value, err
 		}
 		c.entries[key] = entry[T]{value: value, until: c.now().Add(c.ttl)}
 		return value, nil
@@ -67,12 +85,18 @@ func (c *Cache[T]) Get(ctx context.Context, key string, lookup func(context.Cont
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return last
+		return last, ctx.Err()
 	case <-timer.C:
-		return last
+		if hasLast {
+			return last, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return last, err
+		}
+		return last, context.DeadlineExceeded
 	case result := <-done:
 		value, _ := result.Val.(T)
-		return value
+		return value, result.Err
 	}
 }
 
@@ -87,9 +111,9 @@ func withoutPanic[T any](ctx context.Context, lookup func(context.Context) (T, e
 	return lookup(ctx)
 }
 
-func (c *Cache[T]) stored(key string) (T, bool) {
+func (c *Cache[T]) stored(key string) (value T, known, fresh bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e := c.entries[key]
-	return e.value, c.now().Before(e.until)
+	e, ok := c.entries[key]
+	return e.value, ok, ok && c.now().Before(e.until)
 }

@@ -76,6 +76,9 @@ func (m *Model) GenerateContent(ctx context.Context, langchainMessages []llms.Me
 
 	callOptions := resolveDefaultOptions(sdk.DefaultChatRequestParams, m.clientOptions)
 	setCallOptions(options, callOptions)
+	if err := callOptions.ValidateReasoning(); err != nil {
+		return nil, err
+	}
 	if err := llms.CheckToolCalls(langchainMessages); err != nil {
 		return nil, err
 	}

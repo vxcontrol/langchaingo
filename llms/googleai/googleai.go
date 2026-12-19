@@ -121,6 +121,9 @@ func (g *GoogleAI) GenerateContent(
 	if temperature, ok := g.opts.defaultTemperature(); ok && opts.Temperature == nil {
 		opts.Temperature = &temperature
 	}
+	if err := opts.ValidateReasoning(); err != nil {
+		return nil, err
+	}
 	if err := llms.CheckToolCalls(messages); err != nil {
 		return nil, err
 	}
