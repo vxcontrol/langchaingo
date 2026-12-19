@@ -119,6 +119,26 @@ func RejectsTopK(model string) bool {
 	return openAIProperName(model)
 }
 
+// RefusedChatFields lists the Chat Completions fields the host answers with an
+// error on this model, whatever its published schema declares.
+func RefusedChatFields(model, host string) []string {
+	switch ServedBy(model, host) { //nolint:exhaustive // the other hosts take or ignore what the door sends
+	case VendorMistral:
+		switch {
+		case namesFamily(model, "zai-glm"), namesFamily(model, "glm-"):
+			return []string{"min_p", "repetition_penalty"}
+		case namesFamily(model, "mistral-5-"):
+			return []string{
+				"top_k", "min_p", "repetition_penalty", "logprobs", "temperature", "top_p", "frequency_penalty", "presence_penalty",
+			}
+		}
+		return []string{"top_k", "min_p", "repetition_penalty", "logprobs"}
+	case VendorZAI:
+		return []string{"frequency_penalty", "presence_penalty", "seed"}
+	}
+	return nil
+}
+
 func TakesNoTopK(model, host string) bool {
 	return ServedBy(model, host) == VendorMiniMax && namesMiniMax(model, "minimax-")
 }

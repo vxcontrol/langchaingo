@@ -69,6 +69,7 @@ type ChatRequest struct {
 	RepetitionPenalty   *float64         `json:"repetition_penalty,omitempty"`
 	Verbosity           *string          `json:"verbosity,omitempty"`
 	Seed                *int             `json:"seed,omitempty"`
+	RandomSeed          *int             `json:"random_seed,omitempty"`
 	PromptCacheKey      string           `json:"prompt_cache_key,omitempty"`
 
 	PromptCacheOptions *PromptCacheOptions `json:"prompt_cache_options,omitempty"`

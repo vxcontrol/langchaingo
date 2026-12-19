@@ -187,7 +187,7 @@ func openAIOffWire(model string) OffWire {
 	if dashScopeKimiDisablesThinking(model) {
 		return OffDisableDashScope
 	}
-	if mandatoryThinking(model) {
+	if mandatoryThinking(model) || GeminiSupportsThinking(model) && !GeminiCanDisable(model) {
 		return OffUnsupported
 	}
 	if OffByOmission(model) {

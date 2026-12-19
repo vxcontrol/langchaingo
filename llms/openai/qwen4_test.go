@@ -67,7 +67,7 @@ func TestQwen36FlashTakesTheEffortItsHostDocuments(t *testing.T) {
 	t.Parallel()
 
 	for _, baseURL := range []string{modelStudioBaseURL, qwenCloudBaseURL} {
-		for _, asked := range []llms.ReasoningEffort{"minimal", "low", "medium", "high", "xhigh", "max"} {
+		for _, asked := range []llms.ReasoningEffort{"minimal", "low", "medium", "high", "xhigh"} {
 			body, warnings := hostCall(t, baseURL, "qwen3.6-flash", llms.WithReasoning(asked, 0))
 			assert.Equal(t, string(asked), body["reasoning_effort"], baseURL)
 			assert.NotContains(t, warnings, "WithReasoning", asked)

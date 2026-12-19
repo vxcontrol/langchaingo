@@ -368,6 +368,10 @@ func (o *LLM) createChatRequest(
 
 	model := o.effectiveModel(opts)
 	dropFieldsTheModelTakesNot(req, model, o.host, o.servedByOpenAI() && !responses, warn)
+	dropRefusedFields(req, reasoning.RefusedChatFields(model, o.host), model, warn)
+	if reasoning.ServedBy(model, o.host) == reasoning.VendorMistral {
+		req.RandomSeed, req.Seed = req.Seed, nil
+	}
 	if o.takesPromptCacheKey(model) {
 		req.PromptCacheKey = opts.PromptCacheKey
 	}
@@ -574,6 +578,41 @@ func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host strin
 	if reasoning.DashScopeTakesNoRepetitionPenalty(reasoning.DashScopeRoute(model, host)) && req.RepetitionPenalty != nil {
 		addNonZeroChange(warn, "WithRepetitionPenalty", model, "the vendor does not take this field on the model", req.RepetitionPenalty, nil)
 		req.RepetitionPenalty = nil
+	}
+}
+
+func dropRefusedFields(req *openaiclient.ChatRequest, fields []string, model string, warn *llms.Warnings) {
+	const reason = "the vendor refuses the field on this model"
+	dropFloat := func(option string, value **float64) {
+		addNonZeroChange(warn, option, model, reason, *value, nil)
+		*value = nil
+	}
+	for _, field := range fields {
+		switch field {
+		case "temperature":
+			dropFloat("WithTemperature", &req.Temperature)
+		case "top_p":
+			dropFloat("WithTopP", &req.TopP)
+		case "min_p":
+			dropFloat("WithMinP", &req.MinP)
+		case "repetition_penalty":
+			dropFloat("WithRepetitionPenalty", &req.RepetitionPenalty)
+		case "frequency_penalty":
+			dropFloat("WithFrequencyPenalty", &req.FrequencyPenalty)
+		case "presence_penalty":
+			dropFloat("WithPresencePenalty", &req.PresencePenalty)
+		case "top_k":
+			addNonZeroIntChange(warn, "WithTopK", model, reason, req.TopK, nil)
+			req.TopK = nil
+		case "seed":
+			warn.AddIntChange("WithSeed", model, reason, req.Seed, nil)
+			req.Seed = nil
+		case "logprobs":
+			if req.LogProbs {
+				warn.Add(llms.Warning{Kind: llms.WarningDrop, Option: "WithLogProbs", Model: model, Asked: "true", Reason: reason})
+			}
+			req.LogProbs, req.TopLogProbs = false, 0
+		}
 	}
 }
 

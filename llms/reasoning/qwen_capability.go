@@ -183,7 +183,7 @@ func DashScopeGuestEffort(route, effort string) string {
 		return "max"
 	case strings.HasPrefix(rest, "deepseek-v4") && effort == "minimal":
 		return "low"
-	case dashScopeGuestSpelling(route) == "glm-5.1" && effort == "max":
+	case (dashScopeGuestSpelling(route) == "glm-5.1" || dashScopeSpelling(route) == "qwen3.6-flash") && effort == "max":
 		return "xhigh"
 	}
 	return effort
@@ -236,7 +236,7 @@ func DashScopeTakesNoTopK(model string) bool {
 }
 
 func DashScopeTakesNoRepetitionPenalty(model string) bool {
-	return dashScopeGLM53(model)
+	return dashScopeGLM53(model) || strings.HasPrefix(dashScopeGuestSpelling(model), "kimi-")
 }
 
 func dashScopeGLM53(model string) bool {
