@@ -15,7 +15,7 @@ type ModelCapability struct {
 }
 
 type ModelEffortCapability struct {
-	Supported bool            `json:"supported"`
+	Supported *bool           `json:"supported"`
 	Low       ModelCapability `json:"low"`
 	Medium    ModelCapability `json:"medium"`
 	High      ModelCapability `json:"high"`
@@ -30,7 +30,7 @@ type ModelThinkingTypes struct {
 }
 
 type ModelThinkingCapability struct {
-	Supported bool               `json:"supported"`
+	Supported *bool              `json:"supported"`
 	Types     ModelThinkingTypes `json:"types"`
 }
 
@@ -42,8 +42,10 @@ type ModelCapabilities struct {
 	Effort            ModelEffortCapability   `json:"effort"`
 	ImageInput        ModelCapability         `json:"image_input"`
 	PDFInput          ModelCapability         `json:"pdf_input"`
-	StructuredOutputs ModelCapability         `json:"structured_outputs"`
 	Thinking          ModelThinkingCapability `json:"thinking"`
+	StructuredOutputs struct {
+		Supported *bool `json:"supported"`
+	} `json:"structured_outputs"`
 }
 
 type ModelInfo struct {

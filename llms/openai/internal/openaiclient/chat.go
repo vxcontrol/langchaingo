@@ -1152,6 +1152,10 @@ DoStream:
 		}
 
 		for _, choice := range streamResponse.Choices {
+			if choice.Index < 0 {
+				streamErr = fmt.Errorf("%w: invalid choice index %d", llms.ErrStreamFailed, choice.Index)
+				break DoStream
+			}
 			// Grow response.Choices slice to the length of the streamResponse.Choices
 			for idx := range choice.Index + 1 {
 				if len(response.Choices) <= idx {
@@ -1200,6 +1204,10 @@ DoStream:
 			}
 
 			for _, toolCall := range choice.Delta.ToolCalls {
+				if toolCall.Index != nil && *toolCall.Index < 0 {
+					streamErr = fmt.Errorf("%w: invalid tool call index %d", llms.ErrStreamFailed, *toolCall.Index)
+					break DoStream
+				}
 				updateToolCall(&responseChoice.Message, toolCall, toolCallNameCache)
 
 				toolCall := streaming.NewToolCall(toolCall.ID, toolCall.Function.Name, toolCall.Function.Arguments)

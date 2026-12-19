@@ -10,6 +10,8 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -114,6 +116,59 @@ func (a *vendorModelAPI) asked() []string {
 
 const grokReport = `{"id":"grok-4.8","object":"model","owned_by":"xai","aliases":[],` +
 	`"capabilities":{"reasoning_effort":["high","low"],"default_reasoning_effort":"high"}}`
+
+type modelDoer struct {
+	bodyDoer
+	report  string
+	lookups int
+}
+
+func (d *modelDoer) Do(req *http.Request) (*http.Response, error) {
+	if req.Method == http.MethodGet {
+		d.lookups++
+		return cannedDoer(d.report).Do(req)
+	}
+	return d.bodyDoer.Do(req)
+}
+
+func TestAnEmptyModelRefreshKeepsTheLastVendorReport(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		host, model, good, refresh, effort string
+	}{
+		"xAI null capabilities":  {xaiHostURL, "grok-4.8", grokReport, `{"capabilities":null}`, "low"},
+		"xAI missing efforts":    {xaiHostURL, "grok-4.8", grokReport, `{"capabilities":{}}`, "low"},
+		"Moonshot missing model": {moonshotHostURL, "kimi-k3.5", moonshotListing, `{"data":[{"id":"kimi-k3","supports_reasoning":true}]}`, ""},
+		"Moonshot missing flag":  {moonshotHostURL, "kimi-k3.5", moonshotListing, `{"data":[{"id":"kimi-k3.5"}]}`, ""},
+		"Mistral missing record": {mistralHostURL, "mistral-small-2610", mistralCard("mistral-small-2610", true), `{}`, "high"},
+		"Mistral missing flag":   {mistralHostURL, "mistral-small-2610", mistralCard("mistral-small-2610", true), `{"capabilities":{}}`, "high"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				doer := &modelDoer{report: tc.good}
+				llm := newUnitLLM(t, WithBaseURL(tc.host), WithModel(tc.model), WithHTTPClient(doer))
+				for i := range 2 {
+					if i == 1 {
+						doer.report = tc.refresh
+						time.Sleep(time.Hour)
+					}
+					_, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+						llms.WithReasoning("medium", 0))
+					require.NoError(t, err)
+					require.Equal(t, i+1, doer.lookups)
+					var body map[string]any
+					require.NoError(t, json.Unmarshal(doer.body, &body))
+					if tc.effort == "" {
+						require.NotContains(t, body, "reasoning_effort")
+					} else {
+						require.Equal(t, tc.effort, body["reasoning_effort"])
+					}
+				}
+			})
+		})
+	}
+}
 
 func TestAGrokModelTheTablesDoNotListTakesTheEffortsXAIReports(t *testing.T) {
 	t.Parallel()

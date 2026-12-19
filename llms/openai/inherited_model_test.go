@@ -89,6 +89,46 @@ func TestAnUnlistedClaudeOnTheOpenAIDoorIsSentWhatItsReleaseWouldRefuse(t *testi
 	}
 }
 
+func TestAnInheritedBudgetRefusalLeavesTheBudgetOffTheWire(t *testing.T) {
+	t.Parallel()
+
+	body, warnings := hostCall(t, "http://litellm.internal/v1", "moonshot/kimi-k2.8", llms.WithReasoning("", 4096))
+	require.Equal(t, "moonshot/kimi-k2.8", body["model"])
+	for _, field := range []string{"thinking_budget", "thinking", "reasoning", "reasoning_effort"} {
+		require.NotContains(t, body, field)
+	}
+	requireInherited(t, warnings, "WithModel")
+	requireInherited(t, warnings, "WithReasoning")
+	require.Equal(t, "4096 tokens", warnings["WithReasoning"].Asked)
+	require.Empty(t, warnings["WithReasoning"].Sent)
+}
+
+func TestAClaudeEffortWithAForcedToolOnlyInheritsTheManualThinkingConflict(t *testing.T) {
+	t.Parallel()
+
+	const gateway = "http://litellm.internal/v1"
+	forced := llms.WithToolChoice("required")
+	body, warnings := hostCall(t, gateway, "anthropic/claude-haiku-5", lookupTool, forced, llms.WithReasoning("low", 0))
+	require.Equal(t, "low", body["reasoning_effort"])
+	require.NotContains(t, body, "thinking")
+	require.Equal(t, "required", body["tool_choice"])
+	requireInherited(t, warnings, "WithToolChoice")
+	require.Equal(t, "required", warnings["WithToolChoice"].Sent)
+
+	for _, tc := range []struct {
+		model  string
+		tokens int
+	}{
+		{"anthropic/claude-haiku-4-5", 0},
+		{"anthropic/claude-haiku-5", 2048},
+	} {
+		body, err := callWithATool(t, gateway, tc.model, forced, llms.WithReasoning("low", tc.tokens))
+		var conflict *reasoning.ErrForcedToolUseWithThinking
+		require.ErrorAs(t, err, &conflict)
+		require.Nil(t, body)
+	}
+}
+
 func TestAListedReleaseKeepsItsRefusals(t *testing.T) {
 	t.Parallel()
 
@@ -105,6 +145,8 @@ func TestAListedReleaseKeepsItsRefusals(t *testing.T) {
 	})), &chatTools)
 	var stop *reasoning.ErrStopWordsUnsupported
 	require.ErrorAs(t, call("https://api.x.ai/v1", "grok-4.7", llms.WithStopWords([]string{"END"})), &stop)
+	var budget *reasoning.ErrThinkingBudgetUnsupported
+	require.ErrorAs(t, call("http://litellm.internal/v1", "moonshot/kimi-k2.6", llms.WithReasoning("", 4096)), &budget)
 	var off *reasoning.ErrReasoningOffUnsupported
 	require.ErrorAs(t, call("https://api.x.ai/v1", "grok-4.7", llms.WithReasoningDisabled()), &off)
 	require.ErrorAs(t, call("https://api.z.ai/api/paas/v4", "glm-5.3", llms.WithReasoningDisabled()), &off)

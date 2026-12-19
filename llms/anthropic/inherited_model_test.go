@@ -109,6 +109,33 @@ func TestAnUnlistedClaudeVersionIsSentTheDisableAndEffortItsLineDocuments(t *tes
 	require.Equal(t, "low", inheritWarnings(resp)["WithReasoning"].Sent)
 }
 
+func TestAnInheritedSchemaRefusalSendsTheSchema(t *testing.T) {
+	t.Parallel()
+
+	doer := &messageDoer{answer: `{"content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn"}`}
+	llm, err := anthropic.New(anthropic.WithToken("token"), anthropic.WithHTTPClient(doer), anthropic.WithoutModelLookup())
+	require.NoError(t, err)
+	schema := llms.WithStructuredOutput(llms.StructuredOutputConfig{
+		Name: "answer", Schema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
+	})
+	_, err = ask(t, llm, "claude-opus-4-1", schema)
+	var unsupported *llms.ErrStructuredOutputUnsupported
+	require.ErrorAs(t, err, &unsupported)
+	require.Empty(t, doer.body)
+
+	resp, err := ask(t, llm, "claude-opus-4-2", schema)
+	require.NoError(t, err)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(doer.body, &body))
+	require.Equal(t, map[string]any{"format": map[string]any{
+		"type": "json_schema", "schema": map[string]any{"type": "object", "additionalProperties": false},
+	}}, body["output_config"])
+	warnings := inheritWarnings(resp)
+	require.Contains(t, warnings, "WithModel")
+	require.Equal(t, "answer", warnings["WithStructuredOutput"].Asked)
+	require.Equal(t, "answer", warnings["WithStructuredOutput"].Sent)
+}
+
 func listedReleaseLLM(t *testing.T, model string) (*anthropic.LLM, *[]string) {
 	t.Helper()
 

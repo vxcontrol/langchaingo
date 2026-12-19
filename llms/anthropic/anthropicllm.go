@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -278,7 +279,7 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 
 	// Structured output rides in output_config.format, merged with any effort set
 	// above (the two are independent). The schema constrains the final text only.
-	if outputConfig, err = applyAnthropicStructuredOutput(opts, rules, messages, outputConfig); err != nil {
+	if outputConfig, err = applyAnthropicStructuredOutput(opts, rules, messages, outputConfig, warn); err != nil {
 		return nil, err
 	}
 
@@ -969,6 +970,7 @@ func applyAnthropicStructuredOutput(
 	rules *claudeRules,
 	messages []llms.MessageContent,
 	cfg *anthropicclient.OutputConfig,
+	warn *llms.Warnings,
 ) (*anthropicclient.OutputConfig, error) {
 	so := opts.StructuredOutput
 	if so == nil {
@@ -979,10 +981,14 @@ func applyAnthropicStructuredOutput(
 	}
 	model := rules.model
 	if !rules.structuredOutput() {
-		return nil, &llms.ErrStructuredOutputUnsupported{
+		refusal := &llms.ErrStructuredOutputUnsupported{
 			Provider: providerAnthropic,
 			Model:    model,
 			Reason:   "model predates the output_config.format JSON Schema mode",
+		}
+		asked := cmp.Or(so.Name, "a JSON Schema")
+		if rules.keepRefusal(warn, "WithStructuredOutput", asked, asked, refusal) {
+			return nil, refusal
 		}
 	}
 	if llms.HasAssistantPrefill(llms.WithoutSystemMessages(messages)) {

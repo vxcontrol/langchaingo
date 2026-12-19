@@ -151,7 +151,7 @@ func openAICapsForForm(m string) OpenAIReasoningCaps {
 }
 
 func openAIProVariant(m string) bool {
-	return hasGeneration(m, "gpt-5") && strings.Contains(m, "-pro")
+	return hasGeneration(m, "gpt-5") && slices.Contains(strings.Split(untagged(m), "-"), "pro")
 }
 
 func openAIGPT5Base(m string) bool {

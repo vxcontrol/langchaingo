@@ -225,8 +225,14 @@ func CheckClaudeToolChoice(model string, opts CallOptions, sendsManualThinking b
 		reasoning.ClaudeSupportsThinking(model) &&
 		!reasoning.ResolveClaudeAdaptive(model, opts.Reasoning.Adaptive) &&
 		budget > 0
-	if budgetThinking && ForcesToolUse(opts.ToolChoice) && OffersTools(opts) {
-		return &reasoning.ErrForcedToolUseWithThinking{Model: model}
+	if budgetThinking && OffersTools(opts) {
+		if name, forced := ForcedToolName(opts.ToolChoice); forced {
+			refusal := &reasoning.ErrForcedToolUseWithThinking{Model: model}
+			asked := cmp.Or(name, spelledChoice(opts.ToolChoice), "any")
+			if sendsManualThinking || warn.KeepRefusal(model, "WithToolChoice", asked, cmp.Or(name, "required"), refusal) {
+				return refusal
+			}
+		}
 	}
 	return CheckForcedToolUse(model, opts, warn)
 }

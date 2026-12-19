@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +19,56 @@ import (
 	"github.com/vxcontrol/langchaingo/llms/anthropic"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
+
+type messageDoer struct {
+	model   string
+	lookups int
+	answer  string
+	body    []byte
+}
+
+func (d *messageDoer) Do(req *http.Request) (*http.Response, error) {
+	answer := d.answer
+	if req.Method == http.MethodGet {
+		d.lookups++
+		answer = d.model
+	} else {
+		d.body, _ = io.ReadAll(req.Body)
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(answer))}, nil
+}
+
+func TestAnEmptyModelRefreshKeepsTheLastClaudeReport(t *testing.T) {
+	t.Parallel()
+
+	for _, refresh := range []string{
+		`{"capabilities":null}`, `{}`, `{"capabilities":{}}`,
+		`{"capabilities":{"thinking":{},"effort":{},"structured_outputs":{}}}`,
+	} {
+		t.Run(refresh, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				doer := &messageDoer{
+					model:  `{"capabilities":` + capabilities("yes", "yes", "no", boolPtr(true), []string{"low", "high"}, true) + `}`,
+					answer: `{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}`,
+				}
+				llm, err := anthropic.New(anthropic.WithToken("token"), anthropic.WithHTTPClient(doer))
+				require.NoError(t, err)
+				for i := range 2 {
+					if i == 1 {
+						doer.model = refresh
+						time.Sleep(time.Hour)
+					}
+					_, err := ask(t, llm, "claude-sonnet-6", llms.WithReasoning("max", 0))
+					require.NoError(t, err)
+					require.Equal(t, i+1, doer.lookups)
+					var body map[string]any
+					require.NoError(t, json.Unmarshal(doer.body, &body))
+					require.Equal(t, map[string]any{"effort": "high"}, body["output_config"])
+				}
+			})
+		})
+	}
+}
 
 type modelAPI struct {
 	mu           sync.Mutex
