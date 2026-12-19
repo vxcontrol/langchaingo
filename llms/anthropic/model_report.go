@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -17,6 +18,10 @@ func (o *LLM) claudeReport(ctx context.Context, model string) reasoning.ClaudeRe
 		info, err := o.client.GetModel(ctx, model)
 		if err != nil {
 			return reasoning.ClaudeReport{}, err
+		}
+		c := info.Capabilities
+		if c == nil || c.Thinking.Supported == nil && c.Effort.Supported == nil && c.StructuredOutputs.Supported == nil {
+			return reasoning.ClaudeReport{}, errors.New("model response lacks thinking, effort and structured output capabilities")
 		}
 		return claudeReportFrom(*info), nil
 	})

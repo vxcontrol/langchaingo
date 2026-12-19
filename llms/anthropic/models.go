@@ -80,8 +80,8 @@ func modelInfoFrom(m anthropicclient.ModelInfo) ModelInfo {
 	}
 
 	info.CapabilitiesReported = true
-	info.EffortSupported = c.Effort.Supported
-	info.ThinkingSupported = c.Thinking.Supported
+	info.EffortSupported = c.Effort.Supported != nil && *c.Effort.Supported
+	info.ThinkingSupported = c.Thinking.Supported != nil && *c.Thinking.Supported
 	info.Features = ModelFeatures{
 		Batch:             c.Batch.Supported,
 		Citations:         c.Citations.Supported,
@@ -89,7 +89,7 @@ func modelInfoFrom(m anthropicclient.ModelInfo) ModelInfo {
 		ContextManagement: c.ContextManagement.Supported,
 		ImageInput:        c.ImageInput.Supported,
 		PDFInput:          c.PDFInput.Supported,
-		StructuredOutputs: c.StructuredOutputs.Supported,
+		StructuredOutputs: c.StructuredOutputs.Supported != nil && *c.StructuredOutputs.Supported,
 	}
 
 	levels := []struct {

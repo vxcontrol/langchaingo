@@ -13,6 +13,36 @@ import (
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
+func TestAzureDeploymentNamesMatchProAtABoundary(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		model string
+		pro   bool
+	}{
+		{"gpt-5.4-prod", false},
+		{"gpt-5.4-pro", true},
+		{"gpt-5.4-pro-2026-03-05", true},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			doer := &bodyDoer{}
+			llm := newUnitLLM(t, WithBaseURL("https://tenant.openai.azure.com/openai/v1"), WithModel(tc.model), WithHTTPClient(doer))
+			_, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+				llms.WithReasoningDisabled())
+			if tc.pro {
+				var off *reasoning.ErrReasoningOffUnsupported
+				require.ErrorAs(t, err, &off)
+				require.Empty(t, doer.body)
+				return
+			}
+			require.NoError(t, err)
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(doer.body, &body))
+			require.Equal(t, "none", body["reasoning_effort"])
+		})
+	}
+}
+
 func TestTheEffortNoneTurnsReasoningOffOnTheWire(t *testing.T) {
 	t.Parallel()
 

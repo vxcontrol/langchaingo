@@ -562,6 +562,9 @@ func processStreamEvent(ctx context.Context, event map[string]interface{}, paylo
 	if !ok {
 		return response, ErrInvalidEventType
 	}
+	if index, ok := event["index"].(float64); ok && index < 0 {
+		return response, fmt.Errorf("%w: %w", llms.ErrStreamFailed, ErrContentIndexOutOfRange)
+	}
 
 	switch eventType {
 	case "message_start":

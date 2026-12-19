@@ -41,6 +41,31 @@ func TestAnAnthropicErrorEventIsAStreamFailure(t *testing.T) {
 	require.ErrorIs(t, err, llms.ErrStreamFailed)
 }
 
+func TestNegativeContentBlockIndexesFailWithThePartialAnswer(t *testing.T) {
+	t.Parallel()
+
+	for name, event := range map[string]string{
+		"start":     `{"type":"content_block_start","index":-1,"content_block":{"type":"text","text":""}}`,
+		"text":      `{"type":"content_block_delta","index":-1,"delta":{"type":"text_delta","text":"wrong"}}`,
+		"tool":      `{"type":"content_block_delta","index":-1,"delta":{"type":"input_json_delta","partial_json":"{}"}}`,
+		"thinking":  `{"type":"content_block_delta","index":-1,"delta":{"type":"thinking_delta","thinking":"wrong"}}`,
+		"signature": `{"type":"content_block_delta","index":-1,"delta":{"type":"signature_delta","signature":"wrong"}}`,
+		"stop":      `{"type":"content_block_stop","index":-1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			doer := &messageDoer{answer: deliveredThenBroken + "data: " + event + "\n\n" + finishedTail}
+			llm, err := anthropic.New(anthropic.WithToken("token"), anthropic.WithHTTPClient(doer))
+			require.NoError(t, err)
+			resp, err := ask(t, llm, "claude-haiku-4-5",
+				llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil }))
+			require.ErrorIs(t, err, llms.ErrStreamFailed)
+			require.ErrorContains(t, err, "index")
+			require.NotNil(t, resp)
+			require.Equal(t, "sixty rooms are free", resp.Choices[0].Content)
+		})
+	}
+}
+
 func TestTheDoneChunkArrivesBeforeGenerateContentReturns(t *testing.T) {
 	t.Parallel()
 

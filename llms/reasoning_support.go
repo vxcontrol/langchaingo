@@ -174,10 +174,6 @@ func tableReasoningSupport(model string, p reasoning.Provider) ReasoningSupport 
 		}
 	}
 
-	if efforts := reasoning.OllamaEffortsFor(model); p == reasoning.ProviderOllama && len(efforts) > 0 {
-		return levelOnlySupport(model, p, efforts, true)
-	}
-
 	return ReasoningSupport{
 		Supported:     reasoning.LikelyReasoningModel(model),
 		Known:         false,

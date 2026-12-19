@@ -686,7 +686,11 @@ func (o *LLM) setReasoning(
 		return wireEffortOf(true, reasoningEffort), nil
 	}
 	if o.budgetHasNoField(model, opts) {
-		return "", &reasoning.ErrThinkingBudgetUnsupported{Model: model}
+		refusal := &reasoning.ErrThinkingBudgetUnsupported{Model: model}
+		if warn.KeepRefusal(model, "WithReasoning", strconv.Itoa(opts.Reasoning.Tokens)+" tokens", "", refusal) {
+			return "", refusal
+		}
+		return "", nil
 	}
 	budget, effortBudget := budgetsFor(model, opts, reasoningEffort, reasoningTokens)
 	wire := o.writeEffort(req, sendsEffort, reasoningEffort, budget, effortBudget, warnCtx{model, warn})

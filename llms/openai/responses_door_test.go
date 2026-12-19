@@ -403,6 +403,49 @@ func TestResponsesCarriesStructuredOutputAndVerbosityInText(t *testing.T) {
 	require.NotContains(t, body, "response_format")
 }
 
+func TestResponsesCommentaryIsSeparateFromTheStructuredAnswer(t *testing.T) {
+	t.Parallel()
+
+	const answer = `{"status":"completed","output":[` +
+		`{"type":"message","phase":"commentary","content":[{"type":"output_text","text":"Checking."}]},` +
+		`{"type":"message","phase":"final_answer","content":[{"type":"output_text","text":"{\"answer\":\"ok\"}"}]}]}`
+	for _, tc := range []struct {
+		name string
+		opts []llms.CallOption
+		want string
+	}{
+		{"without schema", nil, `Checking.{"answer":"ok"}`},
+		{"with schema", []llms.CallOption{llms.WithStructuredOutput(llms.StructuredOutputConfig{
+			Name: "result", Schema: objectSchema(),
+		})}, `{"answer":"ok"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doer := &responsesDoer{answer: answer}
+			llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithHTTPClient(doer))
+			resp, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+				append(tc.opts, lookupTool)...)
+			require.Equal(t, "/v1/responses", doer.path)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, resp.Choices[0].Content)
+			require.Equal(t, []llms.ContentPart{
+				llms.TextContent{Phase: "commentary", Text: "Checking."},
+				llms.TextContent{Phase: "final_answer", Text: `{"answer":"ok"}`},
+			}, resp.Choices[0].Parts)
+		})
+	}
+}
+
+func TestResponsesReportsAnErrorEnvelopeWithHTTP200(t *testing.T) {
+	t.Parallel()
+
+	doer := &responsesDoer{answer: `{"error":{"message":"overloaded"}}`}
+	llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithHTTPClient(doer))
+	_, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, lookupTool)
+	require.Equal(t, "/v1/responses", doer.path)
+	require.ErrorIs(t, err, llms.ErrStreamFailed)
+	require.ErrorContains(t, err, "overloaded")
+}
+
 func TestAStreamedResponsesAnswerReachesTheCallerAsItComes(t *testing.T) {
 	t.Parallel()
 
@@ -454,6 +497,7 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 		cutCall = "event: response.function_call_arguments.delta\n" +
 			`data: {"type":"response.function_call_arguments.delta","item_id":"fc_2","output_index":2,"delta":"{\"host\":\"B"}` + "\n\n"
 		failure  = "event: error\n" + `data: {"type":"error","code":"server_error","message":"overloaded"}` + "\n\n"
+		failed   = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[]}}` + "\n\n"
 		finished = "event: response.output_text.delta\n" +
 			`data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Checking both"}` + "\n\n" +
 			"event: response.output_item.done\n" +
@@ -466,6 +510,7 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 	}{
 		"a stream cut before its final event": {stream: text + call + cutCall, want: llms.ErrIncompleteStream},
 		"an error event inside the stream":    {stream: text + call + cutCall + failure, want: llms.ErrStreamFailed},
+		"a failed response with empty output": {stream: text + call + failed, want: llms.ErrStreamFailed},
 		"a callback that fails":               {stream: text + call + cutCall + failure, failOnCall: true},
 		"a message finished before the cut":   {stream: finished + call + cutCall, want: llms.ErrIncompleteStream},
 	} {
@@ -578,6 +623,23 @@ func TestAnImageGivenAsBytesGoesToResponsesAsADataURL(t *testing.T) {
 	require.Equal(t, []any{map[string]any{"type": "message", "role": "user", "content": []any{
 		map[string]any{"type": "input_text", "text": "What is on it?"},
 		map[string]any{"type": "input_image", "image_url": "data:image/png;base64,cG5n"},
+	}}}, body["input"])
+}
+
+func TestResponsesOmitsEmptyTextBesideAnImage(t *testing.T) {
+	t.Parallel()
+
+	doer := &bodyDoer{}
+	llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithHTTPClient(doer))
+	_, err := llm.GenerateContent(t.Context(), []llms.MessageContent{{Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{
+		llms.TextPart(""), llms.ImageURLContent{URL: "https://example.com/net.png"},
+	}}}, lookupTool)
+	require.NoError(t, err)
+	require.Equal(t, "/v1/responses", doer.path)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(doer.body, &body))
+	require.Equal(t, []any{map[string]any{"type": "message", "role": "user", "content": []any{
+		map[string]any{"type": "input_image", "image_url": "https://example.com/net.png"},
 	}}}, body["input"])
 }
 

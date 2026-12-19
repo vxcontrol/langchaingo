@@ -60,7 +60,16 @@ func (o *LLM) send(
 	if resp == nil {
 		return nil, err
 	}
-	return resp.ChatResponse(), err
+	chat := resp.ChatResponse()
+	if req.ResponseFormat != nil && req.ResponseFormat.FormatType() == "json_schema" {
+		choice := chat.Choices[0]
+		for _, part := range choice.Parts {
+			if text, ok := part.(llms.TextContent); ok && text.Phase == "final_answer" {
+				choice.Message.Content = text.Text
+			}
+		}
+	}
+	return chat, err
 }
 
 func responsesRequest(req *openaiclient.ChatRequest, input []any, warn *llms.Warnings) *openaiclient.ResponsesRequest {
@@ -220,7 +229,9 @@ func responsesContent(parts []llms.ContentPart) (any, error) {
 	for _, part := range parts {
 		switch p := part.(type) {
 		case llms.TextContent:
-			content = append(content, openaiclient.ResponsesInputPart{Type: "input_text", Text: p.Text})
+			if p.Text != "" {
+				content = append(content, openaiclient.ResponsesInputPart{Type: "input_text", Text: p.Text})
+			}
 		case llms.ImageURLContent:
 			content = append(content, openaiclient.ResponsesInputPart{Type: "input_image", ImageURL: p.URL, Detail: p.Detail})
 		case llms.BinaryContent:

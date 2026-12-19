@@ -2,11 +2,14 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"net/url"
 
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
+
+var errMissingModelReport = errors.New("model response lacks reasoning capabilities")
 
 type vendorReport struct {
 	thinks          *bool
@@ -41,12 +44,15 @@ func (o *LLM) vendorReport(ctx context.Context, model string) vendorReport {
 
 func (o *LLM) xaiReport(ctx context.Context, model string) (vendorReport, error) {
 	var m struct {
-		Capabilities *struct {
+		Capabilities struct {
 			ReasoningEffort []string `json:"reasoning_effort"`
 		} `json:"capabilities"`
 	}
-	if err := o.client.GetJSON(ctx, "/models/"+url.PathEscape(model), &m); err != nil || m.Capabilities == nil {
+	if err := o.client.GetJSON(ctx, "/models/"+url.PathEscape(model), &m); err != nil {
 		return vendorReport{}, err
+	}
+	if m.Capabilities.ReasoningEffort == nil {
+		return vendorReport{}, errMissingModelReport
 	}
 	return vendorReport{efforts: m.Capabilities.ReasoningEffort, effortsReported: true}, nil
 }
@@ -62,26 +68,29 @@ func (o *LLM) moonshotReport(ctx context.Context, model string) (vendorReport, e
 		return vendorReport{}, err
 	}
 	for _, m := range list.Data {
-		if m.ID == model {
+		if m.ID == model && m.SupportsReasoning != nil {
 			return vendorReport{thinks: m.SupportsReasoning}, nil
 		}
 	}
-	return vendorReport{}, nil
+	return vendorReport{}, errMissingModelReport
 }
 
 func (o *LLM) mistralReport(ctx context.Context, model string) (vendorReport, error) {
 	var m struct {
-		Capabilities *struct {
-			Reasoning bool `json:"reasoning"`
+		Capabilities struct {
+			Reasoning *bool `json:"reasoning"`
 		} `json:"capabilities"`
 		ReasoningEfforts []string `json:"reasoning_efforts"`
 	}
-	if err := o.client.GetJSON(ctx, "/models/"+url.PathEscape(model), &m); err != nil || m.Capabilities == nil {
+	if err := o.client.GetJSON(ctx, "/models/"+url.PathEscape(model), &m); err != nil {
 		return vendorReport{}, err
 	}
+	if m.Capabilities.Reasoning == nil {
+		return vendorReport{}, errMissingModelReport
+	}
 	return vendorReport{
-		thinks:  &m.Capabilities.Reasoning,
-		efforts: m.ReasoningEfforts, effortsReported: m.Capabilities.Reasoning && len(m.ReasoningEfforts) > 0,
+		thinks:  m.Capabilities.Reasoning,
+		efforts: m.ReasoningEfforts, effortsReported: *m.Capabilities.Reasoning && len(m.ReasoningEfforts) > 0,
 	}, nil
 }
 

@@ -227,15 +227,6 @@ func ollamaThinksAlways(model string) bool {
 	return false
 }
 
-// OllamaEffortsFor returns the think levels a model takes on the ollama door; nil
-// when Ollama documents no level set for that model.
-func OllamaEffortsFor(model string) []string {
-	if IsGptOssModel(model) {
-		return []string{"low", "medium", "high"}
-	}
-	return nil
-}
-
 func mandatoryThinking(model string) bool {
 	for _, form := range modelSpellings(model) {
 		if strings.HasPrefix(form, "glm-5.3") ||

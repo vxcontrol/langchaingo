@@ -38,6 +38,27 @@ func TestACutStreamReturnsThePartialAnswerWithAnError(t *testing.T) {
 	assert.Empty(t, resp.Warnings)
 }
 
+func TestNegativeChatStreamIndexesFailWithThePartialAnswer(t *testing.T) {
+	t.Parallel()
+
+	for name, choice := range map[string]string{
+		"choice":    `{"index":-1,"delta":{"content":"wrong"}}`,
+		"tool call": `{"index":0,"delta":{"tool_calls":[{"index":-1,"id":"call_1","function":{"name":"lookup","arguments":"{}"}}]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			stream := `data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}` + "\n\n" +
+				`data: {"choices":[` + choice + "]}\n\ndata: [DONE]\n\n"
+			llm := newUnitLLM(t, WithModel("gpt-4.1"), WithHTTPClient(cannedDoer(stream)))
+			resp, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+				llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil }))
+			require.ErrorIs(t, err, llms.ErrStreamFailed)
+			require.ErrorContains(t, err, "index")
+			require.NotNil(t, resp)
+			require.Equal(t, "partial", resp.Choices[0].Content)
+		})
+	}
+}
+
 func TestACutToolCallIsLeftOutOfThePartialAnswer(t *testing.T) {
 	t.Parallel()
 
