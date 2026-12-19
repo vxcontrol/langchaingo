@@ -195,7 +195,8 @@ func TestAGeminiStreamEndsAtTheCallTheListenerRefuses(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, `data: {"candidates":[{"content":{"role":"model","parts":[null,`+
-			`{"functionCall":{"id":"c1","name":"clock","args":{"zone":"UTC"}}}]},"finishReason":"STOP"}]}`+"\n\n")
+			`{"functionCall":{"id":"c1","name":"clock","args":{"zone":"UTC"}}},`+
+			`{"functionCall":{"id":"c2","name":"calendar","args":{}}}]},"finishReason":"STOP"}]}`+"\n\n")
 	}))
 	t.Cleanup(server.Close)
 

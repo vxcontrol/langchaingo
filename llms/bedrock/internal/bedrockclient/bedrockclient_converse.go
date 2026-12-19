@@ -916,9 +916,6 @@ func callWithPart(ctx context.Context, callback streaming.Callback, part llms.Co
 		}
 		return streaming.CallWithText(ctx, callback, part.Text)
 	case llms.ToolCall:
-		if err := streaming.CallWithReasoning(ctx, callback, part.Reasoning); err != nil {
-			return err
-		}
 		return streaming.CallWithToolCall(ctx, callback,
 			streaming.NewToolCall(part.ID, part.FunctionCall.Name, part.FunctionCall.Arguments))
 	}
