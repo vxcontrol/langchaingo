@@ -241,6 +241,9 @@ func IsReasoningModel(model string) bool {
 // This can be used by LLM implementations that want to extend rather than replace
 // the default detection logic.
 func DefaultIsReasoningModel(model string) bool {
+	if rest, ok := cutOpenRouterRoute(model); ok {
+		return namesFamily(rest, "qwen4-") || namesFamily(rest, "mistral-5-") || DefaultIsReasoningModel(rest)
+	}
 	if DashScopeQwen4(model) {
 		return true
 	}

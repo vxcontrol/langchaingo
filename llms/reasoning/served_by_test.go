@@ -83,6 +83,23 @@ func TestPublicProviderHost(t *testing.T) {
 	}
 }
 
+func TestRouteOn(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ model, host, want string }{
+		{"deepseek/deepseek-v4-pro", "openrouter.ai", "openrouter/deepseek/deepseek-v4-pro"},
+		{"openrouter/deepseek/deepseek-v4-pro", "openrouter.ai", "openrouter/deepseek/deepseek-v4-pro"},
+		{"OpenRouter/deepseek/deepseek-v4-pro", "openrouter.ai", "OpenRouter/deepseek/deepseek-v4-pro"},
+		{"openrouter/deepseek/deepseek-v4-pro", "litellm.internal", "openrouter/deepseek/deepseek-v4-pro"},
+		{"qwen3.6-plus", "dashscope-intl.aliyuncs.com", "dashscope/qwen3.6-plus"},
+		{"qwen3.6-plus", "litellm.internal", "qwen3.6-plus"},
+	} {
+		if got := RouteOn(tc.model, tc.host); got != tc.want {
+			t.Errorf("RouteOn(%q, %q) = %q, want %q", tc.model, tc.host, got, tc.want)
+		}
+	}
+}
+
 func TestDashScopeRoute(t *testing.T) {
 	t.Parallel()
 

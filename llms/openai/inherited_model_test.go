@@ -72,13 +72,17 @@ func TestAnUnlistedClaudeOnTheOpenAIDoorIsSentWhatItsReleaseWouldRefuse(t *testi
 	for _, route := range []struct{ baseURL, model string }{
 		{"https://openrouter.ai/api/v1", "anthropic/claude-sonnet-6"},
 		{"https://openrouter.ai/api/v1", "anthropic/claude-opus-6"},
-		{"https://api.anthropic.com/v1", "claude-sonnet-6"},
 	} {
 		body, warnings := hostCall(t, route.baseURL, route.model, llms.WithReasoningDisabled())
-		require.NotContains(t, body, "thinking", "%s: the host carries no thinking object: %v", route.model, body)
+		require.Equal(t, "none", body["reasoning_effort"], route.model)
+		require.NotContains(t, body, "thinking", route.model)
 		requireInherited(t, warnings, "WithReasoningDisabled")
-		require.Empty(t, warnings["WithReasoningDisabled"].Sent, route.model)
+		require.Equal(t, "off", warnings["WithReasoningDisabled"].Sent, route.model)
 	}
+	body, warnings := hostCall(t, "https://api.anthropic.com/v1", "claude-sonnet-6", llms.WithReasoningDisabled())
+	require.NotContains(t, body, "thinking", "claude-sonnet-6: the host carries no thinking object: %v", body)
+	requireInherited(t, warnings, "WithReasoningDisabled")
+	require.Empty(t, warnings["WithReasoningDisabled"].Sent)
 
 	for _, choice := range []any{"required", llms.ToolChoice{Type: "required"}, map[string]any{"type": "required"}} {
 		body, warnings := hostCall(t, "http://litellm.internal/v1", "anthropic/claude-sonnet-6", lookupTool,

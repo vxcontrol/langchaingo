@@ -83,12 +83,25 @@ func TestTurningOffMistralLarge4IsRefusedBeforeTheRequest(t *testing.T) {
 	}
 }
 
+func TestTurningOffMistralLarge4OnOpenRouterIsRefusedBeforeTheRequest(t *testing.T) {
+	t.Parallel()
+
+	for _, route := range []struct{ baseURL, model string }{
+		{"https://openrouter.ai/api/v1", "mistralai/mistral-large-4-0"},
+		{gatewayBaseURL, "openrouter/mistralai/mistral-large-4-0"},
+	} {
+		body, _, err := callRecording(t, route.baseURL, route.model, llms.WithReasoningDisabled())
+		var refusal *reasoning.ErrReasoningOffUnsupported
+		require.ErrorAs(t, err, &refusal, "%v", route)
+		assert.Nil(t, body, "%v", route)
+	}
+}
+
 func TestAnOffSentAsNoneAwayFromMistralCarriesNoWarning(t *testing.T) {
 	t.Parallel()
 
 	for _, route := range []struct{ baseURL, model string }{
 		{"http://ollama.com/v1", "mistral-large-4"},
-		{"https://openrouter.ai/api/v1", "mistralai/mistral-large-4-0"},
 		{gatewayBaseURL, "gpt-5.1"},
 		{gatewayBaseURL, "openai/gpt-5.1"},
 	} {

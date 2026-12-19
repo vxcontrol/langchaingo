@@ -64,6 +64,9 @@ func (e *ErrReasoningOffUnsupported) Error() string {
 // best-effort disable wire rather than a silent omit, so a caller's explicit
 // "off" is honored wherever the provider can honor it.
 func ResolveOff(model string, p Provider) OffWire {
+	if p == ProviderOpenAI && OnOpenRouter(model) {
+		return openRouterOffWire(model)
+	}
 	if isClaudeModel(model) {
 		switch {
 		case ClaudeThinkingAlwaysOn(model):
@@ -216,6 +219,37 @@ func dashScopeKimiDisablesThinking(model string) bool {
 		return false
 	}
 	return hasGeneration(route, "kimi-k3")
+}
+
+func openRouterOffWire(model string) OffWire {
+	switch {
+	case !IsReasoningModel(model):
+		return OffOmit
+	case openRouterKeepsThinkingOn(model):
+		return OffUnsupported
+	}
+	return OffEffortNone
+}
+
+// openRouterKeepsThinkingOn mirrors "mandatory" of OpenRouter's model records (testdata/openrouter_models.json).
+func openRouterKeepsThinkingOn(model string) bool {
+	for _, form := range modelSpellings(model) {
+		switch {
+		case strings.HasPrefix(form, "qwen3.8-max"), hasGeneration(form, "qwen3.8-2.4t-a95b"),
+			strings.HasPrefix(form, "mistral-5-"), strings.HasPrefix(form, "grok-4.20-multi-agent"),
+			hasFamily(form, "gemini-3.5"), hasFamily(form, "gemini-3.6"), gemini4Product(form) == "helium":
+			return true
+		case strings.HasPrefix(form, "qwen"), strings.HasPrefix(form, "qwq"), strings.HasPrefix(form, "qvq"),
+			hasGeneration(form, "kimi-k3"), hasGeneration(form, "grok-4.20"):
+			return false
+		}
+	}
+	if isClaudeModel(model) {
+		return ClaudeThinkingAlwaysOn(model) || ClaudeTurnsOffBetweenTools(model)
+	}
+	caps := OpenAIReasoningCapsFor(model)
+	return mandatoryThinking(model) || caps.Known && !caps.CanDisable ||
+		GeminiSupportsThinking(model) && !GeminiCanDisable(model)
 }
 
 func ollamaThinksAlways(model string) bool {

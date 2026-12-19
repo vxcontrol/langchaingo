@@ -354,6 +354,24 @@ func TestNonOpenAIModelsKeepTheirOwnBranch(t *testing.T) {
 	}
 }
 
+func TestOpenRouterCannotDisableFollowsResolveOff(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{
+		"openrouter/openai/gpt-6-luna", "openrouter/openai/gpt-6.3-astra",
+		"openrouter/anthropic/claude-sonnet-5", "openrouter/anthropic/claude-opus-5.5",
+		"openrouter/deepseek/deepseek-v4-pro", "openrouter/moonshotai/kimi-k3",
+		"openrouter/qwen/qwen4-max", "openrouter/mistralai/mistral-large-4-0",
+		"openrouter/x-ai/grok-4.5", "openrouter/google/gemini-3.8-flash",
+	} {
+		got := ReasoningSupportFor(model, reasoning.ProviderOpenAI).CannotDisable
+		want := reasoning.ResolveOff(model, reasoning.ProviderOpenAI) == reasoning.OffUnsupported
+		if got != want {
+			t.Errorf("CannotDisable(%q) = %v, ResolveOff unsupported = %v", model, got, want)
+		}
+	}
+}
+
 func TestCannotDisableFollowsTheResolverOnEveryProvider(t *testing.T) {
 	t.Parallel()
 

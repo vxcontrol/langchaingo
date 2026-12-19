@@ -86,6 +86,31 @@ func vendorOfHost(host string) Vendor {
 	return vendorHosts[host]
 }
 
+func cutOpenRouterRoute(model string) (string, bool) {
+	route, name, routed := strings.Cut(model, "/")
+	if !routed || !strings.EqualFold(route, "openrouter") {
+		return model, false
+	}
+	return name, true
+}
+
+// OnOpenRouter reports whether a name as RouteOn gives it is OpenRouter's.
+func OnOpenRouter(route string) bool {
+	_, routed := cutOpenRouterRoute(route)
+	return routed
+}
+
+// RouteOn returns the name the tables read for a model sent to host.
+func RouteOn(model, host string) string {
+	if host != "openrouter.ai" {
+		return DashScopeRoute(model, host)
+	}
+	if OnOpenRouter(model) {
+		return model
+	}
+	return "openrouter/" + model
+}
+
 // publicProviderBaseURLs lists documented OpenAI-compatible API base URLs of
 // public providers that require an API key. Local and self-hosted backends
 // (vLLM, Ollama, llama.cpp, SGLang, LiteLLM on a private host, etc.) are not

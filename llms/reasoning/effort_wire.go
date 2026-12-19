@@ -311,6 +311,9 @@ func UsesLegacyMaxTokens(model, host string) bool {
 // reasoning_effort field. A door that refuses it fails the whole request, so such
 // a model also has no way to spell "off": the disable token rides on this field.
 func AcceptsEffortWire(model string) bool {
+	if OnOpenRouter(model) {
+		return IsReasoningModel(model)
+	}
 	if DashScopeQwen4(model) {
 		return true
 	}
@@ -345,6 +348,9 @@ func AcceptsEffortWire(model string) bool {
 // TakesNoThinkingDepth reports whether the model's own door takes neither a
 // thinking budget nor an effort level.
 func TakesNoThinkingDepth(model string) bool {
+	if OnOpenRouter(model) {
+		return false
+	}
 	if DashScopeTakesThinkingBudget(model) {
 		return false
 	}
@@ -435,6 +441,9 @@ func (e *ErrEffortWithTools) Error() string {
 
 // EffortWithTools reports the rule for a model. A model outside every listed line stays free.
 func EffortWithTools(model string) EffortToolsRule {
+	if OnOpenRouter(model) {
+		return EffortToolsFree
+	}
 	for _, form := range modelSpellings(model) {
 		if hasGeneration(form, "gpt-5.6") || hasGeneration(form, "gpt-6-sol") || hasGeneration(form, "gpt-6-luna") {
 			return EffortToolsDisable

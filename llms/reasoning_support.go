@@ -94,6 +94,9 @@ func ReasoningSupportFor(model string, p reasoning.Provider) ReasoningSupport {
 	if documented, ok := reasoning.InheritedModel(model); ok {
 		s.Inherited = documented
 	}
+	if p == reasoning.ProviderOpenAI && reasoning.OnOpenRouter(model) {
+		s.CannotDisable = reasoning.ResolveOff(model, p) == reasoning.OffUnsupported
+	}
 	return s
 }
 

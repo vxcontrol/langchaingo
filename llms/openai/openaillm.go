@@ -657,7 +657,7 @@ func (o *LLM) setReasoning(
 	model := o.effectiveModel(opts)
 	toolsRule := reasoning.EffortToolsFree
 	if toolsOnTheWire(req) && !responses {
-		toolsRule = reasoning.EffortWithTools(model)
+		toolsRule = reasoning.EffortWithTools(reasoning.RouteOn(model, o.host))
 	}
 
 	mode := opts.Reasoning.ResolveMode()
@@ -710,6 +710,9 @@ func (o *LLM) clampEffort(
 	model string, opts llms.CallOptions, caps reasoning.OpenAIReasoningCaps, responses bool,
 ) llms.ReasoningEffort {
 	effort := caps.ClampEffort(string(opts.Reasoning.GetEffort(opts.GetMaxTokens())))
+	if o.onOpenRouter(model) {
+		return llms.ReasoningEffort(effort)
+	}
 	if !responses {
 		effort = reasoning.OpenAIChatEffort(model, effort)
 	}
@@ -720,9 +723,12 @@ func (o *LLM) clampEffort(
 // effortsFor reports whether the model takes reasoning_effort here, the efforts it
 // takes, and whether the vendor's API reported them.
 func (o *LLM) effortsFor(model string, rules *vendorRules) (bool, reasoning.OpenAIReasoningCaps, bool) {
-	route := reasoning.DashScopeRoute(model, o.host)
+	route := reasoning.RouteOn(model, o.host)
 	accepts := reasoning.AcceptsEffortWire(route)
 	caps := reasoning.OpenAIReasoningCapsFor(route)
+	if o.onOpenRouter(model) {
+		caps = reasoning.OpenAIReasoningCaps{}
+	}
 	if reasoning.ServedByMistral(model) && !o.reachesMistral(model) {
 		caps = reasoning.OpenAIReasoningCaps{}
 	}
@@ -769,7 +775,7 @@ func (o *LLM) setDeferredReasoning(
 	}
 	if delegated && reasoning.ThinkingOptIn(model) {
 		reportDelegatedDepth(warn, model, delegated, "")
-	} else if delegated && !reasoning.IsReasoningModel(reasoning.DashScopeRoute(model, o.host)) {
+	} else if delegated && !reasoning.IsReasoningModel(reasoning.RouteOn(model, o.host)) {
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: "WithAdaptiveReasoning", Model: model,
 			Asked: "adaptive", Reason: "the door sends no reasoning field on this model",
@@ -820,7 +826,7 @@ func (o *LLM) budgetHasNoField(model string, opts llms.CallOptions) bool {
 	if !opts.Reasoning.HasExplicitTokens() || o.client.ModernReasoningFormat && o.client.UseReasoningMaxTokens {
 		return false
 	}
-	return reasoning.TakesNoThinkingDepth(model)
+	return reasoning.TakesNoThinkingDepth(reasoning.RouteOn(model, o.host))
 }
 
 func (o *LLM) sendsClaudeBudget(model string, opts llms.CallOptions) bool {
@@ -969,10 +975,10 @@ func (o *LLM) setReasoningOff(
 		}
 		return nil
 	}
-	route := reasoning.DashScopeRoute(model, o.host)
+	route := reasoning.RouteOn(model, o.host)
 	off := reasoning.ResolveOff(route, reasoning.ProviderOpenAI)
 	if rules.mistralReasons() && off == reasoning.OffOmit && !reasoning.OffByOmission(model) ||
-		reasoning.IsMistralLarge4(model) && !o.reachesMistral(model) {
+		reasoning.IsMistralLarge4(model) && !o.reachesMistral(model) && !o.onOpenRouter(model) {
 		off = reasoning.OffEffortNone
 	}
 	if !o.carriesOff(model, off) {
@@ -1007,6 +1013,10 @@ func (o *LLM) reachesMistral(model string) bool {
 		return vendor == reasoning.VendorMistral
 	}
 	return !reasoning.PublicProviderHost(o.host)
+}
+
+func (o *LLM) onOpenRouter(model string) bool {
+	return reasoning.OnOpenRouter(reasoning.RouteOn(model, o.host))
 }
 
 func (o *LLM) carriesOff(model string, off reasoning.OffWire) bool {
