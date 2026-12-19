@@ -563,18 +563,27 @@ func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.Ca
 	)
 
 	splitter := reasoning.NewChunkContentSplitter()
+	callWithText := func(text, thought string) error {
+		if err := streaming.CallWithReasoning(ctx, opts.StreamingFunc, &reasoning.ContentReasoning{Content: thought}); err != nil {
+			return fmt.Errorf("error calling streaming reasoning: %w", err)
+		}
+		if err := streaming.CallWithText(ctx, opts.StreamingFunc, text); err != nil {
+			return fmt.Errorf("error calling streaming text: %w", err)
+		}
+		return nil
+	}
 	fn := func(response api.ChatResponse) error {
-		textContent, reasoningContent := splitStreamed(splitter, response)
-		if opts.StreamingFunc != nil {
-			reasoning := &reasoning.ContentReasoning{Content: reasoningContent}
-			if err := streaming.CallWithReasoning(ctx, opts.StreamingFunc, reasoning); err != nil {
-				return fmt.Errorf("error calling streaming reasoning: %w", err)
-			}
-			if err := streaming.CallWithText(ctx, opts.StreamingFunc, textContent); err != nil {
-				return fmt.Errorf("error calling streaming text: %w", err)
-			}
+		streamedResponse.WriteString(response.Message.Content)
+		streamedThinking.WriteString(response.Message.Thinking)
+		streamedToolCalls = append(streamedToolCalls, response.Message.ToolCalls...)
+		finished = finished || response.Done
+		if req.Stream == nil || !*req.Stream || response.Done {
+			resp = response
 		}
 
+		if err := callWithText(splitStreamed(splitter, response)); err != nil {
+			return err
+		}
 		for _, tc := range response.Message.ToolCalls {
 			toolCallID := makeToolCallID(tc.Function.Index, tc.Function.Name)
 			toolCallArgs, err := json.Marshal(tc.Function.Arguments)
@@ -587,24 +596,6 @@ func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.Ca
 			}
 		}
 
-		if response.Message.Content != "" {
-			streamedResponse.WriteString(response.Message.Content)
-		}
-		streamedThinking.WriteString(response.Message.Thinking)
-		if len(response.Message.ToolCalls) > 0 {
-			streamedToolCalls = append(streamedToolCalls, response.Message.ToolCalls...)
-		}
-
-		finished = finished || response.Done
-		if req.Stream == nil || !*req.Stream || response.Done {
-			resp = response
-			resp.Message = api.Message{
-				Role:      "assistant",
-				Content:   streamedResponse.String(),
-				Thinking:  streamedThinking.String(),
-				ToolCalls: streamedToolCalls,
-			}
-		}
 		return nil
 	}
 
@@ -619,15 +610,15 @@ func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.Ca
 		err = streamError(ctx, received, finished, err)
 	}
 	// A stream the server closed without its final frame, as Ollama up to 0.34.0
-	// does when it stops a model repeating itself, still delivered an answer:
-	// keep the text that arrived instead of an empty one.
-	if err != nil || !finished {
-		resp.Message = api.Message{
-			Role:      "assistant",
-			Content:   streamedResponse.String(),
-			Thinking:  streamedThinking.String(),
-			ToolCalls: streamedToolCalls,
-		}
+	// does when it stops a model repeating itself, still delivered an answer.
+	if err == nil && !finished {
+		err = callWithText(splitter.Flush())
+	}
+	resp.Message = api.Message{
+		Role:      "assistant",
+		Content:   streamedResponse.String(),
+		Thinking:  streamedThinking.String(),
+		ToolCalls: streamedToolCalls,
 	}
 	return resp, err
 }

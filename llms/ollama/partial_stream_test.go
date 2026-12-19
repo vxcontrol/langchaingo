@@ -178,3 +178,42 @@ func TestAStreamThatEndsBeforeItsFinalFrameKeepsItsText(t *testing.T) {
 		assert.Empty(t, resp.Choices[0].Content)
 	})
 }
+
+func TestTextTheCallbackHeardIsInTheAnswer(t *testing.T) {
+	t.Parallel()
+
+	gaveUp := errors.New("consumer gave up")
+	for name, tc := range map[string]struct {
+		body, want string
+		err        error
+	}{
+		"a callback that gives up":     {cutFrame("sixty ") + "\n" + cutFrame("rooms") + "\n", "sixty rooms", gaveUp},
+		"a stream closed inside a tag": {cutFrame("sixty <") + "\n", "sixty <", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(srv.Close)
+			llm, err := New(WithServerURL(srv.URL), WithModel("llama3"))
+			require.NoError(t, err)
+
+			var heard string
+			resp, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "how many rooms are free?")},
+				llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+					heard += chunk.Content
+					if heard == "sixty rooms" {
+						return gaveUp
+					}
+					return nil
+				}))
+
+			require.ErrorIs(t, err, tc.err)
+			assert.Equal(t, tc.want, heard)
+			assert.Equal(t, tc.want, resp.Choices[0].Content)
+		})
+	}
+}
