@@ -561,10 +561,11 @@ func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host strin
 		addNonZeroIntChange(warn, "WithTopK", model, "the vendor's API has no top_k field", req.TopK, nil)
 		req.TopK = nil
 	}
-	if req.N != nil && (reasoning.ServedByDeepSeek(model, host) || openAIChat && (*req.N == 1 || reasoning.OpenAIRejectsN(model))) {
+	refusesN := reasoning.OpenAIRejectsN(model)
+	if req.N != nil && (refusesN || reasoning.ServedByDeepSeek(model, host) || openAIChat && *req.N == 1) {
 		if *req.N > 1 {
 			reason := "the vendor's API has no n field"
-			if openAIChat {
+			if refusesN {
 				reason = "the model writes one answer and refuses n"
 			}
 			warn.AddIntChange("WithN", model, reason, req.N, nil)
@@ -726,7 +727,15 @@ func (o *LLM) setDeferredReasoning(
 	delegated := opts.Reasoning.DelegatesDepth()
 	if toolsRule == reasoning.EffortToolsDisable {
 		o.writeDisableEffort(req)
-		reportDelegatedDepth(warn, model, delegated, reasoning.OpenAIDisableEffort)
+		if delegated {
+			reportDelegatedDepth(warn, model, delegated, reasoning.OpenAIDisableEffort)
+		} else {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningSubstitute, Option: "WithTools", Model: model,
+				Asked: "the model's default thinking", Sent: reasoning.OpenAIDisableEffort,
+				Reason: "chat completions serves function tools on this model only with thinking off",
+			})
+		}
 		return reasoning.OpenAIDisableEffort
 	}
 	if delegated && o.sendsClaudeAdaptive(model) {

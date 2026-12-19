@@ -1226,18 +1226,21 @@ func newGenerationConfig(opts llms.CallOptions) *genai.GenerateContentConfig {
 func dropWhatTheModelDoesNotTake(
 	warn *llms.Warnings, model string, opts llms.CallOptions, config *genai.GenerateContentConfig, vertex bool,
 ) {
-	if !reasoning.GeminiTakesNoCandidatesOrPenalties(model) {
+	if !reasoning.GeminiTakesNoPenalties(model, vertex) {
 		return
 	}
 	reason := "the Gemini API does not support it on this model"
 	if vertex {
 		reason = "Vertex AI rejects it on this model"
 	}
-	if config.CandidateCount > 1 {
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithCandidateCount", Model: model,
-			Asked: strconv.Itoa(int(config.CandidateCount)), Reason: reason,
-		})
+	if reasoning.GeminiTakesNoCandidatesOrPenalties(model) {
+		if config.CandidateCount > 1 {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningDrop, Option: "WithCandidateCount", Model: model,
+				Asked: strconv.Itoa(int(config.CandidateCount)), Reason: reason,
+			})
+		}
+		config.CandidateCount = 0
 	}
 	for _, penalty := range []struct {
 		option string
@@ -1247,7 +1250,7 @@ func dropWhatTheModelDoesNotTake(
 			warn.AddFloatChange(penalty.option, model, reason, penalty.asked, nil)
 		}
 	}
-	config.CandidateCount, config.FrequencyPenalty, config.PresencePenalty = 0, nil, nil
+	config.FrequencyPenalty, config.PresencePenalty = nil, nil
 }
 
 func clampNonStreamingOutputLimit(

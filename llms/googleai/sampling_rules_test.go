@@ -116,6 +116,7 @@ func TestAGemini3ModelIsSentNoPenalties(t *testing.T) {
 
 	for _, model := range []string{
 		"gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-4-flash", "gemini-flash-latest", "models/gemini-3.8-flash",
+		"gemini-2.5-pro", "gemini-2.5-flash",
 	} {
 		config, warnings := generationConfigSent(t, model, penalties...)
 		assertDropped(t, config, warnings, model)
@@ -135,9 +136,30 @@ func TestAGemini3ModelIsSentNoPenalties(t *testing.T) {
 	assert.NotContains(t, warnings, "WithFrequencyPenalty", "a zero penalty asks for nothing the vendor's default lacks")
 	assert.NotContains(t, warnings, "WithPresencePenalty", "a zero penalty asks for nothing the vendor's default lacks")
 
-	config, warnings = generationConfigSent(t, "gemini-2.5-flash", penalties...)
-	assert.InDelta(t, 0.5, config["frequencyPenalty"], 1e-6)
+	_, body, resp = vertexCall(t, append(penalties, llms.WithModel("gemini-2.5-flash"))...)
+	config, _ = body["generationConfig"].(map[string]any)
+	warnings = googleWarningsByOption(resp.Warnings)
+	assert.InDelta(t, 0.5, config["frequencyPenalty"], 1e-6, "Vertex AI still serves Gemini 2.5 itself")
 	assert.InDelta(t, 0.3, config["presencePenalty"], 1e-6)
 	assert.NotContains(t, warnings, "WithFrequencyPenalty")
 	assert.NotContains(t, warnings, "WithPresencePenalty")
+}
+
+func TestAnEffortThatBecomesOrYieldsToABudgetIsReported(t *testing.T) {
+	t.Parallel()
+
+	config, warnings := generationConfigSent(t, "gemini-2.5-flash-lite", llms.WithReasoning(llms.ReasoningHigh, 0))
+	assert.Equal(t, map[string]any{"includeThoughts": true, "thinkingBudget": float64(8192)}, config["thinkingConfig"])
+	assert.Equal(t, llms.WarningSubstitute, warnings["WithReasoning"].Kind)
+	assert.Equal(t, "high", warnings["WithReasoning"].Asked)
+	assert.Equal(t, "8192 tokens", warnings["WithReasoning"].Sent)
+
+	config, warnings = generationConfigSent(t, "gemini-3.8-flash",
+		llms.WithReasoning(llms.ReasoningHigh, 4096), llms.WithMaxTokens(16000))
+	assert.Equal(t, map[string]any{"includeThoughts": true, "thinkingBudget": float64(4096)}, config["thinkingConfig"])
+	assert.Equal(t, llms.WarningDrop, warnings["WithReasoning"].Kind)
+	assert.Equal(t, "high", warnings["WithReasoning"].Asked)
+
+	_, warnings = generationConfigSent(t, "gemini-2.5-flash-lite", llms.WithReasoning(llms.ReasoningNone, 4096), llms.WithMaxTokens(16000))
+	assert.NotContains(t, warnings, "WithReasoning")
 }

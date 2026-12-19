@@ -68,6 +68,7 @@ func TestQwenIsSentAJSONSchemaOnlyWhereDashScopeDocumentsIt(t *testing.T) {
 	} {
 		for _, id := range []string{
 			"qwen4-max", "qwen4-35b-a3b", "deepseek-v4-pro", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
+			"deepseek-v4.2-flash",
 		} {
 			model := at.prefix + id
 			t.Run(at.baseURL+"/"+model, func(t *testing.T) {

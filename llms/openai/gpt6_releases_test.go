@@ -12,6 +12,18 @@ import (
 func TestOpenAIChatChoices(t *testing.T) {
 	t.Parallel()
 
+	for _, at := range []struct{ baseURL, model string }{
+		{"https://openrouter.ai/api/v1", "openai/gpt-6.2-sol"},
+		{"https://tenant.openai.azure.com", "gpt-6.2-astra"},
+		{"http://litellm.internal/v1", "openai/gpt-6.3-astra"},
+	} {
+		body, warnings := hostCall(t, at.baseURL, at.model, llms.WithN(1))
+		assert.NotContains(t, body, "n", at.baseURL)
+		assert.NotContains(t, warnings, "WithN", at.baseURL)
+		body, warnings = hostCall(t, at.baseURL, at.model, llms.WithN(3))
+		assert.NotContains(t, body, "n", at.baseURL)
+		assert.Equal(t, llms.WarningDrop, warnings["WithN"].Kind, at.baseURL)
+	}
 	for _, baseURL := range []string{"", "https://api.openai.com/v1", "https://eu.api.openai.com/v1", "http://gateway/openai_passthrough/v1"} {
 		for _, model := range []string{
 			"gpt-5.4-mini", "gpt-5.6-terra", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra",
@@ -31,16 +43,10 @@ func TestOpenAIChatChoices(t *testing.T) {
 		assert.Equal(t, float64(3), body["n"], baseURL)
 		assert.NotContains(t, warnings, "WithN", baseURL)
 	}
-	for _, at := range []struct{ baseURL, model string }{
-		{"https://openrouter.ai/api/v1", "openai/gpt-6.2-sol"},
-		{"https://tenant.openai.azure.com", "gpt-6.2-sol"},
-		{"http://litellm.internal/v1", "openai/gpt-6.3-astra"},
-	} {
-		for _, n := range []int{1, 3} {
-			body, warnings := hostCall(t, at.baseURL, at.model, llms.WithN(n))
-			assert.Equal(t, float64(n), body["n"], at.baseURL)
-			assert.NotContains(t, warnings, "WithN", at.baseURL)
-		}
+	for _, n := range []int{1, 3} {
+		body, warnings := hostCall(t, "http://litellm.internal/v1", "openai/gpt-6.1-terra", llms.WithN(n))
+		assert.Equal(t, float64(n), body["n"])
+		assert.NotContains(t, warnings, "WithN")
 	}
 }
 

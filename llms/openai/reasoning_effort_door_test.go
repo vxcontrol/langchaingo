@@ -67,7 +67,7 @@ func TestReasoningEffortOmittedOnDoorsThatRejectIt(t *testing.T) {
 		})
 	}
 
-	for _, model := range []string{"glm-5.2", "zai/glm-5.2", "dashscope/glm-5.1", "zai-glm-5-2", "mistral/glm-5-2"} {
+	for _, model := range []string{"glm-5.2", "zai/glm-5.2", "dashscope/glm-5.2", "zai-glm-5-2", "mistral/glm-5-2"} {
 		t.Run(model+" carries the effort to the wire", func(t *testing.T) {
 			body, err := capture(t, model, llms.WithReasoning(llms.ReasoningMedium, 0))
 			if err != nil {

@@ -129,7 +129,7 @@ func applyConverseStructuredOutput(input *ConverseInput, converseInput *bedrockr
 	}
 	model, named := modelNamedByID(input.ModelID)
 	if named && isAnthropicModelID(model) && !reasoning.ClaudeSupportsStructuredOutputOnBedrock(model) {
-		if err := refuseStructuredOutput(input.Warnings, input.ModelID, so, claudeStructuredOutputRefusal(model)); err != nil {
+		if err := refuseStructuredOutput(input.Warnings, input.ModelID, so, bedrockClaudeStructuredOutputReason); err != nil {
 			return err
 		}
 	}
@@ -183,15 +183,7 @@ func refuseStructuredOutput(warn *llms.Warnings, modelID string, so *llms.Struct
 	return nil
 }
 
-func claudeStructuredOutputRefusal(model string) string {
-	if reasoning.ClaudeStructuredOutputBlockedByProfile(model) {
-		return bedrockProfileStructuredOutputReason
-	}
-	return bedrockClaudeStructuredOutputReason
-}
-
 const (
-	bedrockProfileStructuredOutputReason   = "Amazon Bedrock serves structured output for this Claude model through other inference profiles, not this one"
 	bedrockClaudeStructuredOutputReason    = "Amazon Bedrock serves structured output for this Claude model on neither API"
 	bedrockModelCardStructuredOutputReason = "the model's Amazon Bedrock model card does not list structured outputs"
 	bedrockStreamedSchemaReason            = "the model's Amazon Bedrock model card documents a schema on non-streaming calls only"
@@ -206,7 +198,7 @@ func applyAnthropicStructuredOutput(
 		return nil
 	}
 	if !reasoning.ClaudeSupportsStructuredOutputOnBedrock(modelID) {
-		if err := refuseStructuredOutput(warn, modelID, so, claudeStructuredOutputRefusal(modelID)); err != nil {
+		if err := refuseStructuredOutput(warn, modelID, so, bedrockClaudeStructuredOutputReason); err != nil {
 			return err
 		}
 	}

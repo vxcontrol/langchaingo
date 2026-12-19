@@ -106,6 +106,28 @@ func TestEffortAndToolsOnTheWire(t *testing.T) {
 	}
 }
 
+func TestToolsThatCostAModelItsThinkingAreReported(t *testing.T) {
+	t.Parallel()
+
+	const gateway = "http://litellm.internal/v1"
+	tools := llms.WithTools([]llms.Tool{weatherTool()})
+	body, warnings := hostCall(t, gateway, "openai/gpt-6-luna", tools)
+	if body["reasoning_effort"] != "none" || warnings["WithTools"].Sent != "none" {
+		t.Errorf("effort %v, warnings %v", body["reasoning_effort"], warnings)
+	}
+	for model, opts := range map[string][]llms.CallOption{
+		"openai/gpt-6-luna":       {tools, llms.WithReasoningDisabled()},
+		"openai/gpt-5.4-mini":     {tools},
+		"openai/gpt-5.6-terra":    nil,
+		"openai/gpt-6.3-astra":    {tools},
+		"deepseek/deepseek-flash": {tools},
+	} {
+		if _, warnings := hostCall(t, gateway, model, opts...); warnings["WithTools"].Option != "" {
+			t.Errorf("%s: %v", model, warnings)
+		}
+	}
+}
+
 func TestDashScopeThinkingBudgetOnTheWire(t *testing.T) { //nolint:funlen // table-driven test
 	t.Parallel()
 

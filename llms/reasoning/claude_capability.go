@@ -360,11 +360,7 @@ var bedrockStructuredClaude = []string{
 // ClaudeSupportsStructuredOutputOnBedrock reports whether Amazon Bedrock serves
 // schema constrained output for the Claude model.
 func ClaudeSupportsStructuredOutputOnBedrock(model string) bool {
-	return !ClaudeStructuredOutputBlockedByProfile(model) && claudeNamedIn(model, bedrockStructuredClaude)
-}
-
-func ClaudeStructuredOutputBlockedByProfile(model string) bool {
-	return strings.HasPrefix(baseModelName(model), "in.") && claudeNamedIn(model, []string{"claude-haiku-4-5"})
+	return claudeNamedIn(model, bedrockStructuredClaude)
 }
 
 // ResolveClaudeAdaptive returns whether to send adaptive thinking (true) or

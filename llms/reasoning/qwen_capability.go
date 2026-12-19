@@ -65,7 +65,10 @@ func dashScopeTakesNoJSONSchema(route string) bool {
 }
 
 func dashScopeDeepSeekV41Flash(name string) bool {
-	return name == "deepseek-v4.1-flash" || name == "deepseek-v4.1-flash-1017" || name == "deepseek-v4.1-flash-1214"
+	if documented, inherited := InheritedModel(name); inherited {
+		name = documented
+	}
+	return hasGeneration(name, "deepseek-v4.1-flash")
 }
 
 var dashScopeGuestJSONObject = []string{
@@ -185,6 +188,8 @@ func DashScopeGuestEffort(route, effort string) string {
 		return "low"
 	case (dashScopeGuestSpelling(route) == "glm-5.1" || dashScopeSpelling(route) == "qwen3.6-flash") && effort == "max":
 		return "xhigh"
+	case dashScopeGuestSpelling(route) == "glm-5.1" && (effort == "low" || effort == "medium"):
+		return "high"
 	}
 	return effort
 }

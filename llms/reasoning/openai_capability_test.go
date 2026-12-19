@@ -37,6 +37,7 @@ func TestOpenAIReasoningCapsFor(t *testing.T) {
 		{"gpt-5.7", true, true, []string{"low", "medium", "high", "xhigh", "max"}},
 		{"gpt-5.6-cyber", true, true, []string{"low", "medium", "high", "xhigh"}},
 		{"mistral-large-4", true, false, []string{"low", "medium", "high"}},
+		{"grok-build-latest", true, false, []string{"low", "medium", "high"}},
 		{"mistral-medium-3-5", true, true, []string{"high"}},
 		{"mistral-large-2512", false, false, nil},
 		{"gpt-5.3-codex", false, false, nil},

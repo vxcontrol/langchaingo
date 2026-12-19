@@ -24,6 +24,8 @@ func TestDashScopeGuestsAreSentTheEffortsModelStudioTakes(t *testing.T) {
 		{"deepseek-v4.1-flash", llms.ReasoningMinimal, "low"},
 		{"deepseek-v4-pro", llms.ReasoningHigh, "high"},
 		{"kimi-k3", llms.ReasoningLow, "low"},
+		{"glm-5.1", llms.ReasoningLow, "high"},
+		{"glm-5.1", llms.ReasoningMedium, "high"},
 		{"glm-5.1", llms.ReasoningMax, "xhigh"},
 		{"glm-5.1", llms.ReasoningXHigh, "xhigh"},
 	} {

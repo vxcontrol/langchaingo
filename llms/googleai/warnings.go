@@ -101,10 +101,27 @@ func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOpt
 		return
 	}
 
-	if !cfg.HasExplicitTokens() || tc == nil || tc.ThinkingBudget == nil {
+	if tc == nil || tc.ThinkingBudget == nil {
 		return
 	}
-	if sent := int(*tc.ThinkingBudget); sent != cfg.Tokens {
+	sent := int(*tc.ThinkingBudget)
+	if !cfg.HasExplicitTokens() {
+		if cfg.Effort != "" {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
+				Asked: string(cfg.Effort), Sent: strconv.Itoa(sent) + " tokens",
+				Reason: "the door turns the effort into the thinking budget this model takes",
+			})
+		}
+		return
+	}
+	if cfg.Effort != "" {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model, Asked: string(cfg.Effort),
+			Reason: "the vendor takes a thinking level or a thinking budget in one request, and the call names a budget",
+		})
+	}
+	if sent != cfg.Tokens {
 		warn.Add(llms.Warning{
 			Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
 			Asked: strconv.Itoa(cfg.Tokens), Sent: strconv.Itoa(sent),

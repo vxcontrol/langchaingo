@@ -135,7 +135,7 @@ func openAICapsForForm(m string) OpenAIReasoningCaps {
 		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high", "xhigh"}}
 	case hasGeneration(m, "grok-4.6") || hasGeneration(m, "grok-4.7"):
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high", "xhigh"}}
-	case hasGeneration(m, "grok-4.5") || IsMistralLarge4(m):
+	case hasGeneration(m, "grok-4.5") || m == "grok-build-latest" || IsMistralLarge4(m):
 		return OpenAIReasoningCaps{Known: true, CanDisable: false, Efforts: []string{"low", "medium", "high"}}
 	case hasGeneration(m, "grok-4.3"):
 		return OpenAIReasoningCaps{Known: true, CanDisable: true, Efforts: []string{"low", "medium", "high"}}

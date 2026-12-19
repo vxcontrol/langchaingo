@@ -46,6 +46,12 @@ func GeminiRejectsAssistantPrefill(model string) bool {
 	}
 }
 
+func GeminiTakesNoPenalties(model string, vertex bool) bool {
+	m := documentedAlias(routedName(model))
+	servedByGemini3 := !vertex && (m == "gemini-2.5-pro" || m == "gemini-2.5-flash")
+	return servedByGemini3 || GeminiTakesNoCandidatesOrPenalties(model)
+}
+
 func GeminiTakesNoCandidatesOrPenalties(model string) bool {
 	m := documentedAlias(routedName(model))
 	if major, _, ok := generationAfter("gemini-", m); ok {
