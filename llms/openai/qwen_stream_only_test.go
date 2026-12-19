@@ -56,6 +56,29 @@ func TestQwenHybridDisablesThinkingWithoutAStream(t *testing.T) {
 	}
 }
 
+func TestQwenHybridSaysItsThinkingWasTurnedOffForWantOfAStream(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		opts []llms.CallOption
+		want int
+	}{
+		"nothing asked":             {nil, 1},
+		"switched off by the call":  {[]llms.CallOption{llms.WithReasoningDisabled()}, 0},
+		"switched off by the extra": {[]llms.CallOption{llms.WithExtraBody(map[string]any{"enable_thinking": false})}, 0},
+	} {
+		told := 0
+		for _, warning := range sendForWarnings(t, "dashscope/qwen3-8b", tc.opts...).Warnings {
+			if warning.Option == "WithStreamingFunc" && warning.Kind == llms.WarningSubstitute {
+				told++
+			}
+		}
+		if told != tc.want {
+			t.Errorf("%s: %d warnings, want %d", name, told, tc.want)
+		}
+	}
+}
+
 func TestQwenHybridLeavesAStreamingCallAlone(t *testing.T) {
 	t.Parallel()
 

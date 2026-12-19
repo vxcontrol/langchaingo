@@ -100,7 +100,7 @@ func TestResultsOfOneTurnShareAUserMessageAheadOfItsText(t *testing.T) {
 	require.NoError(t, json.Unmarshal(canned.requests[0], &payload))
 	sent := make([][]any, 0, len(payload.Messages))
 	for _, message := range payload.Messages {
-		blocks := []any{message.Role}
+		blocks := append(make([]any, 0, 1+len(message.Content)), message.Role)
 		for _, block := range message.Content {
 			blocks = append(blocks, cmp.Or(block["tool_use_id"], block["id"], block["text"]))
 		}

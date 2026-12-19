@@ -382,7 +382,7 @@ func (o *LLM) createChatRequest(
 	}
 
 	opts = o.yieldTheDepthToAnExtraBodyOff(model, opts, warn)
-	opts, err := o.keepToWhatAnswersWithoutAStream(model, opts)
+	opts, err := o.keepToWhatAnswersWithoutAStream(model, opts, warn)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +430,9 @@ func (o *LLM) createChatRequest(
 	return req, nil
 }
 
-func (o *LLM) keepToWhatAnswersWithoutAStream(model string, opts llms.CallOptions) (llms.CallOptions, error) {
+func (o *LLM) keepToWhatAnswersWithoutAStream(
+	model string, opts llms.CallOptions, warn *llms.Warnings,
+) (llms.CallOptions, error) {
 	if opts.StreamingFunc != nil {
 		return opts, nil
 	}
@@ -444,6 +446,13 @@ func (o *LLM) keepToWhatAnswersWithoutAStream(model string, opts llms.CallOption
 		budgeted := openaiclient.MergedValue(nil, extra["thinking_budget"]) != nil
 		if extraOn || (budgeted && !switchedOff) || opts.Reasoning.ResolveMode() == llms.ReasoningOn {
 			return opts, &reasoning.ErrThinkingRequiresStream{Model: model}
+		}
+		if !switchedOff {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningSubstitute, Option: "WithStreamingFunc", Model: model,
+				Asked: "the model's default thinking", Sent: "thinking off",
+				Reason: "Model Studio serves this model's thinking only on a streaming call",
+			})
 		}
 		opts.Reasoning = &llms.ReasoningConfig{Mode: llms.ReasoningOff}
 	}
