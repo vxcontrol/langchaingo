@@ -66,7 +66,9 @@ func TestQwenIsSentAJSONSchemaOnlyWhereDashScopeDocumentsIt(t *testing.T) {
 		{modelStudioBaseURL, ""}, {qwenCloudBaseURL, ""},
 		{privateGatewayBaseURL, "dashscope/"}, {privateGatewayBaseURL, "qwen_cloud/"},
 	} {
-		for _, id := range []string{"qwen4-max", "qwen4-35b-a3b", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214"} {
+		for _, id := range []string{
+			"qwen4-max", "qwen4-35b-a3b", "deepseek-v4-pro", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
+		} {
 			model := at.prefix + id
 			t.Run(at.baseURL+"/"+model, func(t *testing.T) {
 				body, err := call(at.baseURL, model)
@@ -167,8 +169,8 @@ func TestGuestsOnModelStudioAreSentNoJSONSchema(t *testing.T) {
 		baseURL, model string
 		jsonObject     bool
 	}{
-		{dashScopeBaseURL, "deepseek-v4-pro", true}, {dashScopeBaseURL, "deepseek-v4-flash", true},
-		{dashScopeBaseURL, "glm-4.6", true}, {"", "dashscope/deepseek-v4-pro", true}, {dashScopeBaseURL, "kimi-k3", true},
+		{dashScopeBaseURL, "deepseek-v4-flash", true},
+		{dashScopeBaseURL, "glm-4.6", true}, {"", "dashscope/deepseek-v4-flash", true}, {dashScopeBaseURL, "kimi-k3", true},
 		{dashScopeBaseURL, "kimi-k2-thinking", true}, {dashScopeBaseURL, "glm-5.1", true}, {dashScopeBaseURL, "glm-5", true},
 		{dashScopeBaseURL, "glm-4.7", true}, {dashScopeBaseURL, "deepseek-v4-pro-0813", true},
 		{dashScopeBaseURL, "glm-5.2", false}, {dashScopeBaseURL, "kimi-k2.7-code", false},

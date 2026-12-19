@@ -109,7 +109,7 @@ func TestDashScopeDeepSeekFlashNamedTool(t *testing.T) {
 		{modelStudioBaseURL, ""}, {qwenCloudBaseURL, ""},
 		{privateGatewayBaseURL, "dashscope/"}, {privateGatewayBaseURL, "qwen_cloud/"},
 	} {
-		for _, id := range []string{"deepseek-v4.1-flash", "deepseek-v4.1-flash-1214"} {
+		for _, id := range []string{"deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214"} {
 			model := at.prefix + id
 			t.Run(at.baseURL+"/"+model, func(t *testing.T) {
 				body, err := callWithATool(t, at.baseURL, model, llms.WithReasoning("high", 0), llms.WithToolChoice(named))

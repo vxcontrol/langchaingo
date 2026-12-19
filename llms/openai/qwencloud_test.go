@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	qwenCloudBaseURL      = "https://maas.qwencloudapi.com/compatible-mode/v1"
+	qwenCloudBaseURL      = "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1"
 	modelStudioBaseURL    = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 	privateGatewayBaseURL = "http://litellm.internal/v1"
 )

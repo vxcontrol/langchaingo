@@ -249,7 +249,10 @@ func TakesPromptCacheOptions(model string) bool {
 
 func ChatCompletionsUnsupported(model string) bool {
 	for _, form := range modelSpellings(model) {
-		for _, family := range []string{"gpt-5.6-cyber", "gpt-daybreak-red", "gpt-daybreak-blue"} {
+		if openAIProVariant(form) {
+			return true
+		}
+		for _, family := range []string{"gpt-5.3-codex", "gpt-5.6-cyber", "gpt-daybreak-red", "gpt-daybreak-blue"} {
 			if hasGeneration(form, family) {
 				return true
 			}

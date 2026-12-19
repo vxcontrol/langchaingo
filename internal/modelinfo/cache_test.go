@@ -117,6 +117,17 @@ func TestANilCacheReportsNothing(t *testing.T) {
 	}))
 }
 
+func TestALookupThatPanicsCountsAsAFailedOne(t *testing.T) {
+	t.Parallel()
+
+	cache := New[string](time.Hour)
+	assert.Empty(t, cache.Get(t.Context(), "gemini-5-pro", func(context.Context) (string, error) {
+		var answer map[string]string
+		answer["name"] = "a nil map"
+		return "reported", nil
+	}))
+}
+
 func TestAFailedRefreshKeepsTheAnswerItHad(t *testing.T) {
 	t.Parallel()
 

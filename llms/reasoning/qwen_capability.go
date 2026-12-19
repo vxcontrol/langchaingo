@@ -40,7 +40,7 @@ func DashScopeStreamsOnly(model, host string) bool {
 }
 
 func servedByQwenCloud(model, host string) bool {
-	if host == "maas.qwencloudapi.com" {
+	if qwenCloudHost(host) {
 		return true
 	}
 	return vendorOfHost(host) == VendorUnknown && ServedBy(model, host) == VendorDashScope &&
@@ -49,7 +49,7 @@ func servedByQwenCloud(model, host string) bool {
 
 func dashScopeTakesNoJSONSchema(route string) bool {
 	name, ok := dashScopeRouteName(route)
-	if dashScopeDeepSeekV41Flash(name) {
+	if dashScopeDeepSeekV41Flash(name) || name == "deepseek-v4-pro" {
 		return false
 	}
 	if !ok || !strings.HasPrefix(name, "qwen") || name == "qwen4-35b-a3b" {
@@ -65,7 +65,7 @@ func dashScopeTakesNoJSONSchema(route string) bool {
 }
 
 func dashScopeDeepSeekV41Flash(name string) bool {
-	return name == "deepseek-v4.1-flash" || name == "deepseek-v4.1-flash-1214"
+	return name == "deepseek-v4.1-flash" || name == "deepseek-v4.1-flash-1017" || name == "deepseek-v4.1-flash-1214"
 }
 
 var dashScopeGuestJSONObject = []string{

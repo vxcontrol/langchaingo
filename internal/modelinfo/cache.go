@@ -4,6 +4,7 @@ package modelinfo
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -49,7 +50,7 @@ func (c *Cache[T]) Get(ctx context.Context, key string, lookup func(context.Cont
 		}
 		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookupTimeout)
 		defer cancel()
-		value, err := lookup(lookupCtx)
+		value, err := withoutPanic(lookupCtx, lookup)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if err != nil {
@@ -73,6 +74,17 @@ func (c *Cache[T]) Get(ctx context.Context, key string, lookup func(context.Cont
 		value, _ := result.Val.(T)
 		return value
 	}
+}
+
+// A vendor SDK may panic on a malformed answer, and singleflight runs the lookup in
+// a goroutine of its own, out of reach of the caller's recover.
+func withoutPanic[T any](ctx context.Context, lookup func(context.Context) (T, error)) (value T, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = fmt.Errorf("model lookup panicked: %v", cause)
+		}
+	}()
+	return lookup(ctx)
 }
 
 func (c *Cache[T]) stored(key string) (T, bool) {

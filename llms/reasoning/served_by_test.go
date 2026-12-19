@@ -24,6 +24,8 @@ func TestServedBy(t *testing.T) {
 		{"qwen3.6-plus", "dashscope-intl.aliyuncs.com", VendorDashScope},
 		{"qwen3.6-plus", "ws-1.cn-beijing.maas.aliyuncs.com", VendorDashScope},
 		{"qwen3.8-max", "maas.qwencloudapi.com", VendorDashScope},
+		{"qwen3.8-max", "ap-southeast-1.maas.qwencloudapi.com", VendorDashScope},
+		{"qwen3.8-max", "evilmaas.qwencloudapi.com", VendorUnknown},
 		{"zai/glm-5.3", "api.deepseek.com", VendorDeepSeek},
 
 		{"deepseek/deepseek-v4-pro", gateway, VendorDeepSeek},

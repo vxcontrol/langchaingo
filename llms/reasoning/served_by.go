@@ -37,7 +37,6 @@ var vendorHosts = map[string]Vendor{
 	"dashscope-intl.aliyuncs.com":        VendorDashScope,
 	"dashscope-us.aliyuncs.com":          VendorDashScope,
 	"cn-hongkong.dashscope.aliyuncs.com": VendorDashScope,
-	"maas.qwencloudapi.com":              VendorDashScope,
 	"api.minimax.io":                     VendorMiniMax,
 	"api-us.minimax.io":                  VendorMiniMax,
 	"api.minimax.cn":                     VendorMiniMax,
@@ -76,8 +75,12 @@ func OpenAIHost(host string) bool {
 	return host == "api.openai.com" || strings.HasSuffix(host, ".api.openai.com")
 }
 
+func qwenCloudHost(host string) bool {
+	return host == "maas.qwencloudapi.com" || strings.HasSuffix(host, ".maas.qwencloudapi.com")
+}
+
 func vendorOfHost(host string) Vendor {
-	if strings.HasSuffix(host, ".maas.aliyuncs.com") {
+	if strings.HasSuffix(host, ".maas.aliyuncs.com") || qwenCloudHost(host) {
 		return VendorDashScope
 	}
 	return vendorHosts[host]

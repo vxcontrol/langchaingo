@@ -15,7 +15,7 @@ func TestAResponsesOnlyModelGoesToOpenAIsResponses(t *testing.T) {
 	t.Parallel()
 
 	for _, baseURL := range []string{"", "https://api.openai.com/v1", "https://eu.api.openai.com/v1"} {
-		for _, model := range []string{"gpt-5.6-cyber", "gpt-daybreak-red-latest", "gpt-daybreak-blue-latest"} {
+		for _, model := range []string{"gpt-5.6-cyber", "gpt-daybreak-red-latest", "gpt-daybreak-blue-latest", "gpt-5.5-pro", "gpt-5.3-codex"} {
 			doer := &bodyDoer{}
 			opts := []Option{WithModel(model), WithHTTPClient(doer)}
 			if baseURL != "" {
