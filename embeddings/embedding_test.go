@@ -56,6 +56,11 @@ func TestBatchTexts(t *testing.T) {
 			batchSize: 6,
 			expected:  [][]string{{"foo", "bar", "zoo", "baz", "qux"}},
 		},
+		{
+			texts:     []string{"foo", "bar"},
+			batchSize: 0,
+			expected:  [][]string{{"foo", "bar"}},
+		},
 	}
 
 	for _, tc := range cases {
