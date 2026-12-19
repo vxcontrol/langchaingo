@@ -129,7 +129,7 @@ func reportAnthropicSampling(
 
 	reason := anthropicSamplingReason(model, thinking)
 	warn.AddSamplingChange("WithTemperature", model, reason, opts.Temperature, temperature, 1)
-	warn.AddSamplingChange("WithTopP", model, reason, opts.TopP, topP, 1)
+	warn.AddSamplingChange("WithTopP", model, reason, opts.TopP, topP, reasoning.ClaudeDefaultTopP)
 	if opts.TopK != nil && *opts.TopK != 0 {
 		warn.AddIntChange("WithTopK", model, reason, opts.TopK, topK)
 	}

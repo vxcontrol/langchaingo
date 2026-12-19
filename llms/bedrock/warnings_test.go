@@ -192,6 +192,12 @@ func TestATemperatureClaudeRunsAtAnywayIsDroppedSilentlyOnConverse(t *testing.T)
 	require.NotContains(t, fmt.Sprint(sent["inferenceConfig"]), "temperature")
 	require.Empty(t, resp.Warnings)
 
-	resp, _ = bedrockWarningsSending(t, converseAnswer, door, llms.WithTemperature(0.5))
-	require.Len(t, resp.Warnings, 1)
+	resp, sent = bedrockWarningsSending(t, converseAnswer, door, llms.WithTopP(0.99))
+	require.NotContains(t, fmt.Sprint(sent["inferenceConfig"]), "topP")
+	require.Empty(t, resp.Warnings)
+
+	for _, lost := range []llms.CallOption{llms.WithTemperature(0.5), llms.WithTopP(1)} {
+		resp, _ = bedrockWarningsSending(t, converseAnswer, door, lost)
+		require.Len(t, resp.Warnings, 1)
+	}
 }

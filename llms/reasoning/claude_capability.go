@@ -29,6 +29,9 @@ const (
 	ClaudeReasoningBudgetOnly
 )
 
+// ClaudeDefaultTopP is what a Claude that takes no sampling runs at: its API refuses 1.
+const ClaudeDefaultTopP = 0.99
+
 // adaptiveOnlyClaude, dualClaude, and budgetOnlyClaude are the explicit model
 // sets. Substrings match both the first-party IDs (claude-opus-4-7) and the
 // Bedrock IDs (us.anthropic.claude-opus-4-7). Add a new release to exactly one

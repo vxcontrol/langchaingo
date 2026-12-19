@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -157,6 +158,32 @@ func TestAFailedResponseIsAnError(t *testing.T) {
 	})
 	require.ErrorIs(t, err, llms.ErrStreamFailed)
 	require.ErrorContains(t, err, "overloaded")
+}
+
+func TestAFailedStreamKeepsTheFullerOfItsTwoOutputs(t *testing.T) {
+	t.Parallel()
+
+	const (
+		thought = `{"type":"response.reasoning_summary_text.delta","sequence_number":1,"item_id":"rs_1","delta":"Scan first."}`
+		call    = `{"type":"function_call","id":"fc_1","call_id":"call_1","name":"lookup","arguments":"{}"}`
+		failed  = `{"type":"response.failed","sequence_number":2,"response":{"id":"resp_1","status":"failed",` +
+			`"error":{"code":"server_error","message":"overloaded"},"output":[%s]}}`
+	)
+	for final, want := range map[string][]string{
+		"": {"reasoning"},
+		`{"type":"reasoning","id":"rs_1","encrypted_content":"enc-1","summary":[]},` + call: {"reasoning", "function_call"},
+	} {
+		client, _, _ := responsesServer(t, http.StatusOK, responsesStream(thought, fmt.Sprintf(failed, final)))
+		resp, err := client.CreateResponse(t.Context(), &ResponsesRequest{
+			Model: "gpt-6-luna", StreamingFunc: func(context.Context, streaming.Chunk) error { return nil },
+		})
+		require.ErrorIs(t, err, llms.ErrStreamFailed)
+		var kinds []string
+		for _, item := range resp.Output {
+			kinds = append(kinds, item.Type)
+		}
+		require.Equal(t, want, kinds)
+	}
 }
 
 func TestAnErrorStatusFromResponsesKeepsTheVendorMessage(t *testing.T) {

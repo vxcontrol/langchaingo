@@ -253,8 +253,12 @@ func reportConverseRangeClamp(warn *llms.Warnings, option, model string, asked, 
 
 func reportConverseFloat(warn *llms.Warnings, option, model string, asked float32, sent *float32) {
 	render := func(v float32) string { return strconv.FormatFloat(float64(v), 'g', -1, 32) }
+	runsAt := float32(1)
+	if option == "WithTopP" {
+		runsAt = reasoning.ClaudeDefaultTopP
+	}
 	switch {
-	case sent == nil && asked == 1 && reasoning.IsClaude(model):
+	case sent == nil && asked == runsAt && reasoning.IsClaude(model):
 	case sent == nil:
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: option, Model: model,

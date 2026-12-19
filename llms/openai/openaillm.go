@@ -1058,7 +1058,10 @@ func (o *LLM) applySamplingPolicy(
 	reason := samplingReason(model, o.host, thinks)
 	o.enforceSamplingPolicy(req, opts, thinks)
 	runsAtTopP := 1.0
-	if reasoning.FixesSampling(model, o.host) {
+	switch {
+	case reasoning.IsClaude(model):
+		runsAtTopP = reasoning.ClaudeDefaultTopP
+	case reasoning.FixesSampling(model, o.host):
 		runsAtTopP = 0.95
 	}
 	before.report(req, model, reason, runsAtTopP, warn)

@@ -263,7 +263,7 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 	}
 	err := final.providerError()
 	if err != nil {
-		if partial := arrived.partial(); partial != nil {
+		if partial := arrived.partial(); partial != nil && len(partial.Output) >= len(final.Output) {
 			final.Output = partial.Output
 		}
 	}

@@ -83,6 +83,8 @@ func TestAValueTheModelRunsAtAnywayIsDroppedSilently(t *testing.T) {
 		{"https://api.openai.com/v1", "gpt-6-luna", 1, 1, nil},
 		{"https://api.openai.com/v1", "gpt-6-luna", 0.5, 1, []string{"WithTemperature"}},
 		{mistralHostURL, "mistral-5-flash", 1, 1, nil},
+		{"http://litellm.internal:4000/v1", "anthropic/claude-sonnet-5", 1, 0.99, nil},
+		{"http://litellm.internal:4000/v1", "anthropic/claude-sonnet-5", 1, 1, []string{"WithTopP"}},
 	} {
 		body, warnings := hostCall(t, tc.baseURL, tc.model, llms.WithTemperature(tc.temperature), llms.WithTopP(tc.topP))
 		assert.NotContains(t, body, "temperature", tc.model)
