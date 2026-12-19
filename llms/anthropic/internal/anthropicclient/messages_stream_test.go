@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
 type heldBody struct {
@@ -93,4 +95,37 @@ func TestAnEventWithoutASpaceAfterTheColonIsRead(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resp.Content, 1)
 	assert.Equal(t, &TextContent{Type: "text", Text: "sixty"}, resp.Content[0])
+}
+
+func TestAStreamEndsAtMessageStopWhateverAProxyAdds(t *testing.T) {
+	t.Parallel()
+
+	stream := `data: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant","content":[],"usage":{"input_tokens":1}}}` + "\n\n" +
+		`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"sixty"}}` + "\n\n" +
+		`data: {"type":"message_stop"}` + "\n\n" + "data: [DONE]\n\n"
+	resp, err := parseStreamingMessageResponse(t.Context(),
+		&http.Response{Body: io.NopCloser(strings.NewReader(stream))}, &messagePayload{})
+
+	require.NoError(t, err)
+	assert.Equal(t, &TextContent{Type: "text", Text: "sixty"}, resp.Content[0])
+}
+
+func TestAnErrorUnderHTTP200KeepsTheVendorsWords(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"type":"error","error":{"type":"overloaded_error","message":"try later"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	client, err := New("key", "claude-haiku-4-5", srv.URL)
+	require.NoError(t, err)
+
+	for name, streamed := range map[string]streaming.Callback{
+		"whole": nil, "streamed": func(context.Context, streaming.Chunk) error { return nil },
+	} {
+		_, err := client.createMessage(t.Context(), &messagePayload{StreamingFunc: streamed}, nil)
+		var failure *llms.StreamError
+		require.ErrorAs(t, err, &failure, name)
+		assert.Equal(t, llms.StreamError{Message: "try later", Type: "overloaded_error"}, *failure, name)
+	}
 }

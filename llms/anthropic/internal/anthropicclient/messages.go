@@ -263,7 +263,11 @@ type MessageResponsePayload struct {
 	StopSequence string       `json:"stop_sequence"`
 	StopDetails  *StopDetails `json:"stop_details,omitempty"`
 	Type         string       `json:"type"`
-	Usage        struct {
+	Error        *struct {
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+	Usage struct {
 		InputTokens              int `json:"input_tokens"`
 		OutputTokens             int `json:"output_tokens"`
 		CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
@@ -278,6 +282,14 @@ type MessageResponsePayload struct {
 		ServiceTier string `json:"service_tier,omitempty"`
 		Speed       string `json:"speed,omitempty"`
 	} `json:"usage"`
+}
+
+// providerError reads an error a proxy sent under HTTP 200.
+func (m *MessageResponsePayload) providerError() error {
+	if m.Type != "error" || m.Error == nil {
+		return nil
+	}
+	return &llms.StreamError{Message: m.Error.Message, Type: m.Error.Type}
 }
 
 func (m *MessageResponsePayload) UnmarshalJSON(data []byte) error {
@@ -384,6 +396,9 @@ func (c *Client) createMessage(ctx context.Context, payload *messagePayload, bet
 	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		return nil, fmt.Errorf("parse response: %w", err)
 	}
+	if err := response.providerError(); err != nil {
+		return nil, err
+	}
 
 	return &response, nil
 }
@@ -468,6 +483,9 @@ func parseStreamingMessageResponse(
 				eventChan <- MessageEvent{Response: &partial, Err: fmt.Errorf("failed to process stream event: %w", err)}
 				return
 			}
+			if stopped {
+				return
+			}
 		}
 		endStream()
 	}()
@@ -497,6 +515,10 @@ func parseMessageResponse(ctx context.Context, line string,
 		// skip line if it's not a valid json as a message response
 		// it's happening when custom server is used with the same API as anthropic
 		return false, nil //nolint:nilerr
+	}
+	if err := response.providerError(); err != nil {
+		eventChan <- MessageEvent{Err: err}
+		return true, nil
 	}
 
 	for _, content := range response.Content {

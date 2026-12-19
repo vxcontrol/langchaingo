@@ -472,7 +472,7 @@ func processAnthropicResponse(
 				Type: "function",
 				FunctionCall: &llms.FunctionCall{
 					Name:      cv.Name,
-					Arguments: string(argumentsJSON),
+					Arguments: toolcall.Normalize(string(argumentsJSON)),
 				},
 			}
 			toolCalls = append(toolCalls, toolCall)

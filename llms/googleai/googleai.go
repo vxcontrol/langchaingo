@@ -551,7 +551,7 @@ func (g *GoogleAI) generateStreamingContent(
 					ID: ensureFunctionCallID(part.FunctionCall.ID),
 					FunctionCall: &llms.FunctionCall{
 						Name:      part.FunctionCall.Name,
-						Arguments: string(b),
+						Arguments: toolcall.Normalize(string(b)),
 					},
 				}
 				accumulatedToolCalls = append(accumulatedToolCalls, toolCall)
@@ -690,7 +690,7 @@ func convertResponse(resp *genai.GenerateContentResponse) (*llms.ContentResponse
 						ID: ensureFunctionCallID(part.FunctionCall.ID),
 						FunctionCall: &llms.FunctionCall{
 							Name:      part.FunctionCall.Name,
-							Arguments: string(b),
+							Arguments: toolcall.Normalize(string(b)),
 						},
 					}
 

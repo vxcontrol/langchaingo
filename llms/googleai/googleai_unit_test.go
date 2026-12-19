@@ -351,10 +351,11 @@ func TestANullPartOfAnAnswerIsSkipped(t *testing.T) {
 	t.Parallel()
 
 	resp, err := convertResponse(&genai.GenerateContentResponse{Candidates: []*genai.Candidate{{
-		Content: &genai.Content{Parts: []*genai.Part{nil, {Text: "kept"}}},
+		Content: &genai.Content{Parts: []*genai.Part{nil, {Text: "kept"}, {FunctionCall: &genai.FunctionCall{Name: "clock"}}}},
 	}}})
 	require.NoError(t, err)
 	assert.Equal(t, "kept", resp.Choices[0].Content)
+	assert.Equal(t, "{}", resp.Choices[0].ToolCalls[0].FunctionCall.Arguments, "Google sends no args for a call without any")
 }
 
 func TestConvertPartsSendsAnImageLinkWithItsImageMIMEType(t *testing.T) {
