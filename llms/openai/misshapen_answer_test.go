@@ -169,3 +169,19 @@ func TestACallNamedInEveryChunkKeepsItsArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestAnErrorOfOneChoiceInAStreamKeepsItsNames(t *testing.T) {
+	t.Parallel()
+
+	var heard heardStream
+	resp, err := answerTo(t, `data: {"choices":[{"index":0,"delta":{"content":"half"}}]}
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"error","error":{"message":"provider went away","type":"server_error","code":502}}]}
+
+`, llms.WithStreamingFunc(heard.hear))
+
+	var failure *llms.StreamError
+	require.ErrorAs(t, err, &failure)
+	assert.Equal(t, llms.StreamError{Message: "provider went away", Type: "server_error", Code: "502"}, *failure)
+	assert.Equal(t, "half", resp.Choices[0].Content)
+}

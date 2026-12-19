@@ -782,6 +782,7 @@ type StreamedChatResponseChunk struct {
 	Index        int                             `json:"index"`
 	FinishReason FinishReason                    `json:"finish_reason,omitempty"`
 	Delta        *StreamedChatResponseChunkDelta `json:"delta,omitempty"`
+	Error        *providerError                  `json:"error,omitempty"`
 }
 
 // StreamedChatResponsePayload is a SSE paylaod from the stream.
@@ -1240,6 +1241,10 @@ DoStream:
 		for _, choice := range streamResponse.Choices {
 			if choice.Index < 0 || choice.Index > maxStreamIndex {
 				streamErr = fmt.Errorf("%w: invalid choice index %d", llms.ErrStreamFailed, choice.Index)
+				break DoStream
+			}
+			if choice.Error != nil {
+				streamErr = choice.Error.asError()
 				break DoStream
 			}
 			// Grow response.Choices slice to the length of the streamResponse.Choices
