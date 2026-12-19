@@ -235,9 +235,10 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 		var err error
 		switch event.Type {
 		case "response.output_text.delta":
-			arrived.text(event.ItemID, event.Delta)
+			arrived.text("message", event.ItemID, event.Delta)
 			err = streaming.CallWithText(ctx, callback, event.Delta)
 		case "response.reasoning_summary_text.delta":
+			arrived.text("reasoning", event.ItemID, event.Delta)
 			err = streaming.CallWithReasoningContent(ctx, callback, event.Delta)
 		case "response.output_item.done":
 			arrived.done(event.Item)
@@ -257,7 +258,7 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 	if final == nil {
 		return arrived.partial(), streamend.Incomplete(ctx, scanner.Err())
 	}
-	if final.Error != nil && len(final.Output) == 0 {
+	if final.Error != nil {
 		if partial := arrived.partial(); partial != nil {
 			final.Output = partial.Output
 		}
@@ -271,13 +272,13 @@ type streamedOutput struct {
 	started map[string]int
 }
 
-func (s *streamedOutput) text(itemID, delta string) {
+func (s *streamedOutput) text(kind, itemID, delta string) {
 	idx, ok := s.started[itemID]
 	if !ok {
 		idx = len(s.items)
 		s.started[itemID] = idx
 		s.texts[idx] = &strings.Builder{}
-		s.items = append(s.items, ResponsesOutputItem{Type: "message", ID: itemID})
+		s.items = append(s.items, ResponsesOutputItem{Type: kind, ID: itemID})
 	}
 	if text := s.texts[idx]; text != nil {
 		text.WriteString(delta)
@@ -299,6 +300,10 @@ func (s *streamedOutput) partial() *ResponsesResponse {
 	}
 	output := slices.Clone(s.items)
 	for idx, text := range s.texts {
+		if output[idx].Type == "reasoning" {
+			output[idx].Summary = []ResponsesSummary{{Type: "summary_text", Text: text.String()}}
+			continue
+		}
 		output[idx].Content = []ResponsesOutputContent{{Type: "output_text", Text: text.String()}}
 	}
 	return &ResponsesResponse{Status: "in_progress", Output: output}

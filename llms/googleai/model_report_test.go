@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,6 +120,35 @@ func TestAGeminiModelTheAPIReportsAsNotThinkingIsSentNoThinking(t *testing.T) {
 	assert.NotContains(t, googleWarningsByOption(resp.Warnings), "WithReasoningDisabled")
 	assert.NotContains(t, googleWarningsByOption(resp.Warnings), "WithReasoning")
 	assert.Len(t, api.lookups, 1, "the model is asked about once per TTL")
+}
+
+func TestAnEmptyGeminiRefreshKeepsTheLastModelReport(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		record := geminiRecord(t, map[string]any{"thinking": false})
+		var body []byte
+		rt := validationRoundTripper(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet {
+				return &http.Response{
+					StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
+					Body: io.NopCloser(strings.NewReader(record)),
+				}, nil
+			}
+			body, _ = io.ReadAll(req.Body)
+			return googleOKResponse(), nil
+		})
+		llm, err := New(t.Context(), WithAPIKey("test-key"), WithDefaultModel("gemini-3.9-flash"),
+			WithHTTPClient(&http.Client{Transport: rt}))
+		require.NoError(t, err)
+
+		askGemini(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+		require.NotContains(t, string(body), "thinkingConfig")
+		record = `{"name":"models/gemini-3.9-flash"}`
+		time.Sleep(time.Hour)
+		askGemini(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+		assert.NotContains(t, string(body), "thinkingConfig")
+	})
 }
 
 func TestAGeminiModelThatDoesNotThinkIsNotRefusedAnOffSwitch(t *testing.T) {

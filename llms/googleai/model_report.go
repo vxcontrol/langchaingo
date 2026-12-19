@@ -2,6 +2,7 @@ package googleai
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"google.golang.org/genai"
@@ -26,7 +27,11 @@ func (g *GoogleAI) geminiReport(ctx context.Context, model string) geminiReport 
 		if err != nil {
 			return geminiReport{}, err
 		}
-		return geminiReportFrom(m), nil
+		report := geminiReportFrom(m)
+		if !report.reported {
+			return report, errors.New("the model endpoint answered without a model record")
+		}
+		return report, nil
 	})
 }
 

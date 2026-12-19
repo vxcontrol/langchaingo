@@ -90,6 +90,13 @@ func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOpt
 	}
 
 	if tc != nil && tc.ThinkingLevel != "" {
+		if noBudget && cfg.Effort != "" {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
+				Asked: strconv.Itoa(cfg.Tokens) + " tokens", Reason: "the model takes a thinking level, and the call names one beside the budget",
+			})
+			noBudget = false
+		}
 		asked := askedDepth(cfg, opts.GetMaxTokens(), noBudget)
 		if (cfg.Effort != "" || noBudget) && !strings.EqualFold(asked, string(tc.ThinkingLevel)) {
 			warn.Add(llms.Warning{

@@ -488,6 +488,10 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 	t.Parallel()
 
 	const (
+		thought = "event: response.reasoning_summary_text.delta\n" +
+			`data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"Scan "}` + "\n\n" +
+			"event: response.reasoning_summary_text.delta\n" +
+			`data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"first."}` + "\n\n"
 		text = "event: response.output_text.delta\n" +
 			`data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Checking "}` + "\n\n" +
 			"event: response.output_text.delta\n" +
@@ -498,6 +502,7 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 			`data: {"type":"response.function_call_arguments.delta","item_id":"fc_2","output_index":2,"delta":"{\"host\":\"B"}` + "\n\n"
 		failure  = "event: error\n" + `data: {"type":"error","code":"server_error","message":"overloaded"}` + "\n\n"
 		failed   = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[]}}` + "\n\n"
+		stub     = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[{"type":"reasoning","id":"rs_1","summary":[]}]}}` + "\n\n"
 		finished = "event: response.output_text.delta\n" +
 			`data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Checking both"}` + "\n\n" +
 			"event: response.output_item.done\n" +
@@ -511,13 +516,14 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 		"a stream cut before its final event": {stream: text + call + cutCall, want: llms.ErrIncompleteStream},
 		"an error event inside the stream":    {stream: text + call + cutCall + failure, want: llms.ErrStreamFailed},
 		"a failed response with empty output": {stream: text + call + failed, want: llms.ErrStreamFailed},
+		"a failed response with a stub":       {stream: text + call + stub, want: llms.ErrStreamFailed},
 		"a callback that fails":               {stream: text + call + cutCall + failure, failOnCall: true},
 		"a message finished before the cut":   {stream: finished + call + cutCall, want: llms.ErrIncompleteStream},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithHTTPClient(&responsesDoer{answer: tc.stream}))
+			llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithHTTPClient(&responsesDoer{answer: thought + tc.stream}))
 			stop := errors.New("the caller stopped reading")
 			resp, err := llm.GenerateContent(context.Background(),
 				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "scan A and B")},
@@ -537,6 +543,7 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 			require.NotNil(t, resp)
 			require.Len(t, resp.Choices, 1)
 			require.Equal(t, "Checking both hosts.", resp.Choices[0].Content)
+			require.Equal(t, "Scan first.", resp.Choices[0].Reasoning.Content)
 			require.Len(t, resp.Choices[0].ToolCalls, 1, "a call whose arguments did not finish is left out")
 			require.Equal(t, "call_1", resp.Choices[0].ToolCalls[0].ID)
 			require.Empty(t, resp.Choices[0].StopReason, "an answer that did not finish claims no stop reason")

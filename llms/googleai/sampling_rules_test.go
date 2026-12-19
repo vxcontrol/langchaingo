@@ -162,4 +162,9 @@ func TestAnEffortThatBecomesOrYieldsToABudgetIsReported(t *testing.T) {
 
 	_, warnings = generationConfigSent(t, "gemini-2.5-flash-lite", llms.WithReasoning(llms.ReasoningNone, 4096), llms.WithMaxTokens(16000))
 	assert.NotContains(t, warnings, "WithReasoning")
+
+	config, warnings = generationConfigSent(t, "gemini-4-carbon", llms.WithReasoning(llms.ReasoningHigh, 2048), llms.WithMaxTokens(16000))
+	assert.Equal(t, map[string]any{"includeThoughts": true, "thinkingLevel": "HIGH"}, config["thinkingConfig"])
+	assert.Equal(t, llms.WarningDrop, warnings["WithReasoning"].Kind)
+	assert.Equal(t, "2048 tokens", warnings["WithReasoning"].Asked)
 }
