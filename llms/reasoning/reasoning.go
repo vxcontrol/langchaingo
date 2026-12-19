@@ -12,9 +12,7 @@ import (
 const trimCharset = "\t\r\n "
 
 var (
-	reMatchStartReasoningContent = regexp.MustCompile(`(?s)^(.*?)<(think|thinking)>(.*?)$`)
-	reMatchEndReasoningContent   = regexp.MustCompile(`(?s)^(.*?)</(think|thinking)>(.*?)$`)
-	reMatchReasoningContent      = regexp.MustCompile(`(?s)^(.*?)<(think|thinking)>(.*?)</(?:think|thinking)>\s*(.*?)$`)
+	reMatchReasoningContent = regexp.MustCompile(`(?s)^(.*?)<(think|thinking)>(.*?)</(?:think|thinking)>\s*(.*?)$`)
 )
 
 type ContentReasoning struct {
@@ -139,17 +137,27 @@ const (
 )
 
 type ChunkContentSplitter interface {
+	// Split returns the text and the reasoning of chunk, holding back an end of it
+	// that may begin a tag.
 	Split(chunk string) (string, string)
+	// Flush returns what Split held back, at the end of the stream.
+	Flush() (string, string)
 	GetState() ChunkContentSplitterState
 }
 
 type chunkContentSplitter struct {
 	mx    sync.Mutex
 	state ChunkContentSplitterState
+	held  string
 }
 
 func NewChunkContentSplitter() ChunkContentSplitter {
 	return &chunkContentSplitter{}
+}
+
+var reasoningTags = map[ChunkContentSplitterState][]string{
+	ChunkContentSplitterStateText:      {"<think>", "<thinking>"},
+	ChunkContentSplitterStateReasoning: {"</think>", "</thinking>"},
 }
 
 func (c *chunkContentSplitter) Split(chunk string) (string, string) {
@@ -160,36 +168,66 @@ func (c *chunkContentSplitter) Split(chunk string) (string, string) {
 	c.mx.Lock()
 	defer c.mx.Unlock()
 
-	if c.state == ChunkContentSplitterStateReasoning {
-		matches := reMatchEndReasoningContent.FindStringSubmatch(chunk)
-		if len(matches) < 3 {
-			return "", chunk
+	var read [2]strings.Builder
+	rest := c.held + chunk
+	for {
+		at, size := firstTag(rest, reasoningTags[c.state])
+		if at < 0 {
+			break
 		}
+		read[c.state].WriteString(rest[:at])
+		rest = rest[at+size:]
+		if c.state == ChunkContentSplitterStateText {
+			c.state = ChunkContentSplitterStateReasoning
+		} else {
+			c.state = ChunkContentSplitterStateText
+		}
+	}
+	whole := len(rest) - begunTag(rest, reasoningTags[c.state])
+	read[c.state].WriteString(rest[:whole])
+	c.held = rest[whole:]
 
-		c.state = ChunkContentSplitterStateText
-		suffix := matches[1]
-		chunk = matches[3]
-		return chunk, suffix
+	return read[ChunkContentSplitterStateText].String(), read[ChunkContentSplitterStateReasoning].String()
+}
+
+func (c *chunkContentSplitter) Flush() (string, string) {
+	if c == nil {
+		return "", ""
 	}
 
-	matches := reMatchStartReasoningContent.FindStringSubmatch(chunk)
-	if len(matches) < 3 {
-		return chunk, ""
+	c.mx.Lock()
+	defer c.mx.Unlock()
+
+	held := c.held
+	c.held = ""
+	if c.state == ChunkContentSplitterStateReasoning {
+		return "", held
 	}
+	return held, ""
+}
 
-	c.state = ChunkContentSplitterStateReasoning
-	prefix := matches[1]
-	reasoning := matches[3]
-
-	matches = reMatchEndReasoningContent.FindStringSubmatch(reasoning)
-	if len(matches) < 3 {
-		return prefix, reasoning
+func firstTag(text string, tags []string) (at, size int) {
+	at = -1
+	for _, tag := range tags {
+		if i := strings.Index(text, tag); i >= 0 && (at < 0 || i < at) {
+			at, size = i, len(tag)
+		}
 	}
+	return at, size
+}
 
-	c.state = ChunkContentSplitterStateText
-	suffix := matches[1]
-	chunk = matches[3]
-	return prefix + " " + chunk, suffix
+// begunTag returns the length of the end of text that a tag may go on from.
+func begunTag(text string, tags []string) int {
+	from := strings.LastIndexByte(text, '<')
+	if from < 0 {
+		return 0
+	}
+	for _, tag := range tags {
+		if strings.HasPrefix(tag, text[from:]) {
+			return len(text) - from
+		}
+	}
+	return 0
 }
 
 func (c *chunkContentSplitter) GetState() ChunkContentSplitterState {

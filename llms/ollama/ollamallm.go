@@ -556,6 +556,10 @@ func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.Ca
 	splitter := reasoning.NewChunkContentSplitter()
 	fn := func(response api.ChatResponse) error {
 		textContent, reasoningContent := splitter.Split(response.Message.Content)
+		if response.Done {
+			text, thought := splitter.Flush()
+			textContent, reasoningContent = textContent+text, reasoningContent+thought
+		}
 		reasoningContent += response.Message.Thinking
 		if opts.StreamingFunc != nil {
 			reasoning := &reasoning.ContentReasoning{Content: reasoningContent}

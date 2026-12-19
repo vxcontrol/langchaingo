@@ -53,7 +53,7 @@ func TestChunkContentSplitter_SimpleTests(t *testing.T) {
 	// Text with thinking tag
 	splitter = NewChunkContentSplitter()
 	text, reasoning = splitter.Split("Hello <thinking>This is a reasoning step</thinking> world!")
-	assert.Equal(t, "Hello   world!", text)
+	assert.Equal(t, "Hello  world!", text)
 	assert.Equal(t, "This is a reasoning step", reasoning)
 	assert.Equal(t, ChunkContentSplitterStateText, splitter.GetState())
 
@@ -108,7 +108,7 @@ func TestBasicMultipleChunks(t *testing.T) {
 
 	// First segment
 	text1, reason1 = splitter.Split("Start <thinking>First</thinking> middle")
-	assert.Equal(t, "Start   middle", text1)
+	assert.Equal(t, "Start  middle", text1)
 	assert.Equal(t, "First", reason1)
 	assert.Equal(t, ChunkContentSplitterStateText, splitter.GetState())
 }
@@ -367,7 +367,7 @@ func TestStatefulChunkContentSplitting(t *testing.T) {
 
 	// 4. Send text with full tag in one chunk -> should process it and stay in Text
 	text, reasoning = splitter.Split("More text <thinking>Quick thought</thinking> and more")
-	assert.Equal(t, "More text   and more", text)
+	assert.Equal(t, "More text  and more", text)
 	assert.Equal(t, "Quick thought", reasoning)
 	assert.Equal(t, ChunkContentSplitterStateText, splitter.GetState())
 }
@@ -874,5 +874,34 @@ func TestIsReasoningModel(t *testing.T) { //nolint:funlen
 				t.Errorf("IsReasoningModel(%q) = %v, want %v", tt.model, result, tt.expected)
 			}
 		})
+	}
+}
+
+func TestAStreamSplitsTheSameWhereverItsChunksAreCut(t *testing.T) {
+	t.Parallel()
+
+	for source, want := range map[string][2]string{
+		"<think>plan</think>Paris":                         {"Paris", "plan"},
+		"Sure. <thinking>a < b, a <b</thinking>1 <2 <thin": {"Sure. 1 <2 <thin", "a < b, a <b"},
+		"<think>one</think>A<think>two</think>B":           {"AB", "onetwo"},
+		"<think>never closed </thin":                       {"", "never closed </thin"},
+		"no tags, only <the> text<":                        {"no tags, only <the> text<", ""},
+	} {
+		for size := 1; size <= len(source); size++ {
+			splitter := NewChunkContentSplitter()
+			var got [2]string
+			for rest := source; rest != ""; {
+				chunk := rest[:min(size, len(rest))]
+				rest = rest[len(chunk):]
+				text, thought := splitter.Split(chunk)
+				got[0], got[1] = got[0]+text, got[1]+thought
+			}
+			text, thought := splitter.Flush()
+			got[0], got[1] = got[0]+text, got[1]+thought
+			assert.Equal(t, want, got, "%q by %d bytes", source, size)
+
+			text, thought = splitter.Flush()
+			assert.Empty(t, text+thought, "a second flush has nothing left")
+		}
 	}
 }

@@ -6,7 +6,7 @@
 //  1. Streaming mode: Uses a stateful ChunkContentSplitter to process content chunks
 //     as they arrive, separating text from reasoning blocks marked with <think> or
 //     <thinking> tags. The splitter maintains state between calls to handle cases
-//     where reasoning blocks span multiple chunks.
+//     where reasoning blocks, or the tags themselves, span multiple chunks.
 //
 //  2. Complete content mode: Uses SplitContent function to separate reasoning content
 //     from a complete response, handling cases where the LLM backend hasn't explicitly
@@ -41,17 +41,9 @@
 //
 //	for chunk := range responseChunks {
 //	    text, reasoning := splitter.Split(chunk)
-//
-//	    if reasoning != "" {
-//	        // Process reasoning content (e.g., display as step-by-step thinking)
-//	        fmt.Println("Reasoning:", reasoning)
-//	    }
-//
-//	    if text != "" {
-//	        // Process regular text content
-//	        fmt.Println("Content:", text)
-//	    }
+//	    show(text, reasoning)
 //	}
+//	show(splitter.Flush()) // an end that looked like the beginning of a tag
 //
 // Example usage for complete content mode:
 //

@@ -1182,6 +1182,10 @@ DoStream:
 			}
 
 			content, reasoningContent := getChunkContent(choice, splitter)
+			if choice.FinishReason != "" {
+				text, thought := splitter.Flush()
+				content, reasoningContent = content+text, reasoningContent+thought
+			}
 			accum := accums[choice.Index]
 			accum.content.WriteString(content)
 			accum.reasoningContent.WriteString(reasoningContent)
@@ -1229,6 +1233,9 @@ DoStream:
 	}
 
 	for idx, accum := range accums {
+		text, thought := splitters[idx].Flush()
+		accum.content.WriteString(text)
+		accum.reasoningContent.WriteString(thought)
 		accum.flushInto(&response.Choices[idx].Message)
 	}
 
