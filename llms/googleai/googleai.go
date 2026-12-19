@@ -228,9 +228,10 @@ func (g *GoogleAI) GenerateContent(
 	} else {
 		response, err = g.generateFromMessages(ctx, opts.GetModel(), messages, config, &opts)
 	}
-	if response != nil {
-		response.Warnings = warn.List()
+	if response == nil {
+		return nil, warn.Explain(err)
 	}
+	response.Warnings = warn.List()
 	if err != nil {
 		return response, err
 	}
@@ -565,6 +566,10 @@ func (g *GoogleAI) generateStreamingContent(
 	}
 
 StreamEnd:
+	if !received && streamErr != nil {
+		return nil, streamErr
+	}
+
 	// Distribute Reasoning according to the rules:
 	// - If there are ToolCalls, attach Reasoning ONLY to the first one
 	// - If there are no ToolCalls, attach Reasoning to ContentChoice

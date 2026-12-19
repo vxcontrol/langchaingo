@@ -69,9 +69,10 @@ func (c *ConverseClient) CreateCompletionConverse(ctx context.Context, input *Co
 	} else if resp, err = c.handleNonStreamingResponse(ctx, converseInput); err == nil {
 		err = callWithWholeAnswer(ctx, input.StreamingFunc, resp)
 	}
-	if resp != nil {
-		resp.Warnings = warn.List()
+	if resp == nil {
+		return nil, warn.Explain(vendorRefusal(err, origins))
 	}
+	resp.Warnings = warn.List()
 	if err != nil {
 		return resp, vendorRefusal(err, origins)
 	}

@@ -379,12 +379,12 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 		// The closing callback is emitted once by GenerateContent's deferred handler.
 		wrapped := fmt.Errorf("anthropic: failed to create message: %w", vendorRefusal(err, origins))
 		if result == nil {
-			return nil, wrapped
+			return nil, warn.Explain(wrapped)
 		}
 		result.DropUnfinishedToolUses()
 		partial, buildErr := processAnthropicResponse(result, model, warn)
 		if buildErr != nil {
-			return nil, wrapped
+			return nil, warn.Explain(wrapped)
 		}
 		if truncated := llms.CheckTruncation(partial, *opts); truncated != nil {
 			return partial, errors.Join(wrapped, truncated)

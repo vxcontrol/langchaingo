@@ -136,7 +136,7 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	if err != nil {
 		err = vendorRefusal(err)
 		if result == nil || len(result.Choices) == 0 {
-			return nil, err
+			return nil, warn.Explain(err)
 		}
 		return o.partialWithTruncation(result, warn, opts, err)
 	}

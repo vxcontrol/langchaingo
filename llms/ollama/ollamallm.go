@@ -203,7 +203,7 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	if err != nil {
 		partial := o.createContentResponse(resp)
 		if len(partial.Choices) == 0 || isEmptyChoice(partial.Choices[0]) {
-			return nil, err
+			return nil, warn.Explain(err)
 		}
 		partial.Warnings = warn.List()
 		return partial, err

@@ -48,10 +48,11 @@ type exchange struct {
 }
 
 type wire struct {
-	turn   string
-	shape  string
-	show   string
-	models func(*http.Request) (*http.Response, error)
+	turn    string
+	shape   string
+	show    string
+	models  func(*http.Request) (*http.Response, error)
+	refuses func(*http.Request) (*http.Response, error)
 
 	mu      sync.Mutex
 	sent    []exchange
@@ -129,6 +130,10 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	w.mu.Unlock()
 	if api == "" && w.models != nil && !strings.HasSuffix(req.URL.Path, "/api/show") {
 		return w.models(req)
+	}
+
+	if api != "" && w.refuses != nil {
+		return w.refuses(req)
 	}
 
 	out := req.Clone(req.Context())

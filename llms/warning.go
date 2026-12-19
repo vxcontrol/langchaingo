@@ -2,6 +2,7 @@ package llms
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -350,6 +351,32 @@ func (w *Warnings) ClampClaudeTemperature(model string, temperature *float64) *f
 		Reason: "Claude takes a temperature from 0 to 1",
 	})
 	return &clamped
+}
+
+type refusedRequest struct {
+	error
+	warnings []Warning
+}
+
+func (e *refusedRequest) Unwrap() error { return e.error }
+
+// Explain attaches the warnings to the error of a call that returned no answer to
+// carry them; WarningsOf reads them back.
+func (w *Warnings) Explain(err error) error {
+	if err == nil || len(w.List()) == 0 {
+		return err
+	}
+	return &refusedRequest{err, w.List()}
+}
+
+// WarningsOf returns what a door changed in the request that err answers. It is
+// empty when the call returned an answer: ContentResponse.Warnings holds them then.
+func WarningsOf(err error) []Warning {
+	var refused *refusedRequest
+	if errors.As(err, &refused) {
+		return refused.warnings
+	}
+	return nil
 }
 
 func (w *Warnings) List() []Warning {
