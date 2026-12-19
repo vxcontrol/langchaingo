@@ -241,3 +241,24 @@ func TestACallUnderFinishReasonStopIsNoFinalJSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, resp.Choices[0].ToolCalls, 1)
 }
+
+func TestAnOlderFunctionCallIsJoinedFromItsChunks(t *testing.T) {
+	t.Parallel()
+
+	resp, err := answerTo(t, `data:{"choices":[{"index":0,"delta":{"function_call":{"name":"lookup","arguments":"{\"city\":"}}}]}`+"\n\n"+
+		`data:{"choices":[{"index":0,"delta":{"function_call":{"arguments":"\"Paris\"}"}},"finish_reason":"function_call"}]}`+"\n\n",
+		llms.WithStreamingFunc(new(heardStream).hear))
+
+	require.NoError(t, err)
+	assert.Equal(t, &llms.FunctionCall{Name: "lookup", Arguments: `{"city":"Paris"}`}, resp.Choices[0].FuncCall)
+}
+
+func TestAFinishReasonOfNullEndsNothing(t *testing.T) {
+	t.Parallel()
+
+	resp, err := answerTo(t, `data: {"choices":[{"index":0,"delta":{"content":"sixty"},"finish_reason":"null"}]}`+"\n\n",
+		llms.WithStreamingFunc(new(heardStream).hear))
+
+	require.ErrorIs(t, err, llms.ErrIncompleteStream)
+	assert.Equal(t, "sixty", resp.Choices[0].Content)
+}

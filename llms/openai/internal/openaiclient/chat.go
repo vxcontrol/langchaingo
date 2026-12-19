@@ -1503,10 +1503,7 @@ func updateToolCall(message *ChatMessage, delta *StreamedToolCall, nameCache map
 // withMoreArguments adds a chunk of a provider that names the call in each of them:
 // some send the next piece, others all the arguments so far or the whole call again.
 func withMoreArguments(arrived, chunk string) string {
-	switch {
-	case chunk == "":
-		return arrived
-	case strings.HasPrefix(chunk, arrived), json.Valid([]byte(arrived)):
+	if strings.HasPrefix(chunk, arrived) {
 		return chunk
 	}
 	return arrived + chunk

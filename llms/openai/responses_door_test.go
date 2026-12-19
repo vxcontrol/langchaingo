@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/openai/internal/openaiclient"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
@@ -784,5 +785,131 @@ func TestServedByOpenAIIsWhereAToolTurnWithReasoningGoesToResponses(t *testing.T
 		require.Equal(t, served, ServedByOpenAI(baseURL), baseURL)
 		path, _ := routedCall(t, baseURL, "gpt-6-luna", llms.WithTools([]llms.Tool{astraTool()}))
 		require.Equal(t, served, strings.HasSuffix(path, "/responses"), "%q sent the tool turn to %s", baseURL, path)
+	}
+}
+
+func TestTheResponsesRequestCarriesWhatTheChatRequestWould(t *testing.T) {
+	t.Parallel()
+
+	strict := astraTool()
+	strict.Function.Strict = true
+	for name, tc := range map[string]struct {
+		client []Option
+		opts   []llms.CallOption
+		field  string
+		want   any
+	}{
+		"JSON mode": {
+			opts: []llms.CallOption{lookupTool, llms.WithJSONMode()}, field: "text",
+			want: map[string]any{"format": map[string]any{"type": "json_object"}},
+		},
+		"a function given the older way": {
+			opts: []llms.CallOption{llms.WithFunctions([]llms.FunctionDefinition{*astraTool().Function})}, field: "tools",
+			want: []any{map[string]any{
+				"type": "function", "name": "lookup", "strict": false,
+				"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
+			}},
+		},
+		"a strict tool": {
+			opts: []llms.CallOption{llms.WithTools([]llms.Tool{strict})}, field: "tools",
+			want: []any{map[string]any{
+				"type": "function", "name": "lookup", "strict": true,
+				"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
+			}},
+		},
+		"an effort of the reasoning object": {
+			client: []Option{WithModernReasoningFormat()},
+			opts:   []llms.CallOption{lookupTool, llms.WithReasoning(llms.ReasoningHigh, 0)}, field: "reasoning",
+			want: map[string]any{"effort": "high"},
+		},
+		"a limit of the older field": {
+			opts: []llms.CallOption{lookupTool, llms.WithMaxTokens(128), WithLegacyMaxTokensField()}, field: "max_output_tokens",
+			want: float64(128),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			doer := &bodyDoer{}
+			llm := newUnitLLM(t, append(tc.client, WithModel("gpt-6-luna"), WithHTTPClient(doer))...)
+			_, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, tc.opts...)
+			require.NoError(t, err)
+
+			require.Equal(t, "/v1/responses", doer.path)
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(doer.body, &body))
+			require.Equal(t, tc.want, body[tc.field])
+		})
+	}
+}
+
+func TestTheResponsesRequestNamesEveryFieldItLacks(t *testing.T) {
+	t.Parallel()
+
+	llm := newUnitLLM(t, WithModel("gpt-5.6-cyber"), WithHTTPClient(&bodyDoer{}))
+	resp, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+		llms.WithReasoningDisabled(), llms.WithFrequencyPenalty(0.5), llms.WithPresencePenalty(0.4),
+		llms.WithLogProbs(true), llms.WithWebSearch(&llms.WebSearchOptions{SearchContextSize: "low"}))
+	require.NoError(t, err)
+
+	dropped := map[string]string{}
+	for _, w := range resp.Warnings {
+		if w.Kind == llms.WarningDrop {
+			dropped[w.Option] = w.Asked
+		}
+	}
+	require.Equal(t, map[string]string{
+		"WithFrequencyPenalty": "0.5", "WithPresencePenalty": "0.4", "WithLogProbs": "true", "WithWebSearchOptions": "set",
+	}, dropped)
+}
+
+func TestResponsesTakesTheTurnsChatCompletionsTakes(t *testing.T) {
+	t.Parallel()
+
+	input, err := responsesInput([]llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeGeneric, "hi"),
+		{Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{llms.BinaryPart("IMAGE/PNG", []byte("png"))}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []any{
+		openaiclient.ResponsesMessage{Type: "message", Role: RoleUser, Content: "hi"},
+		openaiclient.ResponsesMessage{Type: "message", Role: RoleUser, Content: []openaiclient.ResponsesInputPart{
+			{Type: "input_image", ImageURL: "data:IMAGE/PNG;base64,cG5n"},
+		}},
+	}, input)
+
+	_, err = responsesInput([]llms.MessageContent{{Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{
+		llms.TextPart("hi"), llms.ToolCall{ID: "c1", FunctionCall: &llms.FunctionCall{Name: "lookup"}},
+	}}})
+	require.ErrorIs(t, err, ErrUnsupportedContentType)
+}
+
+func TestAThoughtGoesBackAfterTheCallItFollowed(t *testing.T) {
+	t.Parallel()
+
+	thought := func(id string, after int) *reasoning.ContentReasoning {
+		return reasoning.FromBlocks([]reasoning.Block{{ID: id, Redacted: []byte("enc"), AfterToolCalls: after}})
+	}
+	call := func(id string) llms.ToolCall {
+		return llms.ToolCall{ID: id, Type: "function", FunctionCall: &llms.FunctionCall{Name: "lookup", Arguments: "{}"}}
+	}
+	for name, tc := range map[string]struct {
+		parts []llms.ContentPart
+		want  []string
+	}{
+		"between two calls":          {[]llms.ContentPart{llms.TextContent{Reasoning: thought("rs", 1)}, call("a"), call("b")}, []string{"a", "rs", "b"}},
+		"after more calls than went": {[]llms.ContentPart{llms.TextContent{Reasoning: thought("rs", 2)}, call("a")}, []string{"a", "rs"}},
+	} {
+		var order []string
+		for _, item := range assistantItems(llms.MessageContent{Role: llms.ChatMessageTypeAI, Parts: tc.parts}) {
+			switch item := item.(type) {
+			case openaiclient.ResponsesFunctionCall:
+				order = append(order, item.CallID)
+			case openaiclient.ResponsesReasoningItem:
+				order = append(order, item.ID)
+			}
+		}
+		require.Equal(t, tc.want, order, name)
 	}
 }
