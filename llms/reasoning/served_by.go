@@ -100,6 +100,11 @@ func OnOpenRouter(route string) bool {
 	return routed
 }
 
+// reasonsOnOpenRouter covers the models whose reasoning other hosts do not document.
+func reasonsOnOpenRouter(model string) bool {
+	return OnOpenRouter(model) && (namesFamily(model, "qwen4-") || namesFamily(model, "mistral-5-"))
+}
+
 // RouteOn returns the name the tables read for a model sent to host.
 func RouteOn(model, host string) string {
 	if host != "openrouter.ai" {

@@ -311,10 +311,7 @@ func UsesLegacyMaxTokens(model, host string) bool {
 // reasoning_effort field. A door that refuses it fails the whole request, so such
 // a model also has no way to spell "off": the disable token rides on this field.
 func AcceptsEffortWire(model string) bool {
-	if OnOpenRouter(model) {
-		return IsReasoningModel(model)
-	}
-	if DashScopeQwen4(model) {
+	if DashScopeQwen4(model) || reasonsOnOpenRouter(model) {
 		return true
 	}
 	for _, form := range modelSpellings(model) {
@@ -348,9 +345,6 @@ func AcceptsEffortWire(model string) bool {
 // TakesNoThinkingDepth reports whether the model's own door takes neither a
 // thinking budget nor an effort level.
 func TakesNoThinkingDepth(model string) bool {
-	if OnOpenRouter(model) {
-		return false
-	}
 	if DashScopeTakesThinkingBudget(model) {
 		return false
 	}

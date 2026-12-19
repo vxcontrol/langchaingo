@@ -710,9 +710,6 @@ func (o *LLM) clampEffort(
 	model string, opts llms.CallOptions, caps reasoning.OpenAIReasoningCaps, responses bool,
 ) llms.ReasoningEffort {
 	effort := caps.ClampEffort(string(opts.Reasoning.GetEffort(opts.GetMaxTokens())))
-	if o.onOpenRouter(model) {
-		return llms.ReasoningEffort(effort)
-	}
 	if !responses {
 		effort = reasoning.OpenAIChatEffort(model, effort)
 	}
@@ -726,9 +723,6 @@ func (o *LLM) effortsFor(model string, rules *vendorRules) (bool, reasoning.Open
 	route := reasoning.RouteOn(model, o.host)
 	accepts := reasoning.AcceptsEffortWire(route)
 	caps := reasoning.OpenAIReasoningCapsFor(route)
-	if o.onOpenRouter(model) {
-		caps = reasoning.OpenAIReasoningCaps{}
-	}
 	if reasoning.ServedByMistral(model) && !o.reachesMistral(model) {
 		caps = reasoning.OpenAIReasoningCaps{}
 	}
@@ -826,7 +820,7 @@ func (o *LLM) budgetHasNoField(model string, opts llms.CallOptions) bool {
 	if !opts.Reasoning.HasExplicitTokens() || o.client.ModernReasoningFormat && o.client.UseReasoningMaxTokens {
 		return false
 	}
-	return reasoning.TakesNoThinkingDepth(reasoning.RouteOn(model, o.host))
+	return reasoning.TakesNoThinkingDepth(model)
 }
 
 func (o *LLM) sendsClaudeBudget(model string, opts llms.CallOptions) bool {

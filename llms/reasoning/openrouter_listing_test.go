@@ -3,6 +3,7 @@ package reasoning
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,29 +13,19 @@ import (
 func TestThinkingStaysOnWhereOpenRoutersCatalogueSaysMandatory(t *testing.T) {
 	t.Parallel()
 
-	const (
-		variant = "the GPT table reads the variant as its model"
-		unruled = "no table covers the family, so none goes out and OpenRouter answers 400"
-	)
-	differs := map[string]string{
-		"mistralai/mistral-large-4-0":      "Mistral answers none with 400 although the catalogue lists it",
-		"openai/gpt-5.1-codex":             variant,
-		"openai/gpt-5.1-codex-max":         variant,
-		"openai/gpt-5.1-codex-mini":        variant,
-		"openai/gpt-5.2-codex":             variant,
-		"openai/gpt-5.6-luna-pro":          variant,
-		"openai/gpt-5.6-sol-pro":           variant,
-		"openai/gpt-5.6-terra-pro":         variant,
-		"openai/gpt-6.1-terra-pro":         variant,
-		"meta/muse-spark-1.1":              unruled,
-		"meta/muse-spark-1.2":              unruled,
-		"meta/muse-spark-1.3":              unruled,
-		"meta/muse-spark-open":             unruled,
-		"perplexity/sonar-deep-research":   unruled,
-		"perplexity/sonar-pro-search":      unruled,
-		"perplexity/sonar-reasoning-pro":   unruled,
-		"thinkingmachines/inkling-2-small": unruled,
+	variantsReadAsTheirModel := []string{
+		"openai/gpt-5.1-codex", "openai/gpt-5.1-codex-max", "openai/gpt-5.1-codex-mini", "openai/gpt-5.2-codex",
+		"openai/gpt-5.6-luna-pro", "openai/gpt-5.6-sol-pro", "openai/gpt-5.6-terra-pro", "openai/gpt-6.1-terra-pro",
 	}
+	familiesNoTableCovers := []string{
+		"google/gemini-omni-1.1-flash", "google/gemini-omni-1.2-flash", "liquid/lfm-3-1.7b", "meta/muse-ember",
+		"meta/muse-ember-1.1", "meta/muse-glimmer-30b", "meta/muse-spark-1.1", "meta/muse-spark-1.2", "meta/muse-spark-1.3",
+		"meta/muse-spark-open", "meta/muse-wonder", "perplexity/sonar-deep-research", "perplexity/sonar-pro-search",
+		"perplexity/sonar-reasoning-pro", "reflection/beam-1.0-501b-a23b", "sakana/fugu-max", "stepfun/step-5",
+		"thinkingmachines/inkling-2-small",
+	}
+	noneAnswers400ThoughListed := []string{"mistralai/mistral-large-4-0"}
+	differs := slices.Concat(variantsReadAsTheirModel, familiesNoTableCovers, noneAnswers400ThoughListed)
 
 	raw, err := os.ReadFile("testdata/openrouter_models.json")
 	require.NoError(t, err)
@@ -46,12 +37,7 @@ func TestThinkingStaysOnWhereOpenRoutersCatalogueSaysMandatory(t *testing.T) {
 	require.NotEmpty(t, catalogue)
 
 	for _, model := range catalogue {
-		name := "openrouter/" + model.ID
-		if !IsReasoningModel(name) {
-			continue
-		}
-		agrees := (ResolveOff(name, ProviderOpenAI) == OffUnsupported) == model.Mandatory
-		reason, listed := differs[model.ID]
-		assert.Equal(t, listed, !agrees, "%s: mandatory %v, %s", model.ID, model.Mandatory, reason)
+		staysOn := ResolveOff("openrouter/"+model.ID, ProviderOpenAI) == OffUnsupported
+		assert.Equal(t, slices.Contains(differs, model.ID), staysOn != model.Mandatory, "%s: mandatory %v", model.ID, model.Mandatory)
 	}
 }
