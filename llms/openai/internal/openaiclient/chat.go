@@ -1462,8 +1462,7 @@ func updateToolCall(message *ChatMessage, delta *StreamedToolCall, nameCache map
 
 	switch {
 	case delta.ID != "" && delta.Function.Name != "" && toolCall.ID == delta.ID:
-		// The provider names the call in every chunk of it.
-		toolCall.Function.Arguments += delta.Function.Arguments
+		toolCall.Function.Arguments = withMoreArguments(toolCall.Function.Arguments, delta.Function.Arguments)
 	case delta.ID != "" && delta.Function.Name != "":
 		// Identifying chunk: set fields (Type optional) and start arguments.
 		toolCall.ID = delta.ID
@@ -1491,6 +1490,18 @@ func updateToolCall(message *ChatMessage, delta *StreamedToolCall, nameCache map
 			delta.Function.Name = cachedName
 		}
 	}
+}
+
+// withMoreArguments adds a chunk of a provider that names the call in each of them:
+// some send the next piece, others all the arguments so far or the whole call again.
+func withMoreArguments(arrived, chunk string) string {
+	switch {
+	case chunk == "":
+		return arrived
+	case strings.HasPrefix(chunk, arrived), json.Valid([]byte(arrived)):
+		return chunk
+	}
+	return arrived + chunk
 }
 
 func dropUnfinishedToolCalls(response *ChatCompletionResponse) {

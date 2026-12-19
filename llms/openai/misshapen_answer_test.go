@@ -148,25 +148,32 @@ data: [DONE]
 func TestACallNamedInEveryChunkKeepsItsArguments(t *testing.T) {
 	t.Parallel()
 
-	for name, index := range map[string]string{"numbered": `"index":0,`, "not numbered": ""} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	for numbering, index := range map[string]string{"numbered": `"index":0,`, "not numbered": ""} {
+		for manner, chunks := range map[string][]string{
+			"piece by piece":       {`{\"city\":`, `\"Paris\"`, `}`, ``},
+			"all of it so far":     {`{\"ci`, `{\"city\":\"Pa`, `{\"city\":\"Paris\"}`},
+			"the whole call twice": {`{\"city\":\"Paris\"}`, `{\"city\":\"Paris\"}`},
+		} {
+			t.Run(numbering+" "+manner, func(t *testing.T) {
+				t.Parallel()
 
-			body := ""
-			for _, arguments := range []string{`{\"city\":`, `\"Paris\"`, `}`} {
-				body += `data: {"choices":[{"index":0,"delta":{"tool_calls":[{` + index +
-					`"id":"c1","type":"function","function":{"name":"lookup","arguments":"` + arguments + `"}}]}}]}` + "\n\n"
-			}
-			body += `data: {"choices":[{"index":0,"delta":{"tool_calls":[{` + strings.Replace(index, "0", "1", 1) +
-				`"id":"c2","type":"function","function":{"name":"lookup","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}` + "\n\ndata: [DONE]\n\n"
-			var heard heardStream
-			resp, err := answerTo(t, body, llms.WithStreamingFunc(heard.hear))
+				body := ""
+				for _, arguments := range chunks {
+					body += `data: {"choices":[{"index":0,"delta":{"tool_calls":[{` + index +
+						`"id":"c1","type":"function","function":{"name":"lookup","arguments":"` + arguments + `"}}]}}]}` + "\n\n"
+				}
+				body += `data: {"choices":[{"index":0,"delta":{"tool_calls":[{` + strings.Replace(index, "0", "1", 1) +
+					`"id":"c2","type":"function","function":{"name":"lookup","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}` +
+					"\n\ndata: [DONE]\n\n"
+				var heard heardStream
+				resp, err := answerTo(t, body, llms.WithStreamingFunc(heard.hear))
 
-			require.NoError(t, err)
-			require.Len(t, resp.Choices[0].ToolCalls, 2)
-			assert.Equal(t, `{"city":"Paris"}`, resp.Choices[0].ToolCalls[0].FunctionCall.Arguments)
-			assert.Equal(t, `{}`, resp.Choices[0].ToolCalls[1].FunctionCall.Arguments)
-		})
+				require.NoError(t, err)
+				require.Len(t, resp.Choices[0].ToolCalls, 2)
+				assert.Equal(t, `{"city":"Paris"}`, resp.Choices[0].ToolCalls[0].FunctionCall.Arguments)
+				assert.Equal(t, `{}`, resp.Choices[0].ToolCalls[1].FunctionCall.Arguments)
+			})
+		}
 	}
 }
 
