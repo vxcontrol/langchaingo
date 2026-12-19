@@ -198,6 +198,19 @@ func TestRequireWithinLimitsCountsWhatTheVendorsDocument(t *testing.T) {
 			`{"$ref":"#/$defs/node","$defs":{"node":{` + closed + `,"properties":{"next":{"$ref":"#/$defs/node"}}}}}`, 1, 0,
 		},
 		{
+			"a definition whose name is escaped in the pointer",
+			`{` + closed + `,"$defs":{"a/b~c":{` + closed + `,"properties":{"x":{"type":"string"}}}},"properties":{"y":{"$ref":"#/$defs/a~1b~0c"}},"required":["y"]}`, 1, 0,
+		},
+		{
+			"a union behind a chain of references",
+			`{` + closed + `,"$defs":{"maybe":{"type":["string","null"]},"alias":{"$ref":"#/$defs/maybe"}},` +
+				`"properties":{"a":{"$ref":"#/$defs/maybe"},"b":{"$ref":"#/$defs/alias"}},"required":["a","b"]}`, 0, 2,
+		},
+		{
+			"a property whose definitions refer to each other",
+			`{` + closed + `,"$defs":{"a":{"$ref":"#/$defs/b"},"b":{"$ref":"#/$defs/a"}},"properties":{"x":{"$ref":"#/$defs/a"}},"required":["x"]}`, 0, 0,
+		},
+		{
 			"a definition nothing refers to is not part of the answer",
 			`{` + closed + `,"$defs":{"unused":{` + closed + `,"properties":{"a":{"type":"string"}}}},"properties":{}}`, 0, 0,
 		},

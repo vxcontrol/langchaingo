@@ -59,6 +59,15 @@ func TestAFieldTheVendorRefusesStaysOffTheWireAndIsReported(t *testing.T) {
 	}
 }
 
+func TestAZeroTemperatureTheVendorRefusesIsReported(t *testing.T) {
+	t.Parallel()
+
+	body, warnings := hostCall(t, mistralHostURL, "mistral-5-flash", llms.WithTemperature(0), llms.WithFrequencyPenalty(0))
+	assert.NotContains(t, body, "temperature")
+	assert.Equal(t, "0", warnings["WithTemperature"].Asked)
+	assert.NotContains(t, warnings, "WithFrequencyPenalty")
+}
+
 func TestTheSeedTravelsUnderTheNameTheVendorGivesIt(t *testing.T) {
 	t.Parallel()
 

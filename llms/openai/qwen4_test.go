@@ -18,7 +18,7 @@ func TestQwen4Thinking(t *testing.T) {
 		{modelStudioBaseURL, ""}, {qwenCloudBaseURL, ""},
 		{privateGatewayBaseURL, "dashscope/"}, {privateGatewayBaseURL, "qwen_cloud/"},
 	} {
-		for _, id := range []string{"qwen4-max", "qwen4-35b-a3b"} {
+		for _, id := range []string{"qwen4-max", "qwen4-35b-a3b", "qwen4-max-2026-11-16", "qwen4-max-latest"} {
 			model := at.prefix + id
 			t.Run(at.baseURL+"/"+model, func(t *testing.T) {
 				body, warnings := hostCall(t, at.baseURL, model, llms.WithJSONMode())

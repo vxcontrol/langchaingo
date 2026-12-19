@@ -1012,6 +1012,7 @@ func parseChatResponse(body io.Reader) (*ChatCompletionResponse, error) {
 const (
 	initialStreamBuffer = 64 * 1024
 	maxStreamLine       = 8 * 1024 * 1024
+	maxStreamIndex      = 1023
 )
 
 func parseStreamingChatResponse(
@@ -1153,7 +1154,7 @@ DoStream:
 		}
 
 		for _, choice := range streamResponse.Choices {
-			if choice.Index < 0 {
+			if choice.Index < 0 || choice.Index > maxStreamIndex {
 				streamErr = fmt.Errorf("%w: invalid choice index %d", llms.ErrStreamFailed, choice.Index)
 				break DoStream
 			}
@@ -1205,7 +1206,10 @@ DoStream:
 			}
 
 			for _, toolCall := range choice.Delta.ToolCalls {
-				if toolCall.Index != nil && *toolCall.Index < 0 {
+				if toolCall == nil {
+					continue
+				}
+				if toolCall.Index != nil && (*toolCall.Index < 0 || *toolCall.Index > maxStreamIndex) {
 					streamErr = fmt.Errorf("%w: invalid tool call index %d", llms.ErrStreamFailed, *toolCall.Index)
 					break DoStream
 				}

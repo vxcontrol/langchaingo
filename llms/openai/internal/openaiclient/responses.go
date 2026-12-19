@@ -149,8 +149,11 @@ type ResponsesUsage struct {
 }
 
 func (r *ResponsesResponse) providerError() error {
-	if r.Error != nil {
+	switch {
+	case r.Error != nil:
 		return r.Error.asError()
+	case r.Status == "failed":
+		return (&providerError{Message: "the response failed without a reason"}).asError()
 	}
 	return nil
 }
@@ -258,12 +261,13 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 	if final == nil {
 		return arrived.partial(), streamend.Incomplete(ctx, scanner.Err())
 	}
-	if final.Error != nil {
+	err := final.providerError()
+	if err != nil {
 		if partial := arrived.partial(); partial != nil {
 			final.Output = partial.Output
 		}
 	}
-	return final, final.providerError()
+	return final, err
 }
 
 type streamedOutput struct {
@@ -373,7 +377,7 @@ func (r *ResponsesResponse) ChatResponse() *ChatCompletionResponse {
 
 	finish := FinishReasonStop
 	switch {
-	case r.Status == "in_progress" || r.Error != nil:
+	case r.Status == "in_progress" || r.Status == "failed" || r.Error != nil:
 		finish = ""
 	case r.IncompleteDetails != nil && r.IncompleteDetails.Reason == "max_output_tokens":
 		finish = FinishReasonLength

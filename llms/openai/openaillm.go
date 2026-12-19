@@ -561,7 +561,7 @@ func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host strin
 		addNonZeroIntChange(warn, "WithTopK", model, "the vendor's API has no top_k field", req.TopK, nil)
 		req.TopK = nil
 	}
-	refusesN := reasoning.OpenAIRejectsN(model)
+	refusesN := reasoning.OpenAIRejectsN(model) || reasoning.FixesSampling(model, host)
 	if req.N != nil && (refusesN || reasoning.ServedByDeepSeek(model, host) || openAIChat && *req.N == 1) {
 		if *req.N > 1 {
 			reason := "the vendor's API has no n field"
@@ -591,9 +591,11 @@ func dropRefusedFields(req *openaiclient.ChatRequest, fields []string, model str
 	for _, field := range fields {
 		switch field {
 		case "temperature":
-			dropFloat("WithTemperature", &req.Temperature)
+			warn.AddFloatChange("WithTemperature", model, reason, req.Temperature, nil)
+			req.Temperature = nil
 		case "top_p":
-			dropFloat("WithTopP", &req.TopP)
+			warn.AddFloatChange("WithTopP", model, reason, req.TopP, nil)
+			req.TopP = nil
 		case "min_p":
 			dropFloat("WithMinP", &req.MinP)
 		case "repetition_penalty":

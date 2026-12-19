@@ -110,7 +110,7 @@ func RequireWithinLimits(schema json.RawMessage, limits Limits) error {
 	if err := json.Unmarshal(schema, &root); err != nil {
 		return fmt.Errorf("%w: %w", llms.ErrStructuredOutputConfig, err)
 	}
-	count := propertyCount{root: root}
+	count := propertyCount{root: root, counted: map[string]bool{}}
 	count.add(root)
 	exceeds := func(kind string, n, limit int) error {
 		return fmt.Errorf("%w: the schema has %d %s properties, %s takes at most %d",
@@ -127,6 +127,7 @@ func RequireWithinLimits(schema json.RawMessage, limits Limits) error {
 
 type propertyCount struct {
 	root                 map[string]any
+	counted              map[string]bool
 	optional, unionTyped int
 }
 
@@ -143,7 +144,7 @@ func (c *propertyCount) add(node any) {
 			if !slices.Contains(required, any(name)) {
 				c.optional++
 			}
-			if typedAsUnion(property) {
+			if c.typedAsUnion(property) {
 				c.unionTyped++
 			}
 			c.add(property)
@@ -151,25 +152,36 @@ func (c *propertyCount) add(node any) {
 		for _, keyword := range []string{"items", "anyOf", "allOf"} {
 			c.add(node[keyword])
 		}
-		c.add(c.takeDefinition(node["$ref"]))
+		if pointer, _ := node["$ref"].(string); !c.counted[pointer] {
+			c.counted[pointer] = true
+			c.add(c.definition(pointer))
+		}
 	}
 }
 
-func typedAsUnion(property any) bool {
-	schema, _ := property.(map[string]any)
-	_, typeArray := schema["type"].([]any)
-	_, anyOf := schema["anyOf"]
-	return typeArray || anyOf
+func (c *propertyCount) typedAsUnion(property any) bool {
+	followed := map[string]bool{}
+	for {
+		schema, _ := property.(map[string]any)
+		_, typeArray := schema["type"].([]any)
+		_, anyOf := schema["anyOf"]
+		if typeArray || anyOf {
+			return true
+		}
+		pointer, _ := schema["$ref"].(string)
+		if pointer == "" || followed[pointer] {
+			return false
+		}
+		followed[pointer] = true
+		property = c.definition(pointer)
+	}
 }
 
-func (c *propertyCount) takeDefinition(ref any) any {
-	pointer, _ := ref.(string)
+func (c *propertyCount) definition(pointer string) any {
 	for _, group := range []string{"$defs", "definitions"} {
 		if name, ok := strings.CutPrefix(pointer, "#/"+group+"/"); ok {
 			definitions, _ := c.root[group].(map[string]any)
-			definition := definitions[name]
-			delete(definitions, name)
-			return definition
+			return definitions[strings.NewReplacer("~1", "/", "~0", "~").Replace(name)]
 		}
 	}
 	return nil

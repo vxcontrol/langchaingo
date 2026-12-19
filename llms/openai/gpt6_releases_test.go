@@ -16,6 +16,7 @@ func TestOpenAIChatChoices(t *testing.T) {
 		{"https://openrouter.ai/api/v1", "openai/gpt-6.2-sol"},
 		{"https://tenant.openai.azure.com", "gpt-6.2-astra"},
 		{"http://litellm.internal/v1", "openai/gpt-6.3-astra"},
+		{"https://api.moonshot.ai/v1", "kimi-k3.1-pro"},
 	} {
 		body, warnings := hostCall(t, at.baseURL, at.model, llms.WithN(1))
 		assert.NotContains(t, body, "n", at.baseURL)

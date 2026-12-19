@@ -52,7 +52,7 @@ func dashScopeTakesNoJSONSchema(route string) bool {
 	if dashScopeDeepSeekV41Flash(name) || name == "deepseek-v4-pro" {
 		return false
 	}
-	if !ok || !strings.HasPrefix(name, "qwen") || name == "qwen4-35b-a3b" {
+	if !ok || !strings.HasPrefix(name, "qwen") || hasGeneration(name, "qwen4-35b-a3b") {
 		return true
 	}
 	for _, family := range []string{"qwen3.7-plus", "qwen3.7-flash", "qwen3.7-max", "qwen3.8-max", "qwen3.8-flash", "qwen4-max"} {
@@ -131,7 +131,7 @@ func DashScopeQwen4(route string) bool {
 		return false
 	}
 	name = inheritedOrSelf(name)
-	return name == "qwen4-max" || name == "qwen4-35b-a3b"
+	return hasGeneration(name, "qwen4-max") || hasGeneration(name, "qwen4-35b-a3b")
 }
 
 func dashScopeSpelling(model string) string {

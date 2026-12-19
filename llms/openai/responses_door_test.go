@@ -500,10 +500,11 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 			`data: {"type":"response.output_item.done","output_index":1,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"lookup","arguments":"{\"host\":\"A\"}"}}` + "\n\n"
 		cutCall = "event: response.function_call_arguments.delta\n" +
 			`data: {"type":"response.function_call_arguments.delta","item_id":"fc_2","output_index":2,"delta":"{\"host\":\"B"}` + "\n\n"
-		failure  = "event: error\n" + `data: {"type":"error","code":"server_error","message":"overloaded"}` + "\n\n"
-		failed   = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[]}}` + "\n\n"
-		stub     = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[{"type":"reasoning","id":"rs_1","summary":[]}]}}` + "\n\n"
-		finished = "event: response.output_text.delta\n" +
+		failure       = "event: error\n" + `data: {"type":"error","code":"server_error","message":"overloaded"}` + "\n\n"
+		failed        = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[]}}` + "\n\n"
+		stub          = `data: {"type":"response.failed","response":{"status":"failed","error":{"message":"overloaded"},"output":[{"type":"reasoning","id":"rs_1","summary":[]}]}}` + "\n\n"
+		silentFailure = `data: {"type":"response.failed","response":{"status":"failed","error":null,"output":[]}}` + "\n\n"
+		finished      = "event: response.output_text.delta\n" +
 			`data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Checking both"}` + "\n\n" +
 			"event: response.output_item.done\n" +
 			`data: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Checking both hosts."}]}}` + "\n\n"
@@ -517,6 +518,7 @@ func TestAResponsesStreamThatEndsEarlyReturnsWhatArrivedWithTheError(t *testing.
 		"an error event inside the stream":    {stream: text + call + cutCall + failure, want: llms.ErrStreamFailed},
 		"a failed response with empty output": {stream: text + call + failed, want: llms.ErrStreamFailed},
 		"a failed response with a stub":       {stream: text + call + stub, want: llms.ErrStreamFailed},
+		"a failed response without a reason":  {stream: text + call + silentFailure, want: llms.ErrStreamFailed},
 		"a callback that fails":               {stream: text + call + cutCall + failure, failOnCall: true},
 		"a message finished before the cut":   {stream: finished + call + cutCall, want: llms.ErrIncompleteStream},
 	} {

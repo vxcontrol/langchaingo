@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -68,12 +69,12 @@ func TestQwenIsSentAJSONSchemaOnlyWhereDashScopeDocumentsIt(t *testing.T) {
 	} {
 		for _, id := range []string{
 			"qwen4-max", "qwen4-35b-a3b", "deepseek-v4-pro", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
-			"deepseek-v4.2-flash",
+			"deepseek-v4.2-flash", "qwen4-35b-a3b-latest", "qwen4-max-latest",
 		} {
 			model := at.prefix + id
 			t.Run(at.baseURL+"/"+model, func(t *testing.T) {
 				body, err := call(at.baseURL, model)
-				if id == "qwen4-35b-a3b" {
+				if strings.HasPrefix(id, "qwen4-35b-a3b") {
 					var refused *llms.ErrStructuredOutputUnsupported
 					require.ErrorAs(t, err, &refused)
 					require.Nil(t, body)
