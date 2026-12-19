@@ -165,21 +165,22 @@ func tableReasoningSupport(model string, p reasoning.Provider) ReasoningSupport 
 			Supported:       true,
 			CannotDisable:   reasoning.ResolveOff(model, p) == reasoning.OffUnsupported,
 			RejectsSampling: reasoning.RejectsSamplingWhileThinking(model),
+			Efforts:         toReasoningEfforts(reasoning.DocumentedEfforts(model)),
 			DefaultOn:       defaultOn,
 		}
 	}
 
 	if p == reasoning.ProviderGoogleAI && reasoning.GeminiSupportsThinking(model) {
-		// Efforts stays unset: this package does not classify the Google level names.
-		mechanism := ReasoningMechanismBudget
+		mechanism, efforts := ReasoningMechanismBudget, []ReasoningEffort(nil)
 		switch {
 		case reasoning.GeminiUsesThinkingLevel(model), reasoning.GeminiTogglesThinkingByLevel(model):
-			mechanism = ReasoningMechanismAdaptive
+			mechanism, efforts = ReasoningMechanismAdaptive, toReasoningEfforts(reasoning.DocumentedEfforts(model))
 		}
 		return ReasoningSupport{
 			CannotDisable: reasoning.ResolveOff(model, p) == reasoning.OffUnsupported,
 			Supported:     true,
 			Known:         true,
+			Efforts:       efforts,
 			Mechanism:     mechanism,
 			DefaultOn:     boolPtr(!reasoning.GeminiThinkingOffByDefault(model)),
 		}

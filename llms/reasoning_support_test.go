@@ -153,10 +153,20 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 	})
 
 	t.Run("an unclassified OpenAI model names no effort tiers", func(t *testing.T) {
-		s := ReasoningSupportFor("gpt-5.3-codex", reasoning.ProviderOpenAI)
+		s := ReasoningSupportFor("gpt-7-codex", reasoning.ProviderOpenAI)
 		eq(t, "Supported", s.Supported, true)
 		if s.Efforts != nil {
-			t.Errorf("Efforts = %v, want nil: the tiers of gpt-5.3-codex are not classified", s.Efforts)
+			t.Errorf("Efforts = %v, want nil: the tiers of gpt-7-codex are not classified", s.Efforts)
+		}
+	})
+
+	t.Run("a vendor's levels are not OpenRouter's", func(t *testing.T) {
+		vendor := ReasoningSupportFor("deepseek/deepseek-v4-pro", reasoning.ProviderOpenAI)
+		if want := []ReasoningEffort{"low", "high", "max"}; !slices.Equal(vendor.Efforts, want) {
+			t.Errorf("Efforts = %v, want %v", vendor.Efforts, want)
+		}
+		if routed := ReasoningSupportFor("openrouter/deepseek/deepseek-v4-pro", reasoning.ProviderOpenAI); routed.Efforts != nil {
+			t.Errorf("Efforts = %v, want nil: OpenRouter lists its own", routed.Efforts)
 		}
 	})
 
@@ -188,7 +198,7 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 		eq(t, "gpt-5.5 Mechanism",
 			ReasoningSupportFor("gpt-5.5", reasoning.ProviderOpenAI).Mechanism, ReasoningMechanismAdaptive)
 		eq(t, "unclassified model Mechanism",
-			ReasoningSupportFor("gpt-5.3-codex", reasoning.ProviderOpenAI).Mechanism, ReasoningMechanismUnknown)
+			ReasoningSupportFor("gpt-7-codex", reasoning.ProviderOpenAI).Mechanism, ReasoningMechanismUnknown)
 	})
 
 	t.Run("a model outside the capability table is not reported as classified", func(t *testing.T) {
@@ -196,10 +206,10 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 		eq(t, "gpt-5.5 Known", classified.Known, true)
 		eq(t, "gpt-5.5 Efforts present", len(classified.Efforts) > 0, true)
 
-		unclassified := ReasoningSupportFor("gpt-5.3-codex", reasoning.ProviderOpenAI)
-		eq(t, "gpt-5.3-codex Supported", unclassified.Supported, true)
-		eq(t, "gpt-5.3-codex Known", unclassified.Known, false)
-		eq(t, "gpt-5.3-codex Efforts empty", len(unclassified.Efforts), 0)
+		unclassified := ReasoningSupportFor("gpt-7-codex", reasoning.ProviderOpenAI)
+		eq(t, "gpt-7-codex Supported", unclassified.Supported, true)
+		eq(t, "gpt-7-codex Known", unclassified.Known, false)
+		eq(t, "gpt-7-codex Efforts empty", len(unclassified.Efforts), 0)
 	})
 
 	t.Run("OpenAI effort set is model-dependent", func(t *testing.T) {

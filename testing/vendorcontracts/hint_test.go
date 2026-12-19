@@ -2,6 +2,7 @@ package vendorcontracts
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,9 @@ func TestTheSettingsHintSaysWhatTheDoorDoes(t *testing.T) {
 			if errors.As(o.err, &refused) != hint.CannotDisable {
 				t.Errorf("the hint says CannotDisable=%t, the door answers %v", hint.CannotDisable, o.err)
 			}
+			if want := distinctLevels(s); !reasoning.OnOpenRouter(route) && !containsAll(hint.Efforts, want) {
+				t.Errorf("the hint offers %v, the vendor documents %v", hint.Efforts, want)
+			}
 			for _, level := range hint.Efforts {
 				o, err := s.call(ask{effort: level, tools: true}, true)
 				require.NoError(t, err)
@@ -49,4 +53,22 @@ func TestTheSettingsHintSaysWhatTheDoorDoes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func distinctLevels(s *subject) []string {
+	var levels []string
+	for _, c := range s.apis {
+		for _, level := range c.effort.accepted {
+			if c.effort.kind == "levels" && c.effort.same[level] == "" && !slices.Contains(levels, level) {
+				levels = append(levels, level)
+			}
+		}
+	}
+	return levels
+}
+
+func containsAll(offered []llms.ReasoningEffort, levels []string) bool {
+	return !slices.ContainsFunc(levels, func(level string) bool {
+		return !slices.Contains(offered, llms.ReasoningEffort(level))
+	})
 }
