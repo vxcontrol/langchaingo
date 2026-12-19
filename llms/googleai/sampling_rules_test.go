@@ -98,7 +98,7 @@ func TestVertexIsSentNoCandidateCountForAGemini3Model(t *testing.T) {
 	assert.InDelta(t, 2, config["candidateCount"], 0, "Gemini 2.5 on Vertex keeps the count")
 }
 
-func TestAGemini3ModelIsSentNoPenalties(t *testing.T) {
+func TestTheGeminiAPIIsSentNoPenalties(t *testing.T) {
 	t.Parallel()
 
 	penalties := []llms.CallOption{llms.WithFrequencyPenalty(0.5), llms.WithPresencePenalty(0.3)}
@@ -116,7 +116,7 @@ func TestAGemini3ModelIsSentNoPenalties(t *testing.T) {
 
 	for _, model := range []string{
 		"gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-4-flash", "gemini-flash-latest", "models/gemini-3.8-flash",
-		"gemini-2.5-pro", "gemini-2.5-flash",
+		"gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite",
 	} {
 		config, warnings := generationConfigSent(t, model, penalties...)
 		assertDropped(t, config, warnings, model)
