@@ -99,7 +99,9 @@ func NoParameters(parameters any) bool {
 		return true
 	}
 	switch value := reflect.ValueOf(parameters); value.Kind() {
-	case reflect.Map, reflect.Pointer, reflect.Slice, reflect.Interface:
+	case reflect.Map:
+		return value.Len() == 0
+	case reflect.Pointer, reflect.Slice, reflect.Interface:
 		return value.IsNil()
 	default:
 		return false
@@ -108,7 +110,7 @@ func NoParameters(parameters any) bool {
 
 func absent(raw string) bool {
 	trimmed := strings.TrimSpace(raw)
-	return trimmed == "" || trimmed == "null"
+	return trimmed == "" || trimmed == "null" || trimmed == "{}"
 }
 
 // Decode decodes tool call arguments into a map, keeping integers exact.

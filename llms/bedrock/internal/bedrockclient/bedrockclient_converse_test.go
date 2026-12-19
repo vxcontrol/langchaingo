@@ -87,6 +87,21 @@ func TestConverseClient_BasicTextCompletion(t *testing.T) {
 	mockClient.AssertExpectations(t)
 }
 
+func TestConverseGivesACallWithoutArgumentsAnEmptyObject(t *testing.T) {
+	t.Parallel()
+
+	for name, input := range map[string]document.Interface{"no input": nil, "a null input": document.NewLazyDocument(nil)} {
+		resp, err := NewConverseClient(nil).convertConverseResponse(&bedrockruntime.ConverseOutput{
+			Output: &types.ConverseOutputMemberMessage{Value: types.Message{Content: []types.ContentBlock{
+				&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{ToolUseId: ptr("t1"), Name: ptr("clock"), Input: input}},
+			}}},
+		}, "us.anthropic.claude-opus-5-5")
+
+		require.NoError(t, err, name)
+		assert.Equal(t, "{}", resp.Choices[0].ToolCalls[0].FunctionCall.Arguments, name)
+	}
+}
+
 func TestConverseClient_ToolCalling(t *testing.T) {
 	mockClient := &MockBedrockRuntimeClient{}
 	client := NewConverseClient(mockClient)

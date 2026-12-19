@@ -1200,18 +1200,13 @@ func (c *ConverseClient) convertConverseResponse(
 					if err != nil {
 						return nil, fmt.Errorf("failed to marshal tool input document: %w", err)
 					}
-				} else {
-					argsJSON = []byte("{}")
-				}
-				if argsJSON == nil {
-					argsJSON = []byte("{}")
 				}
 				toolCall := llms.ToolCall{
 					ID:   aws.ToString(block.Value.ToolUseId),
 					Type: "function",
 					FunctionCall: &llms.FunctionCall{
 						Name:      aws.ToString(block.Value.Name),
-						Arguments: string(argsJSON),
+						Arguments: toolcall.Normalize(string(argsJSON)),
 					},
 				}
 				choice.ToolCalls = append(choice.ToolCalls, toolCall)

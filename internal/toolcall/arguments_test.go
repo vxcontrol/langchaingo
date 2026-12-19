@@ -1,6 +1,7 @@
 package toolcall_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/vxcontrol/langchaingo/internal/toolcall"
@@ -84,4 +85,15 @@ func TestNormalizeGivesACallWithoutArgumentsAnEmptyObject(t *testing.T) {
 	for _, raw := range []string{`{"city":"Paris"}`, `{}`, `[1,2]`} {
 		assert.Equal(t, raw, toolcall.Normalize(raw), "%q", raw)
 	}
+}
+
+func TestASchemaThatNamesNothingIsNoParameters(t *testing.T) {
+	t.Parallel()
+
+	var none map[string]any
+	for _, parameters := range []any{nil, none, map[string]any{}, json.RawMessage(" {} "), json.RawMessage("null")} {
+		assert.Equal(t, map[string]any{"type": "object", "properties": map[string]any{}}, toolcall.Schema(parameters), "%#v", parameters)
+	}
+	asked := map[string]any{"type": "object"}
+	assert.Equal(t, asked, toolcall.Schema(asked))
 }
