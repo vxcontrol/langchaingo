@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -373,29 +375,44 @@ func TestAShowThatFailsLeavesTheThinkToTheModelNameWithAWarning(t *testing.T) {
 func TestAShowCutByTheContextStopsTheCallBeforeTheChat(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	var chats atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/chat" {
-			chats.Add(1)
-			return
-		}
-		_, _ = io.Copy(io.Discard, r.Body)
-		cancel()
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
-		}
-	}))
-	t.Cleanup(srv.Close)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		release := make(chan struct{})
+		var chats atomic.Int32
+		rt := showRoundTripper(func(req *http.Request) (*http.Response, error) {
+			if err := req.Context().Err(); err != nil {
+				return nil, err
+			}
+			if req.URL.Path == "/api/chat" {
+				chats.Add(1)
+				return showHTTPResponse(http.StatusOK, "application/x-ndjson", `{}`+"\n"), nil
+			}
+			_, _ = io.Copy(io.Discard, req.Body)
+			cancel()
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-release:
+				return showHTTPResponse(http.StatusOK, "application/json", `{}`), nil
+			case <-time.After(5 * time.Second):
+				return showHTTPResponse(http.StatusOK, "application/json", `{}`), nil
+			}
+		})
 
-	llm, err := New(WithServerURL(srv.URL), WithModel("m"))
-	require.NoError(t, err)
+		llm, err := New(WithServerURL("http://ollama.test"), WithModel("m"),
+			WithHTTPClient(&http.Client{Transport: rt}))
+		require.NoError(t, err)
 
-	_, err = llm.GenerateContent(ctx, []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
-		llms.WithReasoning(llms.ReasoningHigh, 0))
-	require.ErrorIs(t, err, context.Canceled)
-	assert.Zero(t, chats.Load())
+		start := time.Now()
+		_, err = llm.GenerateContent(ctx, []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+			llms.WithReasoning(llms.ReasoningHigh, 0))
+		elapsed := time.Since(start)
+		close(release)
+
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Zero(t, chats.Load())
+		assert.Less(t, elapsed, time.Second)
+	})
 }
 
 func TestAnOllamaGemmaTagIsAListedReleaseNotAnInheritedOne(t *testing.T) {
@@ -492,4 +509,249 @@ func TestAModelTheTablesDoNotListFollowsWhatTheServerReports(t *testing.T) {
 			})
 		}
 	}
+}
+
+type showRoundTripper func(*http.Request) (*http.Response, error)
+
+func (fn showRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+func showHTTPResponse(status int, contentType, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": {contentType}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+func TestAHangingShowIsBoundedByFiveSeconds(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var chats atomic.Int32
+		var chatBody atomic.Value
+		showDone := make(chan time.Duration, 1)
+		start := time.Now()
+		rt := showRoundTripper(func(req *http.Request) (*http.Response, error) {
+			body, _ := io.ReadAll(req.Body)
+			if req.URL.Path == "/api/show" {
+				<-req.Context().Done()
+				showDone <- time.Since(start)
+				return nil, req.Context().Err()
+			}
+			if err := req.Context().Err(); err != nil {
+				return nil, err
+			}
+			chats.Add(1)
+			chatBody.Store(body)
+			return showHTTPResponse(http.StatusOK, "application/x-ndjson",
+				`{"model":"m","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`+"\n"), nil
+		})
+
+		llm, err := New(WithServerURL("http://ollama.test"), WithModel("m"),
+			WithHTTPClient(&http.Client{Transport: rt, Timeout: 10 * time.Minute}))
+		require.NoError(t, err)
+
+		resp, err := ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+		elapsed := time.Since(start)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, elapsed, 5*time.Second)
+		assert.LessOrEqual(t, <-showDone, 5*time.Second)
+		assert.Equal(t, int32(1), chats.Load())
+
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(chatBody.Load().([]byte), &got))
+		assert.Equal(t, "high", got["think"])
+		assert.True(t, slices.ContainsFunc(resp.Warnings, func(w llms.Warning) bool {
+			return w.Kind == llms.WarningSubstitute && w.Option == "WithReasoning" &&
+				w.Asked == "high" && w.Sent == "high" && strings.Contains(w.Reason, "show model")
+		}), "%v", resp.Warnings)
+	})
+}
+
+func TestAHangingShowLeavesHalfTheCallersDeadline(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		defer close(release)
+		var chats atomic.Int32
+		rt := showRoundTripper(func(req *http.Request) (*http.Response, error) {
+			_, _ = io.Copy(io.Discard, req.Body)
+			if req.URL.Path == "/api/show" {
+				select {
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				case <-release:
+					return showHTTPResponse(http.StatusOK, "application/json", `{}`), nil
+				}
+			}
+			if err := req.Context().Err(); err != nil {
+				return nil, err
+			}
+			chats.Add(1)
+			return showHTTPResponse(http.StatusOK, "application/x-ndjson",
+				`{"model":"m","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`+"\n"), nil
+		})
+
+		llm, err := New(WithServerURL("http://ollama.test"), WithModel("m"),
+			WithHTTPClient(&http.Client{Transport: rt}))
+		require.NoError(t, err)
+
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		start := time.Now()
+		resp, err := llm.GenerateContent(ctx,
+			[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+			llms.WithReasoning(llms.ReasoningHigh, 0))
+		elapsed := time.Since(start)
+		require.NoError(t, err)
+		assert.NoError(t, ctx.Err())
+		assert.LessOrEqual(t, elapsed, time.Second)
+		assert.Equal(t, int32(1), chats.Load())
+		assert.True(t, slices.ContainsFunc(resp.Warnings, func(w llms.Warning) bool {
+			return w.Kind == llms.WarningSubstitute && w.Option == "WithReasoning" &&
+				w.Asked == "high" && w.Sent == "high" && strings.Contains(w.Reason, "show model")
+		}), "%v", resp.Warnings)
+	})
+}
+
+func TestACachedShowIsRefreshedAfterAnHour(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		showBody := `{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","high"],"default":"high"}}`
+		var shows atomic.Int32
+		var chatBody atomic.Value
+		rt := showRoundTripper(func(req *http.Request) (*http.Response, error) {
+			body, _ := io.ReadAll(req.Body)
+			if req.URL.Path == "/api/show" {
+				shows.Add(1)
+				mu.Lock()
+				reply := showBody
+				mu.Unlock()
+				return showHTTPResponse(http.StatusOK, "application/json", reply), nil
+			}
+			chatBody.Store(body)
+			return showHTTPResponse(http.StatusOK, "application/x-ndjson",
+				`{"model":"m","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`+"\n"), nil
+		})
+
+		llm, err := New(WithServerURL("http://ollama.test"), WithModel("m"),
+			WithHTTPClient(&http.Client{Transport: rt}))
+		require.NoError(t, err)
+
+		_, err = ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+		require.NoError(t, err)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(chatBody.Load().([]byte), &got))
+		assert.Equal(t, "high", got["think"])
+		assert.Equal(t, int32(1), shows.Load())
+
+		time.Sleep(30 * time.Minute)
+		_, err = ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+		require.NoError(t, err)
+		assert.Equal(t, int32(1), shows.Load())
+
+		mu.Lock()
+		showBody = `{"capabilities":["completion","thinking"],"thinking":{"values":[false,true],"default":true}}`
+		mu.Unlock()
+
+		time.Sleep(30 * time.Minute)
+		_, err = ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+		require.NoError(t, err)
+		got = nil
+		require.NoError(t, json.Unmarshal(chatBody.Load().([]byte), &got))
+		assert.Equal(t, true, got["think"])
+		assert.Equal(t, int32(2), shows.Load())
+	})
+}
+
+func TestParallelFirstCallsShareOneShow(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var shows atomic.Int32
+		rt := showRoundTripper(func(req *http.Request) (*http.Response, error) {
+			_, _ = io.Copy(io.Discard, req.Body)
+			if req.URL.Path == "/api/show" {
+				shows.Add(1)
+				<-release
+				return showHTTPResponse(http.StatusOK, "application/json",
+					`{"capabilities":["completion","thinking"],"thinking":{"values":[false,"low","high"],"default":"high"}}`), nil
+			}
+			return showHTTPResponse(http.StatusOK, "application/x-ndjson",
+				`{"model":"m","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`+"\n"), nil
+		})
+
+		llm, err := New(WithServerURL("http://ollama.test"), WithModel("m"),
+			WithHTTPClient(&http.Client{Transport: rt}))
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+		errs := make([]error, 4)
+		for i := range errs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, errs[i] = ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+			}()
+		}
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+
+		for _, err := range errs {
+			require.NoError(t, err)
+		}
+		assert.Equal(t, int32(1), shows.Load())
+	})
+}
+
+func TestAFailedShowIsNotRememberedOnceTheModelAppears(t *testing.T) {
+	t.Parallel()
+
+	var shows atomic.Int32
+	var chatBody atomic.Value
+	rt := showRoundTripper(func(req *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(req.Body)
+		if req.URL.Path == "/api/show" {
+			if shows.Add(1) == 1 {
+				return showHTTPResponse(http.StatusNotFound, "application/json", `{"error":"model not found"}`), nil
+			}
+			return showHTTPResponse(http.StatusOK, "application/json",
+				`{"capabilities":["completion","thinking"],"thinking":{"values":[false,true],"default":true}}`), nil
+		}
+		chatBody.Store(body)
+		return showHTTPResponse(http.StatusOK, "application/x-ndjson",
+			`{"model":"m","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`+"\n"), nil
+	})
+
+	llm, err := New(WithServerURL("http://ollama.test"), WithModel("m"),
+		WithHTTPClient(&http.Client{Transport: rt}))
+	require.NoError(t, err)
+
+	resp, err := ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(chatBody.Load().([]byte), &got))
+	assert.Equal(t, "high", got["think"])
+	assert.True(t, slices.ContainsFunc(resp.Warnings, func(w llms.Warning) bool {
+		return w.Kind == llms.WarningSubstitute && w.Option == "WithReasoning" && strings.Contains(w.Reason, "show model")
+	}), "%v", resp.Warnings)
+
+	resp, err = ask(t, llm, llms.WithReasoning(llms.ReasoningHigh, 0))
+	require.NoError(t, err)
+	got = nil
+	require.NoError(t, json.Unmarshal(chatBody.Load().([]byte), &got))
+	assert.Equal(t, true, got["think"])
+	assert.Equal(t, int32(2), shows.Load())
+	assert.Equal(t, []llms.Warning{{
+		Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: "m",
+		Asked: "high", Sent: "true",
+		Reason: "the server lists the think values this model takes and this effort is not among them",
+	}}, reasoningWarnings(resp))
 }

@@ -195,3 +195,45 @@ func TestACallerThatCannotWaitForARefreshGetsTheLastAnswer(t *testing.T) {
 	assert.Equal(t, "reported", cache.Get(ctx, "claude-opus-6", lookup))
 	close(release)
 }
+
+func TestLookupDoesNotRememberAFailure(t *testing.T) {
+	t.Parallel()
+
+	clock := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
+	cache := New[string](time.Hour)
+	cache.now = func() time.Time { return clock }
+	boom := errors.New("not found")
+	var calls atomic.Int32
+	failing := true
+	lookup := func(context.Context) (string, error) {
+		calls.Add(1)
+		if failing {
+			return "", boom
+		}
+		return "reported", nil
+	}
+
+	got, err := cache.Lookup(t.Context(), "m", lookup)
+	require.ErrorIs(t, err, boom)
+	assert.Empty(t, got)
+
+	failing = false
+	got, err = cache.Lookup(t.Context(), "m", lookup)
+	require.NoError(t, err)
+	assert.Equal(t, "reported", got)
+	assert.Equal(t, int32(2), calls.Load())
+
+	clock, failing = clock.Add(time.Hour), true
+	got, err = cache.Lookup(t.Context(), "m", lookup)
+	require.NoError(t, err)
+	assert.Equal(t, "reported", got)
+
+	failing = false
+	got, err = cache.Lookup(t.Context(), "m", func(context.Context) (string, error) {
+		calls.Add(1)
+		return "replaced", nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "replaced", got)
+	assert.Equal(t, int32(4), calls.Load())
+}

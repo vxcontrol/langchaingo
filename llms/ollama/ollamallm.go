@@ -1,6 +1,7 @@
 package ollama
 
 import (
+	"bufio"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -13,9 +14,9 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/vxcontrol/langchaingo/callbacks"
+	"github.com/vxcontrol/langchaingo/internal/modelinfo"
 	"github.com/vxcontrol/langchaingo/internal/streamend"
 	"github.com/vxcontrol/langchaingo/internal/toolcall"
 	"github.com/vxcontrol/langchaingo/llms"
@@ -67,7 +68,7 @@ type LLM struct {
 	CallbacksHandler callbacks.Handler
 	client           *api.Client
 	options          options
-	thinking         sync.Map
+	thinking         *modelinfo.Cache[modelThinking]
 }
 
 var _ llms.Model = (*LLM)(nil)
@@ -112,7 +113,11 @@ func New(opts ...Option) (*LLM, error) {
 
 	client := api.NewClient(o.ollamaServerURL, httpClient)
 
-	return &LLM{client: client, options: o}, nil
+	return &LLM{
+		client:   client,
+		options:  o,
+		thinking: modelinfo.New[modelThinking](modelinfo.DefaultTTL),
+	}, nil
 }
 
 // Call Implement the call interface for LLM.
@@ -148,6 +153,9 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 
 	// override LLM model if set as llms.CallOption
 	model := o.getModel(opts)
+	if err := opts.ValidateReasoning(); err != nil {
+		return nil, err
+	}
 	if err := llms.CheckToolCalls(messages); err != nil {
 		return nil, err
 	}
@@ -607,20 +615,23 @@ func (o *LLM) handleChat(ctx context.Context, req *api.ChatRequest, opts llms.Ca
 var serverMessage = reflect.TypeOf(errors.New(""))
 
 func streamError(ctx context.Context, received, finished bool, err error) error {
+	if finished {
+		return nil
+	}
 	if !received && !isUndecodedLine(err) {
 		return err
 	}
 	if ctx.Err() == nil && isServerMessage(err) {
 		return fmt.Errorf("%w: %w", llms.ErrStreamFailed, err)
 	}
-	if finished {
-		return nil
-	}
 	return streamend.Incomplete(ctx, err)
 }
 
 func isServerMessage(err error) bool {
-	return reflect.TypeOf(err) == serverMessage && !errors.Is(err, io.ErrUnexpectedEOF) && !isUndecodedLine(err)
+	return reflect.TypeOf(err) == serverMessage &&
+		!errors.Is(err, io.ErrUnexpectedEOF) &&
+		!errors.Is(err, bufio.ErrTooLong) &&
+		!isUndecodedLine(err)
 }
 
 func isUndecodedLine(err error) bool {
