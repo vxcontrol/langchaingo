@@ -236,7 +236,7 @@ func TestDashScopeThinkingBudgetOnTheWire(t *testing.T) { //nolint:funlen // tab
 			llms.WithReasoning(llms.ReasoningLow, 2048), `"thinking_budget"`, true},
 		{"deepseek on its own gateway does not get a budget", "deepseek/deepseek-v4-pro",
 			llms.WithReasoning(llms.ReasoningLow, 2048), `"thinking_budget"`, true},
-		{"a different host does not get a budget", "openrouter/qwen/qwen3.7-plus",
+		{"a different host does not get a budget", "vercel_ai_gateway/alibaba/qwen3.7-plus",
 			llms.WithReasoning(llms.ReasoningLow, 2048), `"thinking_budget"`, true},
 		{"non-qwen does not get a budget", "gpt-5.2",
 			llms.WithReasoning(llms.ReasoningLow, 2048), `"thinking_budget"`, true},

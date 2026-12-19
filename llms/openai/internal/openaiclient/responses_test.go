@@ -152,12 +152,19 @@ func TestAFailedResponseIsAnError(t *testing.T) {
 	})
 	require.ErrorIs(t, err, llms.ErrStreamFailed)
 
-	client, _, _ = responsesServer(t, http.StatusOK, responsesStream(`{"type":"error","sequence_number":1,"code":"server_error","message":"overloaded"}`))
-	_, err = client.CreateResponse(t.Context(), &ResponsesRequest{
-		Model: "gpt-6-luna", StreamingFunc: func(context.Context, streaming.Chunk) error { return nil },
-	})
-	require.ErrorIs(t, err, llms.ErrStreamFailed)
-	require.ErrorContains(t, err, "overloaded")
+	for frame, want := range map[string]llms.StreamError{
+		`{"type":"error","sequence_number":1,"code":"server_error","message":"overloaded"}`: {Message: "overloaded", Code: "server_error"},
+		`{"type":"error","sequence_number":2,"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"no credit","param":null}}`: {
+			Message: "no credit", Type: "insufficient_quota", Code: "insufficient_quota"},
+	} {
+		client, _, _ = responsesServer(t, http.StatusOK, responsesStream(frame))
+		_, err = client.CreateResponse(t.Context(), &ResponsesRequest{
+			Model: "gpt-6-luna", StreamingFunc: func(context.Context, streaming.Chunk) error { return nil },
+		})
+		var failure *llms.StreamError
+		require.ErrorAs(t, err, &failure, frame)
+		require.Equal(t, want, *failure)
+	}
 }
 
 func TestAFailedStreamKeepsTheFullerOfItsTwoOutputs(t *testing.T) {

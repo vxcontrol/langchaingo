@@ -820,7 +820,7 @@ func (o *LLM) budgetHasNoField(model string, opts llms.CallOptions) bool {
 	if !opts.Reasoning.HasExplicitTokens() || o.client.ModernReasoningFormat && o.client.UseReasoningMaxTokens {
 		return false
 	}
-	return reasoning.TakesNoThinkingDepth(model)
+	return reasoning.TakesNoThinkingDepth(reasoning.RouteOn(model, o.host))
 }
 
 func (o *LLM) sendsClaudeBudget(model string, opts llms.CallOptions) bool {

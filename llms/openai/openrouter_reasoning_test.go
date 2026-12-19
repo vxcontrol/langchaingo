@@ -35,6 +35,8 @@ func TestOpenRouterTurnsThinkingOffAndTakesAnEffortBesideTools(t *testing.T) {
 			{"mistralai/mistral-large-4-0", nil, "high"},
 			{"x-ai/grok-4.5", nil, "high"},
 			{"meta/muse-ember-1.1", "none", "high"},
+			{"qwen/qwen3.7-flash", "none", "high"},
+			{"qwen/qwen3.7-plus", "none", nil},
 			{"z-ai/glm-5.1", "none", nil},
 			{"minimax/minimax-m3", "none", nil},
 		} {
@@ -56,6 +58,15 @@ func TestOpenRouterTurnsThinkingOffAndTakesAnEffortBesideTools(t *testing.T) {
 			require.NoError(t, err, model)
 			assert.Equal(t, tc.effort, body["reasoning_effort"], model)
 			assert.Equal(t, tc.effort == nil, len(resp.Warnings) > 0, "%s: %v", model, resp.Warnings)
+
+			body, _, err = callRecording(t, road.baseURL, model, llms.WithReasoning("", 2048), llms.WithMaxTokens(16000))
+			if tc.effort == nil {
+				var refusal *reasoning.ErrThinkingBudgetUnsupported
+				require.ErrorAs(t, err, &refusal, model)
+			} else {
+				require.NoError(t, err, model)
+				assert.Equal(t, "low", body["reasoning_effort"], model)
+			}
 
 			body, _, err = callRecording(t, road.baseURL, model, tools)
 			require.NoError(t, err, model)

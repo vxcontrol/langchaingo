@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestThinkingStaysOnWhereOpenRoutersCatalogueSaysMandatory(t *testing.T) {
+func TestOpenRoutersCatalogueDecidesWhatStaysOnAndWhatTakesADepth(t *testing.T) {
 	t.Parallel()
 
 	variantsReadAsTheirModel := []string{
@@ -32,6 +32,7 @@ func TestThinkingStaysOnWhereOpenRoutersCatalogueSaysMandatory(t *testing.T) {
 	var catalogue []struct {
 		ID        string `json:"id"`
 		Mandatory bool   `json:"mandatory"`
+		Depth     bool   `json:"depth"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &catalogue))
 	require.NotEmpty(t, catalogue)
@@ -39,5 +40,8 @@ func TestThinkingStaysOnWhereOpenRoutersCatalogueSaysMandatory(t *testing.T) {
 	for _, model := range catalogue {
 		staysOn := ResolveOff("openrouter/"+model.ID, ProviderOpenAI) == OffUnsupported
 		assert.Equal(t, slices.Contains(differs, model.ID), staysOn != model.Mandatory, "%s: mandatory %v", model.ID, model.Mandatory)
+		if model.Depth {
+			assert.True(t, AcceptsEffortWire("openrouter/"+model.ID), "%s lists a level or a budget", model.ID)
+		}
 	}
 }

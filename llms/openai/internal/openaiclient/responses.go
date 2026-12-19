@@ -216,6 +216,7 @@ type responsesEvent struct {
 	Response *ResponsesResponse  `json:"response"`
 	Code     any                 `json:"code"`
 	Message  string              `json:"message"`
+	Error    *providerError      `json:"error"`
 }
 
 func parseResponsesStream(ctx context.Context, body io.Reader, callback streaming.Callback) (*ResponsesResponse, error) {
@@ -252,7 +253,11 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 		case "response.completed", "response.incomplete", "response.failed":
 			final = event.Response
 		case "error":
-			return arrived.partial(), (&providerError{Message: event.Message, Code: event.Code}).asError()
+			failure := event.Error
+			if failure == nil {
+				failure = &providerError{Message: event.Message, Code: event.Code}
+			}
+			return arrived.partial(), failure.asError()
 		}
 		if err != nil {
 			return arrived.partial(), fmt.Errorf("streaming func returned an error: %w", err)
