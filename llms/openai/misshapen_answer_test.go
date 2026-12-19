@@ -192,3 +192,52 @@ data: {"choices":[{"index":0,"delta":{},"finish_reason":"error","error":{"messag
 	assert.Equal(t, llms.StreamError{Message: "provider went away", Type: "server_error", Code: "502"}, *failure)
 	assert.Equal(t, "half", resp.Choices[0].Content)
 }
+
+func TestAFieldOfAnotherTypeCostsOnlyItself(t *testing.T) {
+	t.Parallel()
+
+	for name, chunk := range map[string]string{
+		"created": `{"created":"123","choices":[{"index":0,"delta":{"content":"sixty rooms"}}]}`,
+		"index":   `{"choices":[{"index":"0","delta":{"content":"sixty rooms"}}]}`,
+		"usage":   `{"usage":{"prompt_tokens":"7"},"choices":[{"index":0,"delta":{"content":"sixty rooms"}}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var heard heardStream
+			resp, err := answerTo(t, "data: "+chunk+"\n\n"+
+				`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n",
+				llms.WithStreamingFunc(heard.hear))
+
+			require.NoError(t, err)
+			assert.Equal(t, "sixty rooms", resp.Choices[0].Content)
+			assert.Equal(t, "sixty rooms", heard.text)
+		})
+	}
+}
+
+func TestAStreamWithoutAFinishReasonIsHeardToItsLastCharacter(t *testing.T) {
+	t.Parallel()
+
+	var heard heardStream
+	resp, err := answerTo(t, `data: {"choices":[{"index":0,"delta":{"content":"one <"}}]}`+"\n\ndata: [DONE]\n\n",
+		llms.WithStreamingFunc(heard.hear))
+
+	require.NoError(t, err)
+	assert.Equal(t, "one <", resp.Choices[0].Content)
+	assert.Equal(t, "one <", heard.text)
+}
+
+func TestACallUnderFinishReasonStopIsNoFinalJSON(t *testing.T) {
+	t.Parallel()
+
+	resp, err := answerTo(t, `{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"",`+
+		`"tool_calls":[{"id":"c1","type":"function","function":{"name":"lookup","arguments":"{}"}}]}}]}`,
+		llms.WithStructuredOutput(llms.StructuredOutputConfig{
+			Name:   "answer",
+			Schema: []byte(`{"type":"object","properties":{"a":{"type":"string"}},"required":["a"],"additionalProperties":false}`),
+		}))
+
+	require.NoError(t, err)
+	assert.Len(t, resp.Choices[0].ToolCalls, 1)
+}

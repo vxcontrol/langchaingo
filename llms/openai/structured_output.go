@@ -208,7 +208,7 @@ func (o *LLM) validateStructuredResponse(result *openaiclient.ChatCompletionResp
 	}
 	model := o.effectiveModel(opts)
 	for i, c := range result.Choices {
-		if c.FinishReason != openaiclient.FinishReasonStop {
+		if c.FinishReason != openaiclient.FinishReasonStop || len(c.Message.ToolCalls) > 0 {
 			continue
 		}
 		if err := structuredoutput.Validate(so.Schema, providerOpenAI, model, i, string(c.FinishReason), c.Message.Content); err != nil {

@@ -249,7 +249,7 @@ func parseResponsesStream(ctx context.Context, body io.Reader, callback streamin
 			continue
 		}
 		var event responsesEvent
-		if json.Unmarshal([]byte(data), &event) != nil {
+		if !decodeEvent(data, &event) {
 			continue
 		}
 		var err error

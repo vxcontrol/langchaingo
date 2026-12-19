@@ -978,18 +978,24 @@ func callWithWholeAnswer(ctx context.Context, response *ChatCompletionResponse, 
 	defer streaming.CallWithDone(ctx, callback) //nolint:errcheck
 
 	for _, choice := range response.Choices {
-		thought := &reasoning.ContentReasoning{Content: choice.Message.ReasoningContent}
-		if err := streaming.CallWithReasoning(ctx, callback, thought); err != nil {
-			return fmt.Errorf("streaming reasoning func returned an error: %w", err)
-		}
-		if err := streaming.CallWithText(ctx, callback, choice.Message.Content); err != nil {
-			return fmt.Errorf("streaming text func returned an error: %w", err)
+		if err := callWithText(ctx, callback, choice.Message.ReasoningContent, choice.Message.Content); err != nil {
+			return err
 		}
 		for _, call := range choice.Message.ToolCalls {
 			if err := callWithToolCall(ctx, callback, call.ID, call.Function.Name, call.Function.Arguments); err != nil {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func callWithText(ctx context.Context, callback streaming.Callback, thought, text string) error {
+	if err := streaming.CallWithReasoning(ctx, callback, &reasoning.ContentReasoning{Content: thought}); err != nil {
+		return fmt.Errorf("streaming reasoning func returned an error: %w", err)
+	}
+	if err := streaming.CallWithText(ctx, callback, text); err != nil {
+		return fmt.Errorf("streaming text func returned an error: %w", err)
 	}
 	return nil
 }
@@ -1155,10 +1161,7 @@ func parseStreamingChatResponse(
 			}
 
 			var streamPayload StreamedChatResponsePayload
-			err := json.NewDecoder(bytes.NewReader([]byte(data))).Decode(&streamPayload)
-			if err != nil {
-				// Skip non-JSON data values that some providers might send
-				// This could happen if the data field contains non-JSON content
+			if !decodeEvent(data, &streamPayload) {
 				continue
 			}
 			if streamPayload.ErrorEvent != nil {
@@ -1192,6 +1195,14 @@ func parseStreamingChatResponse(
 func looksLikeJSONObject(data string) bool {
 	data = strings.Trim(data, " \n\r\t")
 	return strings.HasPrefix(data, "{") && strings.HasSuffix(data, "}")
+}
+
+// decodeEvent keeps what it can of an event: a field of another type than the
+// documented one, such as a number sent as a string, costs only itself.
+func decodeEvent(data string, event any) bool {
+	err := json.Unmarshal([]byte(data), event)
+	var mistyped *json.UnmarshalTypeError
+	return err == nil || errors.As(err, &mistyped)
 }
 
 //nolint:gocognit,cyclop
@@ -1278,13 +1289,7 @@ DoStream:
 			accum.addThinkingBlocks(choice.Delta.ThinkingBlocks)
 			accum.reasoningItems = append(accum.reasoningItems, choice.Delta.ReasoningItems...)
 
-			reasoning := &reasoning.ContentReasoning{Content: reasoningContent}
-			if err := streaming.CallWithReasoning(ctx, payload.StreamingFunc, reasoning); err != nil {
-				streamErr = fmt.Errorf("streaming reasoning func returned an error: %w", err)
-				break DoStream
-			}
-			if err := streaming.CallWithText(ctx, payload.StreamingFunc, content); err != nil {
-				streamErr = fmt.Errorf("streaming text func returned an error: %w", err)
+			if streamErr = callWithText(ctx, payload.StreamingFunc, reasoningContent, content); streamErr != nil {
 				break DoStream
 			}
 
@@ -1316,6 +1321,9 @@ DoStream:
 		accum.content.WriteString(text)
 		accum.reasoningContent.WriteString(thought)
 		accum.flushInto(&response.Choices[idx].Message)
+		if streamErr == nil {
+			streamErr = callWithText(ctx, payload.StreamingFunc, thought, text)
+		}
 	}
 
 	removeEmptyToolCalls(&response)

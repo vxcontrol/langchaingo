@@ -205,6 +205,21 @@ func TestAnErrorStatusFromResponsesKeepsTheVendorMessage(t *testing.T) {
 	require.Equal(t, "Unsupported parameter: 'stop'.", status.Message)
 }
 
+func TestAMistypedFieldOfTheFinalEventCostsOnlyItself(t *testing.T) {
+	t.Parallel()
+
+	client, _, _ := responsesServer(t, http.StatusOK, responsesStream(
+		`{"type":"response.completed","response":{"id":"resp_1","status":"completed","usage":{"input_tokens":"7"},`+
+			`"output":[{"type":"message","content":[{"type":"output_text","text":"sixty rooms"}]}]}}`,
+	))
+	resp, err := client.CreateResponse(t.Context(), &ResponsesRequest{
+		Model: "gpt-6-luna", StreamingFunc: func(context.Context, streaming.Chunk) error { return nil },
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "sixty rooms", resp.Output[0].Content[0].Text)
+}
+
 func TestACompletedEventWithoutOutputKeepsWhatWasStreamed(t *testing.T) {
 	t.Parallel()
 
