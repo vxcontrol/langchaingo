@@ -78,13 +78,11 @@ func TestTheLegacyDoorServesAnOffThatOmittingAlreadyMeans(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := offCall(t, model)
+			seen, err := offCall(t, model)
 
 			var offErr *reasoning.ErrReasoningOffUnsupported
-			if err != nil {
-				require.NotErrorAs(t, err, &offErr,
-					"omitting the field already means off here, so the caller loses nothing")
-			}
+			require.NotErrorAs(t, err, &offErr, "omitting the field already means off here, so the caller loses nothing")
+			assert.Positive(t, seen, "the call must reach the vendor")
 		})
 	}
 }

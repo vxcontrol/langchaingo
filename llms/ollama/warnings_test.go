@@ -187,9 +187,10 @@ func TestTheOllamaDoorReportsEachOptionOnce(t *testing.T) {
 	for _, w := range resp.Warnings {
 		seen[w.Option]++
 	}
-	for option, count := range seen {
-		require.Equal(t, 1, count, "%s reported %d times: %v", option, count, resp.Warnings)
-	}
+	require.Equal(t, map[string]int{
+		"WithN": 1, "WithCandidateCount": 1, "WithLogProbs": 1, "WithTopLogProbs": 1,
+		"WithMinLength": 1, "WithMaxLength": 1, "WithVerbosity": 1, "WithResponseMIMEType": 1,
+	}, seen, "%v", resp.Warnings)
 }
 
 func TestTheCloudReportsTheFormatItCannotSend(t *testing.T) {

@@ -41,6 +41,13 @@ const (
 	headerShow  = "X-Stand-In-Show"
 )
 
+// What every answer of the stand-in cost. The cache counts are parts of the input,
+// the thinking is a part of the output; each vendor says so in fields of its own.
+const (
+	spentInput, spentCacheRead, spentCacheWrite = 1050, 900, 50
+	spentOutput, spentThinking                  = 20, 5
+)
+
 type exchange struct {
 	host, path, api string
 	body            map[string]any
@@ -293,7 +300,11 @@ func answerChat(w http.ResponseWriter, stream, callsTool bool, shape string) {
 			message["reasoning_content"] = thoughtText
 		}
 	}
-	usage := object{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+	usage := object{
+		"prompt_tokens": spentInput, "completion_tokens": spentOutput, "total_tokens": spentInput + spentOutput,
+		"prompt_tokens_details":     object{"cached_tokens": spentCacheRead, "cache_write_tokens": spentCacheWrite},
+		"completion_tokens_details": object{"reasoning_tokens": spentThinking},
+	}
 	if !stream {
 		writeJSON(w, object{
 			"id": "x", "object": "chat.completion", "created": 1, "model": "m", "usage": usage,
@@ -332,7 +343,11 @@ func answerResponses(w http.ResponseWriter, stream, callsTool bool) {
 	}
 	response := object{
 		"id": "resp_1", "object": "response", "created_at": 1, "status": "completed", "model": "m", "output": items,
-		"usage": object{"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+		"usage": object{
+			"input_tokens": spentInput, "output_tokens": spentOutput, "total_tokens": spentInput + spentOutput,
+			"input_tokens_details":  object{"cached_tokens": spentCacheRead, "cache_write_tokens": spentCacheWrite},
+			"output_tokens_details": object{"reasoning_tokens": spentThinking},
+		},
 	}
 	if !stream {
 		writeJSON(w, response)
@@ -369,7 +384,11 @@ func answerMessages(w http.ResponseWriter, stream, callsTool bool) {
 			{"type": "tool_use", "id": toolCallID, "name": toolName, "input": object{"city": "Oslo"}},
 		}
 	}
-	usage := object{"input_tokens": 1, "output_tokens": 1}
+	usage := object{
+		"input_tokens":            spentInput - spentCacheRead - spentCacheWrite,
+		"cache_read_input_tokens": spentCacheRead, "cache_creation_input_tokens": spentCacheWrite,
+		"output_tokens": spentOutput, "output_tokens_details": object{"thinking_tokens": spentThinking},
+	}
 	if !stream {
 		writeJSON(w, object{
 			"id": "msg_1", "type": "message", "role": "assistant", "model": "m",
@@ -384,7 +403,7 @@ func answerMessages(w http.ResponseWriter, stream, callsTool bool) {
 		events = append(events, messagesBlock(i, block)...)
 	}
 	events = append(events,
-		object{"type": "message_delta", "delta": object{"stop_reason": stop}, "usage": object{"output_tokens": 1}},
+		object{"type": "message_delta", "delta": object{"stop_reason": stop}, "usage": object{"output_tokens": spentOutput}},
 		object{"type": "message_stop"})
 	writeEvents(w, true, events...)
 }
@@ -421,8 +440,12 @@ func answerGemini(w http.ResponseWriter, stream, callsTool bool) {
 		}
 	}
 	response := object{
-		"candidates":    []object{{"content": object{"role": "model", "parts": parts}, "finishReason": "STOP"}},
-		"usageMetadata": object{"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+		"candidates": []object{{"content": object{"role": "model", "parts": parts}, "finishReason": "STOP"}},
+		"usageMetadata": object{
+			"promptTokenCount": spentInput, "cachedContentTokenCount": spentCacheRead,
+			"candidatesTokenCount": spentOutput - spentThinking, "thoughtsTokenCount": spentThinking,
+			"totalTokenCount": spentInput + spentOutput,
+		},
 	}
 	if stream {
 		writeEvents(w, false, response)
@@ -432,7 +455,11 @@ func answerGemini(w http.ResponseWriter, stream, callsTool bool) {
 }
 
 func answerConverse(w http.ResponseWriter, stream, callsTool bool) {
-	usage := object{"inputTokens": 1, "outputTokens": 1, "totalTokens": 2}
+	usage := object{
+		"inputTokens":          spentInput - spentCacheRead - spentCacheWrite,
+		"cacheReadInputTokens": spentCacheRead, "cacheWriteInputTokens": spentCacheWrite,
+		"outputTokens": spentOutput, "totalTokens": spentInput + spentOutput,
+	}
 	if !stream {
 		content, stop := []object{{"text": answerText}}, "end_turn"
 		if callsTool {
@@ -501,7 +528,8 @@ func answerOllama(w http.ResponseWriter, stream, callsTool bool) {
 	line := func(message object, done bool) object {
 		out := object{"model": "m", "created_at": "2026-01-01T00:00:00Z", "message": message, "done": done}
 		if done {
-			out["done_reason"], out["prompt_eval_count"], out["eval_count"] = "stop", 1, 1
+			out["done_reason"], out["prompt_eval_count"], out["eval_count"] = "stop", spentInput, spentOutput
+			out["prompt_eval_cached_count"] = spentCacheRead
 		}
 		return out
 	}
