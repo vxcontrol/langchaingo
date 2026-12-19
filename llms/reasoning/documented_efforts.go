@@ -1,10 +1,15 @@
 package reasoning
 
+import "slices"
+
 // DocumentedEfforts returns the distinct levels a vendor documents for a model the
 // doors pass any level to: levels it runs alike appear once, nil means none recorded.
 func DocumentedEfforts(model string) []string {
 	if OnOpenRouter(model) {
 		return nil
+	}
+	if template, ok := chatTemplateOf(model); ok {
+		return slices.Clone(template.efforts)
 	}
 	if GeminiSupportsThinking(model) {
 		return geminiEfforts(model)

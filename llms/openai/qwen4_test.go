@@ -86,18 +86,22 @@ func TestQwen36FlashTakesTheEffortItsHostDocuments(t *testing.T) {
 func TestQwen4OpenWeightsOutsideDashScope(t *testing.T) {
 	t.Parallel()
 
-	for _, baseURL := range []string{"http://vllm.internal:8000/v1", "https://api.deepinfra.com/v1/openai"} {
-		for _, model := range []string{"qwen4-35b-a3b", "Qwen/Qwen4-35B-A3B"} {
-			body, warnings := hostCall(t, baseURL, model, lookupTool, llms.WithToolChoice("required"), llms.WithReasoning("medium", 2048))
-			assert.Equal(t, "required", body["tool_choice"], model)
-			assert.NotContains(t, body, "thinking_budget", model)
-			assert.NotContains(t, body, "enable_thinking", model)
-			assert.NotContains(t, body, "reasoning_effort", model)
-			assert.NotContains(t, warnings, "WithModel", model)
-			body, _ = hostCall(t, baseURL, model, llms.WithReasoningDisabled())
-			assert.NotContains(t, body, "reasoning_effort", model)
-			assert.NotContains(t, body, "enable_thinking", model)
-		}
+	for _, at := range []struct{ baseURL, model string }{
+		{"http://vllm.internal:8000/v1", "qwen4-35b-a3b"},
+		{"https://api.deepinfra.com/v1/openai", "qwen4-35b-a3b"},
+		{"https://api.deepinfra.com/v1/openai", "Qwen/Qwen4-35B-A3B"},
+	} {
+		body, warnings := hostCall(t, at.baseURL, at.model, lookupTool, llms.WithToolChoice("required"), llms.WithReasoning("medium", 2048))
+		assert.Equal(t, "required", body["tool_choice"], at)
+		assert.NotContains(t, body, "thinking_budget", at)
+		assert.NotContains(t, body, "enable_thinking", at)
+		assert.NotContains(t, body, "chat_template_kwargs", at)
+		assert.NotContains(t, body, "reasoning_effort", at)
+		assert.NotContains(t, warnings, "WithModel", at)
+		body, _ = hostCall(t, at.baseURL, at.model, llms.WithReasoningDisabled())
+		assert.NotContains(t, body, "reasoning_effort", at)
+		assert.NotContains(t, body, "enable_thinking", at)
+		assert.NotContains(t, body, "chat_template_kwargs", at)
 	}
 	for _, model := range []string{"qwen4-35b-a3b", "qwen/qwen4-35b-a3b", "qwen/qwen4-max"} {
 		body, warnings := hostCall(t, "https://openrouter.ai/api/v1", model, lookupTool, llms.WithToolChoice("required"), llms.WithReasoning("medium", 2048))

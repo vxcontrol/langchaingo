@@ -161,10 +161,9 @@ var spelledReleases = []struct {
 	{"openai", hostMistral, "zai-glm-5-3", []string{"zai-glm-5", "zai-glm-latest"}},
 
 	{"openai", hostVLLM, "glm-5.3", []string{"zai-org/GLM-5.3", "zai-org/GLM-5.3-FP8", "zai-org/GLM-5.3-AWQ", "unsloth/GLM-5.3-GGUF"}},
-	{"openai", hostVLLM, "qwen3.8-27b", []string{
-		"Qwen/Qwen3.8-27B", "Qwen/Qwen3.8-27B-FP8", "Qwen/Qwen3.8-27B-AWQ", "Qwen/Qwen3.8-27B-GPTQ-Int4", "unsloth/Qwen3.8-27B-GGUF",
-	}},
-	{"openai", hostVLLM, "deepseek-v4-pro", []string{"deepseek-ai/DeepSeek-V4-Pro", "deepseek-ai/DeepSeek-V4-Pro-FP8"}},
+	{"openai", hostVLLM, "Qwen/Qwen3.8-27B", []string{"Qwen/Qwen3.8-27B-FP8", "Qwen/Qwen3.8-27B-AWQ", "Qwen/Qwen3.8-27B-GPTQ-Int4"}},
+	{"openai", hostVLLM, "qwen3.8-27b", []string{"unsloth/Qwen3.8-27B-GGUF"}},
+	{"openai", hostVLLM, "deepseek-ai/DeepSeek-V4-Pro", []string{"deepseek-ai/DeepSeek-V4-Pro-FP8", "deepseek-ai/deepseek-v4-pro"}},
 	{"openai", hostVLLM, "minimax-m3", []string{"MiniMaxAI/MiniMax-M3", "MiniMaxAI/MiniMax-M3-AWQ"}},
 	{"openai", hostVLLM, "kimi-k3", []string{"moonshotai/Kimi-K3", "moonshotai/Kimi-K3-FP8"}},
 	{"openai", hostVLLM, "gpt-oss-120b", []string{"openai/gpt-oss-120b", "unsloth/gpt-oss-120b-GGUF"}},

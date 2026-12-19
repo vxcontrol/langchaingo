@@ -279,7 +279,7 @@ func IsReasoningModel(model string) bool {
 // This can be used by LLM implementations that want to extend rather than replace
 // the default detection logic.
 func DefaultIsReasoningModel(model string) bool {
-	if DashScopeQwen4(model) || reasonsOnOpenRouter(model) {
+	if DashScopeQwen4(model) || reasonsOnOpenRouter(model) || ChatTemplateSwitch(model) != "" {
 		return true
 	}
 	for _, form := range modelSpellings(model) {

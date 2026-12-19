@@ -701,6 +701,9 @@ func (o *LLM) setReasoning(
 		reportOpenAIReasoning(warn, model, opts.Reasoning, req, false)
 		return "", nil
 	}
+	if argument := reasoning.ChatTemplateSwitch(reasoning.RouteOn(model, o.host)); argument != "" {
+		req.ChatTemplateKwargs = map[string]any{argument: true}
+	}
 	acceptsEffort, caps, effortsReported := o.effortsFor(model, rules)
 	endsOnResponses := responses || toolsOnTheWire(req) && reasoning.MovesToolsToResponses(model, o.host)
 	reasoningEffort := o.clampEffort(model, opts, caps, endsOnResponses)
@@ -735,7 +738,8 @@ func (o *LLM) setReasoning(
 func (o *LLM) clampEffort(
 	model string, opts llms.CallOptions, caps reasoning.OpenAIReasoningCaps, responses bool,
 ) llms.ReasoningEffort {
-	effort := caps.ClampEffort(string(opts.Reasoning.GetEffort(opts.GetMaxTokens())))
+	effort := string(opts.Reasoning.GetEffort(opts.GetMaxTokens()))
+	effort = caps.ClampEffort(reasoning.ChatTemplateEffort(reasoning.RouteOn(model, o.host), effort))
 	if !responses {
 		effort = reasoning.OpenAIChatEffort(reasoning.RouteOn(model, o.host), effort)
 	}
@@ -1048,6 +1052,8 @@ func (o *LLM) setReasoningOff(
 		req.EnableThinking = &thinkingOff
 	case reasoning.OffDisableThinkingObject:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "disabled"}
+	case reasoning.OffChatTemplate:
+		req.ChatTemplateKwargs = map[string]any{reasoning.ChatTemplateSwitch(route): false}
 	case reasoning.OffBetweenToolsClaude:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "between_tools"}
 		warn.AddOffFloor(model, req.Thinking.Type)

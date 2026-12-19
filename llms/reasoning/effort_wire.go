@@ -331,6 +331,9 @@ func UsesLegacyMaxTokens(model, host string) bool {
 // reasoning_effort field. A door that refuses it fails the whole request, so such
 // a model also has no way to spell "off": the disable token rides on this field.
 func AcceptsEffortWire(model string) bool {
+	if template, ok := chatTemplateOf(model); ok {
+		return len(template.efforts) > 0
+	}
 	if DashScopeQwen4(model) || reasonsOnOpenRouter(model) {
 		return true
 	}
