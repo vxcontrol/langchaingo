@@ -377,5 +377,13 @@ func follows(t *testing.T, newest, next *subject, a ask) {
 		fail("a warning that the rules of " + newest.model + " were applied")
 	case len(want.sent) > 0 && !reflect.DeepEqual(want.request(), got.request()):
 		fail("the request of " + newest.model + ": " + describe(want))
+	case len(want.sent) == 0 && !statesTheEffort(got, a):
+		fail("the effort as asked or named by a warning, where " + newest.model + " refuses")
 	}
+}
+
+func statesTheEffort(o outcome, a ask) bool {
+	_, level := effortOnWire(o.sent[0].body)
+	return level == "" || level == string(a.effort) ||
+		slices.ContainsFunc(o.warnings, func(w llms.Warning) bool { return w.Sent == level })
 }

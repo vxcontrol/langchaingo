@@ -16,7 +16,7 @@ import (
 	"github.com/vxcontrol/langchaingo/llms/anthropic"
 )
 
-func sendImageURL(t *testing.T, url string) (json.RawMessage, int32, error) {
+func sendImage(t *testing.T, image llms.ContentPart) (json.RawMessage, int32, error) {
 	t.Helper()
 
 	var body []byte
@@ -37,7 +37,7 @@ func sendImageURL(t *testing.T, url string) (json.RawMessage, int32, error) {
 
 	_, err = llm.GenerateContent(context.Background(), []llms.MessageContent{{
 		Role:  llms.ChatMessageTypeHuman,
-		Parts: []llms.ContentPart{llms.ImageURLContent{URL: url}, llms.TextContent{Text: "what is this?"}},
+		Parts: []llms.ContentPart{image, llms.TextContent{Text: "what is this?"}},
 	}}, llms.WithMaxTokens(64))
 	if err != nil {
 		return nil, calls.Load(), err
@@ -57,7 +57,7 @@ func sendImageURL(t *testing.T, url string) (json.RawMessage, int32, error) {
 func TestAnImageURLGoesAsAURLSource(t *testing.T) {
 	t.Parallel()
 
-	image, _, err := sendImageURL(t, "https://example.com/cat.png")
+	image, _, err := sendImage(t, llms.ImageURLContent{URL: "https://example.com/cat.png"})
 
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"image","source":{"type":"url","url":"https://example.com/cat.png"}}`, string(image))
@@ -66,7 +66,17 @@ func TestAnImageURLGoesAsAURLSource(t *testing.T) {
 func TestADataURLImageGoesAsABase64Source(t *testing.T) {
 	t.Parallel()
 
-	image, _, err := sendImageURL(t, "data:image/png;base64,AQID")
+	image, _, err := sendImage(t, llms.ImageURLContent{URL: "data:image/png;base64,AQID"})
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}}`,
+		string(image))
+}
+
+func TestABinaryImageGoesAsABase64Source(t *testing.T) {
+	t.Parallel()
+
+	image, _, err := sendImage(t, llms.BinaryPart("image/png", []byte{1, 2, 3}))
 
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}}`,
@@ -76,7 +86,7 @@ func TestADataURLImageGoesAsABase64Source(t *testing.T) {
 func TestAnImageURLOfAnotherSchemeIsRefusedBeforeTheRequest(t *testing.T) {
 	t.Parallel()
 
-	_, calls, err := sendImageURL(t, "file:///tmp/cat.png")
+	_, calls, err := sendImage(t, llms.ImageURLContent{URL: "file:///tmp/cat.png"})
 
 	require.ErrorIs(t, err, anthropic.ErrUnsupportedContentType)
 	assert.Zero(t, calls)

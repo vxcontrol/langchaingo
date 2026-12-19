@@ -95,10 +95,13 @@ func budgetOnWire(body map[string]any) (path string, tokens int) {
 	return "", 0
 }
 
+const noThinkingField = "no thinking field"
+
 func thinkingFields(body map[string]any) string {
 	var found []string
 	for _, path := range []string{
-		"reasoning_effort", "reasoning", "thinking", "enable_thinking", "thinking_budget", "output_config", "think",
+		"reasoning_effort", "reasoning", "thinking", "enable_thinking", "thinking_budget", "output_config.effort", "think",
+		"chat_template_kwargs",
 		"generationConfig.thinkingConfig", "additionalModelRequestFields",
 	} {
 		if value, ok := valueAt(body, path); ok {
@@ -106,7 +109,7 @@ func thinkingFields(body map[string]any) string {
 		}
 	}
 	if len(found) == 0 {
-		return "no thinking field"
+		return noThinkingField
 	}
 	return strings.Join(found, ", ")
 }

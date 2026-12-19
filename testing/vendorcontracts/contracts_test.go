@@ -289,9 +289,7 @@ func (r *report) history(t *testing.T) {
 			a.tools, a.history = true, true
 			o, err := r.s.call(a, streamed)
 			if err != nil {
-				if r.s.any().takes(a, streamed) == accepts {
-					t.Errorf("%s: %s: %v", r.s.name(), a, err)
-				}
+				t.Errorf("%s: %s: %v", r.s.name(), a, err)
 				continue
 			}
 			c, problems := judge(r.s, a, o)

@@ -47,9 +47,7 @@ func checkOff(f *findings, c *contract, a ask, o outcome, sent exchange) {
 			documented = append(documented, "a typed error and no request")
 		case "absent":
 			documented = append(documented, "no thinking field")
-			path, _ := effortOnWire(sent.body)
-			budget, _ := budgetOnWire(sent.body)
-			if path == "" && budget == "" && !thinkingSwitchedOn(sent.body) {
+			if thinkingFields(sent.body) == noThinkingField {
 				return
 			}
 		default:
@@ -64,15 +62,6 @@ func checkOff(f *findings, c *contract, a ask, o outcome, sent exchange) {
 		}
 	}
 	f.add(option, strings.Join(documented, " or "), "%s", thinkingFields(sent.body))
-}
-
-func thinkingSwitchedOn(body map[string]any) bool {
-	for _, path := range []string{"thinking.type", "additionalModelRequestFields.thinking.type"} {
-		if kind := textAt(body, path); kind == "enabled" || kind == "adaptive" {
-			return true
-		}
-	}
-	return textAt(body, "enable_thinking") == "true"
 }
 
 func checkEffortField(f *findings, c *contract, a ask, path, level string) {

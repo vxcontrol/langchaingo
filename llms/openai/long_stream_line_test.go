@@ -40,5 +40,5 @@ func TestAStreamedLineLongerThanTheDefaultBufferSurvives(t *testing.T) {
 
 	require.NoError(t, err, "a long line must not end the stream")
 	require.Len(t, resp.Choices, 1)
-	assert.Len(t, resp.Choices[0].Content, len(long))
+	assert.True(t, resp.Choices[0].Content == long, "the line must arrive as it was sent")
 }

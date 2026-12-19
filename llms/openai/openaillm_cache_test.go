@@ -1098,6 +1098,7 @@ func TestXAI_ImplicitCaching_Streaming(t *testing.T) {
 	assert.Contains(t, choice1.Content, "19", "Response should contain the answer 19")
 	assert.Greater(t, rr1, 0, "Request 1 (streaming) should return reasoning tokens")
 	assert.NotEmpty(t, s1.String(), "Streamed content should not be empty")
+	assert.NotEmpty(t, r1Reasoning.String(), "Streamed thinking should not be empty")
 
 	// Wait for cache to be established (only in recording mode).
 	if os.Getenv("HTTPRR_RECORD") != "" {
