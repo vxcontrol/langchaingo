@@ -1,6 +1,7 @@
 package bedrock_test
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -49,6 +50,22 @@ func TestAConverseStreamWithoutMessageStopIsAnError(t *testing.T) {
 	assert.Equal(t, "sixty rooms are free", resp.Choices[0].Content)
 	assert.False(t, slices.ContainsFunc(resp.Warnings, func(w llms.Warning) bool { return w.Option == "usage" }),
 		"%v", resp.Warnings)
+}
+
+func TestADamagedEventOfAConverseStreamKeepsItsCause(t *testing.T) {
+	t.Parallel()
+
+	resp, err := converseStreamEnding(t, func(w io.Writer, enc *eventstream.Encoder) {
+		var whole bytes.Buffer
+		writeConverseEvent(t, &whole, enc, "messageStop", `{"stopReason":"end_turn"}`)
+		whole.Bytes()[whole.Len()-1] ^= 0xff
+		_, _ = w.Write(whole.Bytes())
+	})
+
+	require.ErrorIs(t, err, llms.ErrIncompleteStream)
+	require.ErrorAs(t, err, new(eventstream.ChecksumError))
+	require.NotNil(t, resp)
+	assert.Equal(t, "sixty rooms are free", resp.Choices[0].Content)
 }
 
 func TestAnExceptionEventInsideAConverseStreamIsAnError(t *testing.T) {

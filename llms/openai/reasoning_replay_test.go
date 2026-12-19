@@ -122,7 +122,7 @@ func TestPreservedThinkingGetsBackTheReasoningOfEveryAssistantTurn(t *testing.T)
 func TestAKimiTurnThatCalledAToolNeverGoesBackWithoutReasoning(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"kimi-k3.1-pro", "kimi-k2.6", "moonshot/kimi-k3", "kimi/kimi-k2.5"} {
+	for _, model := range []string{"kimi-k3.1-pro", "kimi-k2.6", "moonshot/kimi-k3", "kimi/kimi-k2.5", "moonshotai/Kimi-K2.6"} {
 		turns := assistantTurnsSentFor(t, model, loopWithoutReasoning())
 		require.Len(t, turns, 2, model)
 		assert.NotContains(t, turns[0], "reasoning_content", "%s: a turn in text", model)

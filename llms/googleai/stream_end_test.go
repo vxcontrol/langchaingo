@@ -188,3 +188,33 @@ func TestAGeminiStreamDroppedInsideItsFirstEventIsIncomplete(t *testing.T) {
 
 	require.ErrorIs(t, err, llms.ErrIncompleteStream)
 }
+
+func TestAGeminiStreamEndsAtTheCallTheListenerRefuses(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"candidates":[{"content":{"role":"model","parts":[null,`+
+			`{"functionCall":{"id":"c1","name":"clock","args":{"zone":"UTC"}}}]},"finishReason":"STOP"}]}`+"\n\n")
+	}))
+	t.Cleanup(server.Close)
+
+	llm, err := New(t.Context(), WithAPIKey("unit-test-key"), WithEndpoint(server.URL),
+		WithDefaultModel("gemini-2.5-flash"))
+	require.NoError(t, err)
+
+	var heard []string
+	resp, err := llm.GenerateContent(t.Context(),
+		[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "what time is it?")},
+		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+			if chunk.Type != streaming.ChunkTypeToolCall {
+				return nil
+			}
+			heard = append(heard, chunk.ToolCall.Name)
+			return errUserStop
+		}))
+	require.ErrorIs(t, err, errUserStop)
+	assert.Equal(t, []string{"clock"}, heard)
+	require.NotNil(t, resp)
+	require.Len(t, resp.Choices[0].ToolCalls, 1)
+}

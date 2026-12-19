@@ -2,6 +2,7 @@ package openai
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -226,6 +227,31 @@ func TestAStreamWithoutAFinishReasonIsHeardToItsLastCharacter(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "one <", resp.Choices[0].Content)
 	assert.Equal(t, "one <", heard.text)
+
+	heard = heardStream{}
+	resp, err = answerTo(t, `data: {"choices":[{"index":0,"delta":{"content":"<think>two <"}}]}`+"\n\ndata: [DONE]\n\n",
+		llms.WithStreamingFunc(heard.hear))
+
+	require.NoError(t, err)
+	assert.Equal(t, "two <", resp.Choices[0].Reasoning.Content)
+	assert.Equal(t, "two <", heard.thought)
+}
+
+func TestAListenerThatRefusesPartOfAWholeAnswerEndsTheCall(t *testing.T) {
+	t.Parallel()
+
+	for _, refused := range []streaming.ChunkType{streaming.ChunkTypeText, streaming.ChunkTypeToolCall} {
+		stopped := errors.New("the listener left")
+		_, err := answerTo(t, `{"id":"1","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant",`+
+			`"content":"looking","tool_calls":[{"id":"c1","type":"function","function":{"name":"lookup","arguments":"{}"}}]}}]}`,
+			llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+				if chunk.Type == refused {
+					return stopped
+				}
+				return nil
+			}))
+		require.ErrorIs(t, err, stopped, refused)
+	}
 }
 
 func TestACallUnderFinishReasonStopIsNoFinalJSON(t *testing.T) {

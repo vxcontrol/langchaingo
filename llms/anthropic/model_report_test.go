@@ -174,6 +174,7 @@ func TestAModelOutsideTheTablesTakesTheEffortLevelsTheAPIReports(t *testing.T) {
 	inherit, ok := warningFor(resp, "WithModel", llms.WarningInherit)
 	require.True(t, ok)
 	assert.Contains(t, inherit.Reason, "what the API reports about the model")
+	assert.Len(t, askedOf(resp, "WithModel"), 1)
 	assert.Equal(t, []string{"claude-sonnet-6"}, api.lookups)
 }
 
@@ -190,6 +191,11 @@ func TestAModelTheAPIReportsAsBudgetOnlyGetsBudgetThinking(t *testing.T) {
 	assert.Equal(t, map[string]any{"type": "enabled", "budget_tokens": float64(4096)}, body["thinking"],
 		"the inherited Opus 5.5 row is adaptive only; the API reports only budget thinking")
 	assert.Equal(t, map[string]any{"effort": "high"}, body["output_config"], "the API reports effort with budget thinking")
+
+	_, err = ask(t, llm, "claude-opus-6", llms.WithReasoning("", 500))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"type": "enabled", "budget_tokens": float64(1024)}, api.lastMessage(t)["thinking"],
+		"the Messages API takes no budget under 1,024 tokens")
 }
 
 func TestAModelTheAPIReportsAsNotThinkingIsSentNoThinking(t *testing.T) {
@@ -209,6 +215,10 @@ func TestAModelTheAPIReportsAsNotThinkingIsSentNoThinking(t *testing.T) {
 	resp, err = ask(t, llm, "claude-haiku-6", llms.WithReasoning(llms.ReasoningNone, 4096))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"4096 tokens"}, askedOf(resp, "WithReasoning"), "a budget is reported as the budget asked")
+
+	_, err = ask(t, llm, "claude-haiku-6", llms.WithReasoningDisabled())
+	require.NoError(t, err)
+	assert.NotContains(t, api.lastMessage(t), "thinking")
 }
 
 func askedOf(resp *llms.ContentResponse, option string) []string {
@@ -236,6 +246,13 @@ func TestAnEffortTheAPIReportsNoLevelsForIsDroppedWithAWarning(t *testing.T) {
 	dropped, ok := warningFor(resp, "WithReasoning", llms.WarningDrop)
 	require.True(t, ok, "%v", resp.Warnings)
 	assert.Equal(t, "high", dropped.Asked)
+
+	resp, err = ask(t, api.serve(t), "claude-opus-5-5", llms.WithReasoning("", 4096))
+	require.NoError(t, err)
+	effort, ok := warningFor(resp, "WithReasoning", llms.WarningSubstitute)
+	require.True(t, ok, "%v", resp.Warnings)
+	assert.Equal(t, "4096 tokens", effort.Asked)
+	assert.Equal(t, map[string]any{"effort": effort.Sent}, api.lastMessage(t)["output_config"])
 }
 
 func TestTheOffSwitchFollowsWhatTheAPIReportsAboutDisabled(t *testing.T) {

@@ -217,3 +217,29 @@ func TestTextTheCallbackHeardIsInTheAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestTheCallbackHearsAnAnswerThatEndsInTheStartOfATag(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = io.WriteString(w, `{"model":"llama3","message":{"role":"assistant","content":"free rooms "},"done":false}`+"\n"+
+			`{"model":"llama3","message":{"role":"assistant","content":"<t"},"done":true,"done_reason":"stop"}`+"\n")
+	}))
+	t.Cleanup(srv.Close)
+
+	llm, err := New(WithServerURL(srv.URL), WithModel("llama3"))
+	require.NoError(t, err)
+
+	var heard strings.Builder
+	resp, err := llm.GenerateContent(t.Context(),
+		[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "compare the free rooms with ten")},
+		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+			heard.WriteString(chunk.Content)
+			return nil
+		}))
+	require.NoError(t, err)
+	assert.Equal(t, "free rooms <t", resp.Choices[0].Content)
+	assert.Equal(t, resp.Choices[0].Content, heard.String())
+}

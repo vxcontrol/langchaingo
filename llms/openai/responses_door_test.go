@@ -436,6 +436,39 @@ func TestResponsesCommentaryIsSeparateFromTheStructuredAnswer(t *testing.T) {
 	}
 }
 
+type answering func(*http.Request) (*http.Response, error)
+
+func (a answering) Do(req *http.Request) (*http.Response, error) { return a(req) }
+
+func TestAResponsesCallCarriesTheKeyAndReportsALostConnection(t *testing.T) {
+	t.Parallel()
+
+	lost := errors.New("connection lost")
+	var key string
+	llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithToken("the key"), WithHTTPClient(answering(func(req *http.Request) (*http.Response, error) {
+		key = req.Header.Get("Authorization")
+		return nil, lost
+	})))
+	_, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, lookupTool)
+	require.ErrorIs(t, err, lost)
+	require.Equal(t, "Bearer the key", key)
+}
+
+func TestAResponsesStreamHoldsALineOfAnyLength(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("sixty rooms ", 20_000)
+	delta, err := json.Marshal(map[string]string{"type": "response.output_text.delta", "item_id": "msg_1", "delta": long})
+	require.NoError(t, err)
+	var heard heardStream
+	llm := newUnitLLM(t, WithModel("gpt-6-luna"), WithHTTPClient(&responsesDoer{answer: "event: response.output_text.delta\ndata: " + string(delta) + "\n\n" +
+		`data: {"type":"response.completed","response":{"id":"resp_1","model":"m","status":"completed","output":[]}}` + "\n\n"}))
+	_, err = llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+		lookupTool, llms.WithStreamingFunc(heard.hear))
+	require.NoError(t, err)
+	require.Equal(t, long, heard.text)
+}
+
 func TestResponsesReportsAnErrorEnvelopeWithHTTP200(t *testing.T) {
 	t.Parallel()
 
@@ -803,6 +836,10 @@ func TestTheResponsesRequestCarriesWhatTheChatRequestWould(t *testing.T) {
 			opts: []llms.CallOption{lookupTool, llms.WithJSONMode()}, field: "text",
 			want: map[string]any{"format": map[string]any{"type": "json_object"}},
 		},
+		"a verbosity without a schema": {
+			opts: []llms.CallOption{lookupTool, llms.WithVerbosity("low")}, field: "text",
+			want: map[string]any{"verbosity": "low"},
+		},
 		"a function given the older way": {
 			opts: []llms.CallOption{llms.WithFunctions([]llms.FunctionDefinition{*astraTool().Function})}, field: "tools",
 			want: []any{map[string]any{
@@ -883,6 +920,24 @@ func TestResponsesTakesTheTurnsChatCompletionsTakes(t *testing.T) {
 		llms.TextPart("hi"), llms.ToolCall{ID: "c1", FunctionCall: &llms.FunctionCall{Name: "lookup"}},
 	}}})
 	require.ErrorIs(t, err, ErrUnsupportedContentType)
+
+	_, err = responsesInput([]llms.MessageContent{{Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{
+		llms.TextPart("read it"), llms.BinaryPart("application/pdf", []byte("%PDF")),
+	}}})
+	require.ErrorIs(t, err, ErrUnsupportedContentType)
+}
+
+func TestTheLastTextOfAnAnswerIsTheFinalOne(t *testing.T) {
+	t.Parallel()
+
+	input, err := responsesInput([]llms.MessageContent{{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+		llms.TextPart("let me see"), llms.TextPart(""), llms.TextPart("it is noon"),
+	}}})
+	require.NoError(t, err)
+	require.Equal(t, []any{
+		openaiclient.ResponsesMessage{Type: "message", Role: RoleAssistant, Content: "let me see", Phase: "commentary"},
+		openaiclient.ResponsesMessage{Type: "message", Role: RoleAssistant, Content: "it is noon", Phase: "final_answer"},
+	}, input)
 }
 
 func TestAThoughtGoesBackAfterTheCallItFollowed(t *testing.T) {

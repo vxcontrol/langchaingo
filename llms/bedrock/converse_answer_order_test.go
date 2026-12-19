@@ -78,6 +78,7 @@ func TestAStreamedConverseAnswerKeepsItsOrder(t *testing.T) {
 			{"contentBlockDelta", `{"contentBlockIndex":0,"delta":{"reasoningContent":{"signature":"sig1"}}}`},
 			{"contentBlockStop", `{"contentBlockIndex":0}`},
 			{"contentBlockDelta", `{"contentBlockIndex":1,"delta":{"text":"A"}}`},
+			{"contentBlockDelta", `{"contentBlockIndex":1,"delta":{"text":"a"}}`},
 			{"contentBlockStop", `{"contentBlockIndex":1}`},
 			{"contentBlockStart", `{"contentBlockIndex":2,"start":{"toolUse":{"toolUseId":"tu1","name":"lookup"}}}`},
 			{"contentBlockDelta", `{"contentBlockIndex":2,"delta":{"toolUse":{"input":"{\"q\":1}"}}}`},
@@ -98,13 +99,13 @@ func TestAStreamedConverseAnswerKeepsItsOrder(t *testing.T) {
 		[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
 		llms.WithStreamingFunc(func(_ context.Context, _ streaming.Chunk) error { return nil }))
 	require.NoError(t, err)
-	require.Equal(t, "AB", resp.Choices[0].Content)
+	require.Equal(t, "AaB", resp.Choices[0].Content)
 
 	parts := resp.Choices[0].Parts
 	require.Len(t, parts, 3)
 	first, ok := parts[0].(llms.TextContent)
 	require.True(t, ok)
-	require.Equal(t, "A", first.Text)
+	require.Equal(t, "Aa", first.Text)
 	require.NotEmpty(t, first.Reasoning.Sequence())
 	require.Equal(t, "plan", first.Reasoning.Sequence()[0].Text)
 	call, ok := parts[1].(llms.ToolCall)

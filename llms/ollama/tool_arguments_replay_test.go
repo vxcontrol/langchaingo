@@ -61,3 +61,24 @@ func TestAReplayedCallWithoutArgumentsSendsAnEmptyObject(t *testing.T) {
 		})
 	}
 }
+
+func TestAReplayedCallWithArgumentsThatAreNotJSONIsRefusedBeforeTheRequest(t *testing.T) {
+	t.Parallel()
+
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests++ }))
+	t.Cleanup(srv.Close)
+
+	llm, err := New(WithServerURL(srv.URL), WithModel("llama3"))
+	require.NoError(t, err)
+
+	_, err = llm.GenerateContent(t.Context(), []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "what time is it?"),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{llms.ToolCall{
+			ID: "c1", Type: "function",
+			FunctionCall: &llms.FunctionCall{Name: "clock", Arguments: `{"zone": "UT`},
+		}}},
+	})
+	require.Error(t, err)
+	assert.Zero(t, requests)
+}
