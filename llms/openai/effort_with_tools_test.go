@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -166,17 +167,20 @@ func TestAGatewayThatMovesToolCallsToResponsesKeepsTheThinking(t *testing.T) {
 }
 
 type refusingProxy struct {
-	bodies [][]byte
-	serves bool
+	bodies  [][]byte
+	serves  bool
+	refusal string
 }
+
+const toolsRefusal = "Function tools with reasoning_effort are not supported for gpt-6-sol in /v1/chat/completions. " +
+	"To use function tools, use /v1/responses or set reasoning_effort to 'none'."
 
 func (p *refusingProxy) Do(req *http.Request) (*http.Response, error) {
 	body, _ := io.ReadAll(req.Body)
 	p.bodies = append(p.bodies, body)
 	if !p.serves && !strings.Contains(string(body), `"reasoning_effort":"none"`) {
 		return &http.Response{StatusCode: http.StatusBadRequest, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
-			`{"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-sol in /v1/chat/completions. ` +
-				`To use function tools, use /v1/responses or set reasoning_effort to 'none'.","type":"invalid_request_error"}}`))}, nil
+			`{"error":{"message":"` + cmp.Or(p.refusal, toolsRefusal) + `","type":"invalid_request_error"}}`))}, nil
 	}
 	return (&bodyDoer{}).Do(req)
 }
@@ -212,7 +216,13 @@ func TestAPrivateHostLosesThinkingBesideToolsOnlyAfterItRefuses(t *testing.T) {
 
 	_, err = newUnitLLM(t, WithBaseURL("http://proxy.internal/v1"), WithModel("gpt-6-sol"), WithHTTPClient(&refusingProxy{})).
 		GenerateContent(context.Background(), ask, tools, llms.WithReasoning(llms.ReasoningHigh, 0))
-	require.ErrorContains(t, err, "Function tools with reasoning_effort are not supported", "an effort that was asked for is not dropped")
+	require.ErrorContains(t, err, toolsRefusal, "an effort that was asked for is not dropped")
+
+	other := &refusingProxy{refusal: "Invalid 'tools[0].function.name'"}
+	_, err = newUnitLLM(t, WithBaseURL("http://proxy.internal/v1"), WithModel("gpt-6-sol"), WithHTTPClient(other)).
+		GenerateContent(context.Background(), ask, tools)
+	require.ErrorContains(t, err, other.refusal)
+	assert.Len(t, other.bodies, 1, "another refusal says nothing about thinking")
 }
 
 func TestDashScopeThinkingBudgetOnTheWire(t *testing.T) { //nolint:funlen // table-driven test

@@ -185,6 +185,30 @@ func TestVendorsThatRefuseTheEndsOfTheRangeAreSentTheNearestValue(t *testing.T) 
 	assert.Equal(t, "2", warnings["WithTemperature"].Asked, "a pinned model reports the value the caller gave")
 }
 
+func TestAFixedTemperatureIsReportedAgainstTheOneTheModelRunsAt(t *testing.T) {
+	t.Parallel()
+
+	for _, route := range []struct{ baseURL, model string }{
+		{"https://api.moonshot.ai/v1", "kimi-k2.6"}, {"http://litellm.internal/v1", "moonshot/kimi-k2.6"},
+	} {
+		for _, tc := range []struct {
+			options []llms.CallOption
+			runsAt  float64
+			other   float64
+		}{
+			{nil, 1, 0.6},
+			{[]llms.CallOption{llms.WithReasoningDisabled()}, 0.6, 1},
+		} {
+			body, warnings := hostCall(t, route.baseURL, route.model, append(tc.options, llms.WithTemperature(tc.runsAt))...)
+			assert.NotContains(t, body, "temperature", route)
+			assert.NotContains(t, warnings, "WithTemperature", "%v runs at %v", route, tc.runsAt)
+
+			_, warnings = hostCall(t, route.baseURL, route.model, append(tc.options, llms.WithTemperature(tc.other))...)
+			assert.Equal(t, llms.WarningDrop, warnings["WithTemperature"].Kind, "%v does not run at %v", route, tc.other)
+		}
+	}
+}
+
 func TestMistralIsSentTheSamplingRangeItsSchemaNames(t *testing.T) {
 	t.Parallel()
 

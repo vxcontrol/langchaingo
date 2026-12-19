@@ -551,7 +551,12 @@ func (o *LLM) thinks(
 		}
 	}
 	return reasoning.IsReasoningModel(route) && !rules.thinksNever() &&
-		thinkingRunsWithoutTheExtraBody(model, opts, wireEffort)
+		(thinkingRunsWithoutTheExtraBody(model, opts, wireEffort) || o.leavesThinkingOn(req, route, opts))
+}
+
+func (o *LLM) leavesThinkingOn(req *openaiclient.ChatRequest, route string, opts llms.CallOptions) bool {
+	return opts.Reasoning.IsDisabled() && req.ReasoningEffort == nil && req.Reasoning == nil && req.Thinking == nil &&
+		reasoning.ResolveOff(route, reasoning.ProviderOpenAI) == reasoning.OffUnsupported
 }
 
 func theModelHonoursAnOff(model, route string) bool {
@@ -1086,14 +1091,17 @@ func (o *LLM) applySamplingPolicy(
 	before := takeSamplingSnapshot(req, opts)
 	reason := samplingReason(model, o.host, thinks)
 	o.enforceSamplingPolicy(req, opts, thinks)
-	runsAtTopP := 1.0
+	runsAtTemperature, runsAtTopP := 1.0, 1.0
 	switch {
 	case reasoning.IsClaude(model):
 		runsAtTopP = reasoning.ClaudeDefaultTopP
 	case reasoning.FixesSampling(model, o.host):
 		runsAtTopP = 0.95
+		if before.temperature != nil {
+			runsAtTemperature = reasoning.FixedTemperature(model, thinks())
+		}
 	}
-	before.report(req, model, reason, runsAtTopP, warn)
+	before.report(req, model, reason, runsAtTemperature, runsAtTopP, warn)
 }
 
 func clampSampling(field **float64, warn *llms.Warnings, option, model string, sent float64, reason string) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -197,4 +198,18 @@ func TestAHostThatRejectsAForcedToolWhileThinkingRefusesItForEveryVersion(t *tes
 		require.ErrorAs(t, err, &refusal, route.model)
 		require.Nil(t, doer.body, "%s: the request must not be sent", route.model)
 	}
+}
+
+func TestAModelThatKeepsThinkingIsSentNoSampling(t *testing.T) {
+	t.Parallel()
+
+	sampling := []llms.CallOption{llms.WithReasoningDisabled(), llms.WithTemperature(0.7), llms.WithTopP(0.9)}
+	body, warnings := hostCall(t, "https://api.openai.com/v1", "gpt-6.4-astra", sampling...)
+	assert.NotContains(t, body, "temperature", "its line documents no way to switch thinking off")
+	assert.NotContains(t, body, "top_p")
+	assert.Equal(t, llms.WarningDrop, warnings["WithTemperature"].Kind)
+
+	body, _ = hostCall(t, "https://api.openai.com/v1", "gpt-6.2-luna", sampling...)
+	assert.Equal(t, "none", body["reasoning_effort"])
+	assert.InDelta(t, 0.7, body["temperature"], 0)
 }

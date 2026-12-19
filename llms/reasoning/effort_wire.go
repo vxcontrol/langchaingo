@@ -201,6 +201,14 @@ func FixesSampling(model, host string) bool {
 	return false
 }
 
+// FixedTemperature returns the temperature a model FixesSampling names runs at.
+func FixedTemperature(model string, thinking bool) float64 {
+	if !thinking && slices.ContainsFunc(modelSpellings(model), func(form string) bool { return hasGeneration(form, "kimi-k2.6") }) {
+		return 0.6
+	}
+	return 1
+}
+
 func TakesNoJSONSchema(model, host string) bool {
 	switch ServedBy(model, host) {
 	case VendorDeepSeek:
