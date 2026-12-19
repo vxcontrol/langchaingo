@@ -12,19 +12,11 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/vxcontrol/langchaingo/internal/streamend"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
-)
-
-const (
-	// The Anthropic API enforces strict rate limits, especially for users on the initial (free or low-tier) plans.
-	// As a result, HTTP 429 (Too Many Requests) errors are frequently encountered.
-	maxSendingRetries = 10
-	retryInterval     = 10 * time.Second
 )
 
 var (
@@ -374,25 +366,9 @@ func (c *Client) createMessage(ctx context.Context, payload *messagePayload, bet
 		return nil, fmt.Errorf("marshal payload: %w", err)
 	}
 
-	var resp *http.Response
-	for range maxSendingRetries {
-		resp, err = c.doWithHeaders(ctx, "/messages", payloadBytes, betaHeaders)
-		if err != nil {
-			return nil, fmt.Errorf("send request: %w", err)
-		}
-
-		if resp.StatusCode == http.StatusTooManyRequests {
-			resp.Body.Close() // avoid memory leaks
-
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(retryInterval):
-				continue
-			}
-		}
-
-		break
+	resp, err := c.doWithHeaders(ctx, "/messages", payloadBytes, betaHeaders)
+	if err != nil {
+		return nil, fmt.Errorf("send request: %w", err)
 	}
 	defer resp.Body.Close()
 
