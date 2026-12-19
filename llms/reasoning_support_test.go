@@ -520,6 +520,8 @@ func TestTheBedrockHintOffersOnlyTheLevelsTheConverseDoorSends(t *testing.T) {
 		{"minimax.minimax-m2.1", nil, ReasoningMechanismUnknown},
 		{"minimax.minimax-m2", nil, ReasoningMechanismUnknown},
 		{"nvidia.nemotron-super-3-120b", nil, ReasoningMechanismUnknown},
+		{"us.openai.gpt-6.3-astra", nil, ReasoningMechanismUnknown},
+		{"us.openai.gpt-6.1-terra", nil, ReasoningMechanismUnknown},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			t.Parallel()
