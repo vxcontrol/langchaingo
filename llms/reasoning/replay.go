@@ -248,6 +248,9 @@ func vendorReplay(t ReplayTarget) Replay {
 		}
 		return asSent
 	}
+	if t.Tools && t.thinks() && MovesToolsToResponses(t.Model, t.Host) {
+		return Replay{Needs: PastReasoningOwnTurns, OwnLoop: LoopAsSent, ForeignLoop: LoopAsSent}
+	}
 	switch ServedBy(t.Model, t.Host) { //nolint:exhaustive // the other vendors replay as sent
 	case VendorDeepSeek:
 		if ServedByDeepSeek(t.Model, t.Host) && t.thinks() {

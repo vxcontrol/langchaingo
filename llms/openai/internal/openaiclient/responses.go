@@ -97,6 +97,18 @@ type ResponsesReasoningItem struct {
 	EncryptedContent string             `json:"encrypted_content,omitempty"`
 }
 
+func (i ResponsesReasoningItem) Text() string {
+	return summaryText(i.Summary)
+}
+
+func summaryText(parts []ResponsesSummary) string {
+	var text strings.Builder
+	for _, part := range parts {
+		text.WriteString(part.Text)
+	}
+	return text.String()
+}
+
 type ResponsesSummary struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
@@ -351,12 +363,8 @@ func (r *ResponsesResponse) ChatResponse() *ChatCompletionResponse {
 	for _, item := range r.Output {
 		switch item.Type {
 		case "reasoning":
-			var summary strings.Builder
-			for _, part := range item.Summary {
-				summary.WriteString(part.Text)
-			}
 			pending = append(pending, reasoning.Block{
-				ID: item.ID, Text: summary.String(), Redacted: []byte(item.EncryptedContent), AfterToolCalls: len(calls),
+				ID: item.ID, Text: summaryText(item.Summary), Redacted: []byte(item.EncryptedContent), AfterToolCalls: len(calls),
 			})
 		case "message":
 			var said strings.Builder

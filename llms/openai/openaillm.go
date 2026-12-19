@@ -262,6 +262,9 @@ func (o *LLM) convertMessages(messages []llms.MessageContent, model string, rule
 		if o.sendsThinkingBlocks(model) && msg.Role == RoleAssistant {
 			msg.ThinkingBlocks = signedThinkingBlocks(mc.Parts, model)
 		}
+		if reasoning.MovesToolsToResponses(model, o.host) && msg.Role == RoleAssistant {
+			msg.ReasoningItems = encryptedReasoningItems(mc.Parts)
+		}
 
 		if len(msg.MultiContent) != 0 || len(msg.ToolCalls) != 0 {
 			if msg.Role == RoleTool {
@@ -1280,7 +1283,10 @@ func (o *LLM) processResponse(
 		stopReason := string(c.FinishReason)
 		thoughts := c.Reasoning
 		if thoughts == nil {
-			thoughts = o.processReasoning(c.Message.ReasoningContent, c.Message.ThinkingBlocks)
+			thoughts = cmp.Or(
+				reasoningFromItems(c.Message.ReasoningItems, c.Message.ReasoningContent),
+				o.processReasoning(c.Message.ReasoningContent, c.Message.ThinkingBlocks),
+			)
 		}
 		for _, part := range c.Parts {
 			if text, ok := part.(llms.TextContent); ok {
@@ -1476,6 +1482,39 @@ func signedThinkingBlocks(parts []llms.ContentPart, claude string) []openaiclien
 		}
 	}
 	return blocks
+}
+
+func encryptedReasoningItems(parts []llms.ContentPart) []openaiclient.ResponsesReasoningItem {
+	var items []openaiclient.ResponsesReasoningItem
+	for _, part := range parts {
+		text, ok := part.(llms.TextContent)
+		if !ok {
+			continue
+		}
+		for _, block := range text.Reasoning.Sequence() {
+			if block.ID != "" && len(block.Redacted) > 0 {
+				items = append(items, reasoningItem(block))
+			}
+		}
+	}
+	return items
+}
+
+func reasoningFromItems(items []openaiclient.ResponsesReasoningItem, content string) *reasoning.ContentReasoning {
+	blocks := make([]reasoning.Block, 0, len(items))
+	summarized := false
+	for _, item := range items {
+		if item.ID == "" || item.EncryptedContent == "" {
+			continue
+		}
+		block := reasoning.Block{ID: item.ID, Text: item.Text(), Redacted: []byte(item.EncryptedContent)}
+		summarized = summarized || block.Text != ""
+		blocks = append(blocks, block)
+	}
+	if len(blocks) > 0 && !summarized {
+		blocks[0].Text = content
+	}
+	return reasoning.FromBlocks(blocks)
 }
 
 // extractReasoningContent returns the first readable reasoning of a turn; Gemini

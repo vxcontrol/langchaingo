@@ -197,6 +197,8 @@ func TestTheReplayPolicyFollowsTheTargetModelAndItsHost(t *testing.T) { //nolint
 		{"GPT that thinks only when asked", byDefault(on("gpt-5.4-mini", "api.openai.com", ReplayChat)), asSent},
 		{"GPT asked to think", onBudget(on("gpt-5.4-mini", "api.openai.com", ReplayChat)), ownTurns},
 		{"GPT behind a gateway", on("gpt-5.6", gateway, ReplayChat), asSent},
+		{"GPT beside tools on a LiteLLM route", on("openai/gpt-5.6", gateway, ReplayChat), ownTurns},
+		{"GPT without tools on a LiteLLM route", withoutTools(on("openai/gpt-5.6", gateway, ReplayChat)), asSent},
 		{"Ollama", on("deepseek-v4-pro", "localhost", ReplayOllama), asSent},
 		{"a name outside every line", on("my-model", gateway, ReplayChat), asSent},
 	} {

@@ -340,6 +340,10 @@ type ChatMessage struct { //nolint:musttag
 	KeepsEmptyReasoning bool
 
 	ThinkingBlocks []ThinkingBlock `json:"thinking_blocks,omitempty"`
+
+	// ReasoningItems is LiteLLM's field for the reasoning items of a call it handed
+	// to the Responses API.
+	ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 }
 
 type ThinkingBlock struct {
@@ -452,7 +456,8 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 
 			KeepsEmptyReasoning bool `json:"-"`
 
-			ThinkingBlocks []ThinkingBlock `json:"thinking_blocks,omitempty"`
+			ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+			ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 		}(m)
 		if msg.ReasoningContent == "" && msg.Reasoning != "" {
 			msg.ReasoningContent = msg.Reasoning
@@ -483,7 +488,8 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 
 		KeepsEmptyReasoning bool `json:"-"`
 
-		ThinkingBlocks []ThinkingBlock `json:"thinking_blocks,omitempty"`
+		ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+		ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 	}(m)
 	if msg.ReasoningContent == "" && msg.Reasoning != "" {
 		msg.ReasoningContent = msg.Reasoning
@@ -546,7 +552,8 @@ func (m *ChatMessage) UnmarshalJSON(data []byte) error {
 
 		KeepsEmptyReasoning bool `json:"-"`
 
-		ThinkingBlocks []ThinkingBlock `json:"thinking_blocks,omitempty"`
+		ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+		ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 	}
 	var msg struct {
 		fields
@@ -728,7 +735,8 @@ type StreamedChatResponseChunkDelta struct {
 	// be accumulated and surfaced separately from Content, never validated as JSON.
 	Refusal string `json:"refusal,omitempty"`
 
-	ThinkingBlocks []ThinkingBlock `json:"thinking_blocks,omitempty"`
+	ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+	ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 }
 
 func (d *StreamedChatResponseChunkDelta) UnmarshalJSON(data []byte) error {
@@ -1191,6 +1199,7 @@ DoStream:
 			accum.reasoningContent.WriteString(reasoningContent)
 			accum.refusal.WriteString(choice.Delta.Refusal)
 			accum.addThinkingBlocks(choice.Delta.ThinkingBlocks)
+			accum.reasoningItems = append(accum.reasoningItems, choice.Delta.ReasoningItems...)
 
 			reasoning := &reasoning.ContentReasoning{Content: reasoningContent}
 			if err := streaming.CallWithReasoning(ctx, payload.StreamingFunc, reasoning); err != nil {
@@ -1271,6 +1280,7 @@ type streamedText struct {
 	reasoningContent strings.Builder
 	refusal          strings.Builder
 	thinkingBlocks   []ThinkingBlock
+	reasoningItems   []ResponsesReasoningItem
 }
 
 func (t *streamedText) addThinkingBlocks(blocks []ThinkingBlock) {
@@ -1296,6 +1306,7 @@ func (t *streamedText) flushInto(msg *ChatMessage) {
 	msg.ReasoningContent = t.reasoningContent.String()
 	msg.Refusal = t.refusal.String()
 	msg.ThinkingBlocks = t.thinkingBlocks
+	msg.ReasoningItems = t.reasoningItems
 }
 
 func getChunkContent(choice StreamedChatResponseChunk, splitter reasoning.ChunkContentSplitter) (string, string) {
