@@ -794,10 +794,11 @@ func (e *providerError) UnmarshalJSON(data []byte) error {
 }
 
 func (e *providerError) asError() error {
-	if e.Type == "" && e.Code == nil {
-		return fmt.Errorf("%w: %s", llms.ErrStreamFailed, e.Message)
+	failure := &llms.StreamError{Message: e.Message, Type: e.Type}
+	if e.Code != nil {
+		failure.Code = fmt.Sprint(e.Code)
 	}
-	return fmt.Errorf("%w: %s (type %q, code %v)", llms.ErrStreamFailed, e.Message, e.Type, e.Code)
+	return failure
 }
 
 // FunctionDefinition is a definition of a function that can be called by the model.

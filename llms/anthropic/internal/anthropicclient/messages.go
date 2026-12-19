@@ -583,7 +583,7 @@ func processStreamEvent(ctx context.Context, event map[string]interface{}, paylo
 		// Nothing to do here
 	case "error":
 		partial := response
-		eventChan <- MessageEvent{Response: &partial, Err: fmt.Errorf("%w: received error event: %v", llms.ErrStreamFailed, event)}
+		eventChan <- MessageEvent{Response: &partial, Err: streamError(event)}
 		return response, errStreamEnded
 	default:
 		log.Printf("unknown event type: %s - %v", eventType, event)
@@ -914,4 +914,16 @@ func getMap(m map[string]interface{}, key string) map[string]interface{} {
 
 func getIntPointer(i int) *int {
 	return &i
+}
+
+func streamError(event map[string]any) error {
+	failure, _ := event["error"].(map[string]any)
+	details, _ := failure["details"].(map[string]any)
+	message, named := failure["message"].(string)
+	if !named {
+		message = fmt.Sprintf("received error event: %v", event)
+	}
+	kind, _ := failure["type"].(string)
+	code, _ := details["error_code"].(string)
+	return &llms.StreamError{Message: message, Type: kind, Code: code}
 }

@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/vxcontrol/langchaingo/llms"
 )
 
 type heldBody struct {
@@ -55,4 +57,24 @@ func TestAMessagesStreamStopsItsReaderAfterAnErrorEvent(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	assert.LessOrEqual(t, runtime.NumGoroutine(), before, "the reader must not stay blocked on a consumer that left")
+}
+
+func TestAnErrorEventKeepsItsTypeMessageAndCode(t *testing.T) {
+	t.Parallel()
+
+	for event, want := range map[string]llms.StreamError{
+		`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`: {Message: "Overloaded", Type: "overloaded_error"},
+		`{"type":"error","error":{"type":"rate_limit_error","message":"Spend limit","details":{"error_code":"enforced_spend_limit_reached"}}}`: {
+			Message: "Spend limit", Type: "rate_limit_error", Code: "enforced_spend_limit_reached",
+		},
+		`{"type":"error"}`: {Message: "received error event: map[type:error]"},
+	} {
+		_, err := parseStreamingMessageResponse(t.Context(),
+			&http.Response{Body: io.NopCloser(strings.NewReader("data: " + event + "\n"))}, &messagePayload{})
+
+		var failure *llms.StreamError
+		require.ErrorAs(t, err, &failure, event)
+		assert.Equal(t, want, *failure)
+		require.ErrorIs(t, err, llms.ErrStreamFailed)
+	}
 }

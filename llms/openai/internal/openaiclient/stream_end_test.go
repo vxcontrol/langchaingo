@@ -233,6 +233,25 @@ func TestAnErrorTheProviderSendsAsAStringIsAStreamFailure(t *testing.T) {
 	}
 }
 
+func TestAStreamErrorKeepsTheNamesTheProviderGaveIt(t *testing.T) {
+	t.Parallel()
+
+	for sent, want := range map[string]llms.StreamError{
+		`{"error":{"message":"Invalid API key","code":401}}`: {Message: "Invalid API key", Code: "401"},
+		`{"error":{"message":"Slow down","type":"rate_limit_error","code":"rate_limit_exceeded"}}`: {
+			Message: "Slow down", Type: "rate_limit_error", Code: "rate_limit_exceeded",
+		},
+		`{"error":"HTTP 429"}`: {Message: "HTTP 429"},
+	} {
+		_, err := parseStream(t.Context(), t, strings.NewReader(partialChunk+"data: "+sent+"\n\n"))
+
+		var failure *llms.StreamError
+		require.ErrorAs(t, err, &failure, sent)
+		assert.Equal(t, want, *failure)
+		require.ErrorIs(t, err, llms.ErrStreamFailed)
+	}
+}
+
 func TestAFinishReasonThatAbortsTheGenerationIsAStreamFailure(t *testing.T) {
 	t.Parallel()
 

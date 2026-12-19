@@ -1,6 +1,9 @@
 package llms
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	// ErrIncompleteStream reports a response stream that ended before its final
@@ -11,3 +14,22 @@ var (
 	// the response returned with it holds what arrived before the error.
 	ErrStreamFailed = errors.New("llms: provider reported an error inside the response stream")
 )
+
+// StreamError is an error the provider sent inside a response stream, under the
+// names the provider gave it. It wraps ErrStreamFailed.
+type StreamError struct {
+	Message string
+	Type    string
+	Code    string
+}
+
+func (e *StreamError) Error() string {
+	if e.Type == "" && e.Code == "" {
+		return fmt.Sprintf("%v: %s", ErrStreamFailed, e.Message)
+	}
+	return fmt.Sprintf("%v: %s (type %q, code %q)", ErrStreamFailed, e.Message, e.Type, e.Code)
+}
+
+func (e *StreamError) Unwrap() error {
+	return ErrStreamFailed
+}
