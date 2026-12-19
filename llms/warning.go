@@ -77,6 +77,15 @@ func (w *Warnings) AddFloatChange(option, model, reason string, before, after *f
 	w.addChange(option, model, reason, renderFloat(before), renderFloat(after))
 }
 
+// AddSamplingChange is AddFloatChange for a field without which the model samples at
+// runsAt: a caller who asked for that very value loses nothing.
+func (w *Warnings) AddSamplingChange(option, model, reason string, before, after *float64, runsAt float64) {
+	if before != nil && after == nil && *before == runsAt {
+		return
+	}
+	w.AddFloatChange(option, model, reason, before, after)
+}
+
 func (w *Warnings) AddIntChange(option, model, reason string, before, after *int) {
 	w.addChange(option, model, reason, renderInt(before), renderInt(after))
 }

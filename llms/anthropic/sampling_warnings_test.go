@@ -123,6 +123,18 @@ func TestAnAnswerLimitRaisedForTheBudgetIsReported(t *testing.T) {
 	require.Equal(t, "2048", limit.Sent)
 }
 
+func TestATemperatureClaudeRunsAtAnywayIsDroppedSilently(t *testing.T) {
+	t.Parallel()
+
+	resp, sent := generateForModelSending(t, "claude-sonnet-5", llms.WithTemperature(1), llms.WithTopP(1))
+	require.NotContains(t, sent, "temperature")
+	require.NotContains(t, sent, "top_p")
+	require.Empty(t, resp.Warnings)
+
+	resp, _ = generateForModelSending(t, "claude-sonnet-5", llms.WithTemperature(0.5))
+	require.Contains(t, warningsByOption(resp.Warnings), "WithTemperature")
+}
+
 func TestARequestThatKeepsItsSamplingCarriesNoWarnings(t *testing.T) {
 	t.Parallel()
 

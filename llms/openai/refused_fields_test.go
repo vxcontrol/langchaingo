@@ -68,6 +68,29 @@ func TestAZeroTemperatureTheVendorRefusesIsReported(t *testing.T) {
 	assert.NotContains(t, warnings, "WithFrequencyPenalty")
 }
 
+func TestAValueTheModelRunsAtAnywayIsDroppedSilently(t *testing.T) {
+	t.Parallel()
+
+	const moonshot = "https://api.moonshot.ai/v1"
+	for _, tc := range []struct {
+		baseURL, model    string
+		temperature, topP float64
+		lost              []string
+	}{
+		{moonshot, "kimi-k3.1-pro", 1, 0.95, nil},
+		{moonshot, "kimi-k3.1-pro", 0.7, 0.9, []string{"WithTemperature", "WithTopP"}},
+		{moonshot, "kimi-k3.1-pro", 1, 1, []string{"WithTopP"}},
+		{"https://api.openai.com/v1", "gpt-6-luna", 1, 1, nil},
+		{"https://api.openai.com/v1", "gpt-6-luna", 0.5, 1, []string{"WithTemperature"}},
+		{mistralHostURL, "mistral-5-flash", 1, 1, nil},
+	} {
+		body, warnings := hostCall(t, tc.baseURL, tc.model, llms.WithTemperature(tc.temperature), llms.WithTopP(tc.topP))
+		assert.NotContains(t, body, "temperature", tc.model)
+		assert.NotContains(t, body, "top_p", tc.model)
+		assert.ElementsMatch(t, tc.lost, slices.Collect(maps.Keys(warnings)), "%s at %v and %v", tc.model, tc.temperature, tc.topP)
+	}
+}
+
 func TestTheSeedTravelsUnderTheNameTheVendorGivesIt(t *testing.T) {
 	t.Parallel()
 

@@ -3,6 +3,7 @@ package bedrock_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -181,4 +182,16 @@ func TestExtraBodyNeitherBedrockDoorCanMergeIsReported(t *testing.T) {
 			require.Equal(t, "chat_template_kwargs, enable_thinking", w.Asked)
 		})
 	}
+}
+
+func TestATemperatureClaudeRunsAtAnywayIsDroppedSilentlyOnConverse(t *testing.T) {
+	t.Parallel()
+
+	door := []bedrock.Option{bedrock.WithModel("us.anthropic.claude-sonnet-5"), bedrock.WithConverseAPI()}
+	resp, sent := bedrockWarningsSending(t, converseAnswer, door, llms.WithTemperature(1))
+	require.NotContains(t, fmt.Sprint(sent["inferenceConfig"]), "temperature")
+	require.Empty(t, resp.Warnings)
+
+	resp, _ = bedrockWarningsSending(t, converseAnswer, door, llms.WithTemperature(0.5))
+	require.Len(t, resp.Warnings, 1)
 }

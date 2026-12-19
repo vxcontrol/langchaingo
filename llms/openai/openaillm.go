@@ -591,10 +591,10 @@ func dropRefusedFields(req *openaiclient.ChatRequest, fields []string, model str
 	for _, field := range fields {
 		switch field {
 		case "temperature":
-			warn.AddFloatChange("WithTemperature", model, reason, req.Temperature, nil)
+			warn.AddSamplingChange("WithTemperature", model, reason, req.Temperature, nil, 1)
 			req.Temperature = nil
 		case "top_p":
-			warn.AddFloatChange("WithTopP", model, reason, req.TopP, nil)
+			warn.AddSamplingChange("WithTopP", model, reason, req.TopP, nil, 1)
 			req.TopP = nil
 		case "min_p":
 			dropFloat("WithMinP", &req.MinP)
@@ -1042,7 +1042,11 @@ func (o *LLM) applySamplingPolicy(
 	before := takeSamplingSnapshot(req, opts)
 	reason := samplingReason(model, o.host, thinks)
 	o.enforceSamplingPolicy(req, opts, thinks)
-	before.report(req, model, reason, warn)
+	runsAtTopP := 1.0
+	if reasoning.FixesSampling(model, o.host) {
+		runsAtTopP = 0.95
+	}
+	before.report(req, model, reason, runsAtTopP, warn)
 }
 
 func clampSampling(field **float64, warn *llms.Warnings, option, model string, sent float64, reason string) {

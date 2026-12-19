@@ -128,8 +128,8 @@ func reportAnthropicSampling(
 	reportAnthropicEffort(warn, model, opts, thinking, outputConfig)
 
 	reason := anthropicSamplingReason(model, thinking)
-	warn.AddFloatChange("WithTemperature", model, reason, opts.Temperature, temperature)
-	warn.AddFloatChange("WithTopP", model, reason, opts.TopP, topP)
+	warn.AddSamplingChange("WithTemperature", model, reason, opts.Temperature, temperature, 1)
+	warn.AddSamplingChange("WithTopP", model, reason, opts.TopP, topP, 1)
 	if opts.TopK != nil && *opts.TopK != 0 {
 		warn.AddIntChange("WithTopK", model, reason, opts.TopK, topK)
 	}

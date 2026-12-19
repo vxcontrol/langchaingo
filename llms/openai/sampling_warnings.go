@@ -37,9 +37,11 @@ func takeSamplingSnapshot(req *openaiclient.ChatRequest, opts llms.CallOptions) 
 	}
 }
 
-func (s samplingSnapshot) report(req *openaiclient.ChatRequest, model, reason string, warn *llms.Warnings) {
-	warn.AddFloatChange("WithTemperature", model, reason, s.temperature, req.Temperature)
-	warn.AddFloatChange("WithTopP", model, reason, s.topP, req.TopP)
+func (s samplingSnapshot) report(
+	req *openaiclient.ChatRequest, model, reason string, runsAtTopP float64, warn *llms.Warnings,
+) {
+	warn.AddSamplingChange("WithTemperature", model, reason, s.temperature, req.Temperature, 1)
+	warn.AddSamplingChange("WithTopP", model, reason, s.topP, req.TopP, runsAtTopP)
 	addNonZeroIntChange(warn, "WithTopK", model, reason, s.topK, req.TopK)
 	addNonZeroChange(warn, "WithMinP", model, "the model rejects min_p", s.minP, req.MinP)
 	addNonZeroChange(warn, "WithFrequencyPenalty", model, reason, s.frequencyPenalty, req.FrequencyPenalty)
