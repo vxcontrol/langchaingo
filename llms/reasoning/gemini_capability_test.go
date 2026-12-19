@@ -1,6 +1,10 @@
 package reasoning
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestGeminiSupportsThinking(t *testing.T) {
 	t.Parallel()
@@ -223,5 +227,15 @@ func TestGemmaOffGoesOutAsTheMinimalLevelRatherThanAZeroBudget(t *testing.T) {
 		if !GeminiCanDisable(model) {
 			t.Errorf("GeminiCanDisable(%q) = false, want true", model)
 		}
+	}
+}
+
+func TestAnAliasOfTheLatestGeminiTakesNoPenaltiesEither(t *testing.T) {
+	t.Parallel()
+
+	for model, refuses := range map[string]bool{
+		"gemini-flash-latest": true, "gemini-nano-latest": true, "gemma-latest": false, "gemini-embedding-001": false,
+	} {
+		assert.Equal(t, refuses, GeminiTakesNoCandidatesOrPenalties(model), model)
 	}
 }

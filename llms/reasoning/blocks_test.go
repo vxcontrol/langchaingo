@@ -183,3 +183,13 @@ func TestBlocksSurviveARoundTrip(t *testing.T) {
 	assert.Equal(t, sent.Sequence(), got.Sequence())
 	assert.Equal(t, sent.Content, got.Content)
 }
+
+func TestAThoughtBetweenTwoTextsStaysBetweenThem(t *testing.T) {
+	t.Parallel()
+
+	plan, doubt := Block{Text: "plan"}, Block{Text: "doubt", AfterTexts: 1}
+	placed := Place([]Block{plan, doubt})
+	assert.Equal(t, []Block{plan}, placed.BeforeText())
+	assert.Equal(t, []Block{doubt}, placed.BeforeText())
+	assert.Empty(t, placed.Rest())
+}

@@ -91,3 +91,25 @@ func TestThinkingThatCameAfterACallStaysBehindItWhenTheTextGoesFirst(t *testing.
 	assert.Empty(t, place.BeforeToolCall())
 	assert.Equal(t, []Block{after}, place.Rest())
 }
+
+func TestQwenCloudListsItsOwnGuestsForJSONMode(t *testing.T) {
+	t.Parallel()
+
+	for model, refused := range map[string]bool{"glm-4.7": true, "kimi-k2-thinking": true, "glm-5.1": false} {
+		assert.False(t, DashScopeTakesNoJSONObject(model, "dashscope-intl.aliyuncs.com"), model)
+		assert.Equal(t, refused, DashScopeTakesNoJSONObject(model, "maas.qwencloudapi.com"), model)
+	}
+}
+
+func TestTheThinkingAClaudeReportsNamesItsKind(t *testing.T) {
+	t.Parallel()
+
+	for kind, report := range map[ClaudeReasoningKind]ClaudeReport{
+		ClaudeReasoningAdaptiveAndBudget: {Adaptive: true, Budget: true},
+		ClaudeReasoningAdaptiveOnly:      {Adaptive: true},
+		ClaudeReasoningBudgetOnly:        {Budget: true},
+		ClaudeReasoningUnknown:           {},
+	} {
+		assert.Equal(t, kind, report.Kind())
+	}
+}

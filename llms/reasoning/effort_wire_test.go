@@ -1,6 +1,10 @@
 package reasoning
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestAcceptsEffortWire(t *testing.T) {
 	t.Parallel()
@@ -315,5 +319,22 @@ func TestReplaysEmptyReasoning(t *testing.T) {
 		if got := ReplaysEmptyReasoning(model); got != want {
 			t.Errorf("ReplaysEmptyReasoning(%q) = %v, want %v", model, got, want)
 		}
+	}
+}
+
+func TestOnlyAPublicHostIsKnownToRefuseAnEffortBesideTools(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		model, host string
+		refuses     bool
+	}{
+		{"gpt-6-luna", "api.openai.com", true},
+		{"gpt-5.4-mini", "api.deepinfra.com", true},
+		{"gpt-6-luna", "litellm.internal", false},
+		{"gpt-6-luna", "openrouter.ai", false},
+		{"claude-opus-5-5", "api.openai.com", false},
+	} {
+		assert.Equal(t, tc.refuses, RefusesEffortWithTools(tc.model, tc.host), tc)
 	}
 }
