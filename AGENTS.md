@@ -60,6 +60,7 @@ CI (`.github/workflows/ci.yaml`) runs on pushes and PRs to `main-vxcontrol`: gol
 - A replay miss (the request differs from the recorded one) returns an error, not a skip. A test that only asserts `require.Error` then passes without testing anything: assert the error's type or code, or the request body.
 - Pin a door's behaviour by the request body it sends, not by calling the capability helper the door itself calls.
 - Re-record a cassette instead of editing it by hand.
+- `testing/vendorcontracts` sends every option through every door for each row of `testdata/contracts.tsv`, which holds what a vendor documents for one model on one host, and fails on a field the vendor refuses and on an option lost without a warning. Give a new model or a changed rule its row, with the vendor's page or the answer of its API in `source`; a `silent` cell is not checked.
 - Environment:
   - pgvector, cloudsql and alloydb tests start a `pgvector/pgvector:pg16` container unless `PGVECTOR_CONNECTION_STRING` names a database, and skip without Docker.
   - ollama cloud tests replay with a throwaway signing key when `~/.ollama/id_ed25519` is missing; recording needs the account's key.
