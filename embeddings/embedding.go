@@ -108,7 +108,7 @@ func MaybeRemoveNewLines(texts []string, removeNewLines bool) []string {
 // BatchTexts splits strings by the length batchSize; a size below one asks for no split.
 func BatchTexts(texts []string, batchSize int) [][]string {
 	if batchSize < 1 {
-		return [][]string{texts}
+		batchSize = max(len(texts), 1)
 	}
 	batchedTexts := make([][]string, 0, len(texts)/batchSize+1)
 
