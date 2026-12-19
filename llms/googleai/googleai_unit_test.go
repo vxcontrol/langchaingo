@@ -882,3 +882,61 @@ func TestCallReturnsTheAnswerToTheSinglePrompt(t *testing.T) {
 	assert.Equal(t, "4", answer)
 	assert.Contains(t, string(rt.body), "What is 2 + 2?")
 }
+
+func TestAStreamedCallIsHeardByTheCallback(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`data: {"candidates":[{"content":{"role":"model","parts":[` +
+			`{"functionCall":{"id":"c1","name":"lookup","args":{"city":"Paris"}}}]},"finishReason":"STOP"}]}` + "\n\n"))
+	}))
+	t.Cleanup(server.Close)
+	llm, err := New(t.Context(), WithAPIKey("test-key"), WithEndpoint(server.URL), WithDefaultModel("gemini-2.5-flash"))
+	require.NoError(t, err)
+
+	var heard []streaming.ToolCall
+	resp, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hello")},
+		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+			if chunk.Type == streaming.ChunkTypeToolCall {
+				heard = append(heard, chunk.ToolCall)
+			}
+			return nil
+		}))
+
+	require.NoError(t, err)
+	require.Len(t, resp.Choices[0].ToolCalls, 1)
+	assert.Equal(t, []streaming.ToolCall{streaming.NewToolCall("c1", "lookup", `{"city":"Paris"}`)}, heard)
+}
+
+func TestJSONModeAndTheJSONTypeAskForTheSame(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		opts []llms.CallOption
+		want string
+		fits bool
+	}{
+		"nothing asked":           {nil, "", true},
+		"JSON mode":               {[]llms.CallOption{llms.WithJSONMode()}, ResponseMIMETypeJson, true},
+		"the JSON type":           {[]llms.CallOption{llms.WithResponseMIMEType(ResponseMIMETypeJson)}, ResponseMIMETypeJson, true},
+		"another type":            {[]llms.CallOption{llms.WithResponseMIMEType("text/x.enum")}, "text/x.enum", true},
+		"both":                    {[]llms.CallOption{llms.WithJSONMode(), llms.WithResponseMIMEType(ResponseMIMETypeJson)}, ResponseMIMETypeJson, true},
+		"JSON mode, another type": {[]llms.CallOption{llms.WithJSONMode(), llms.WithResponseMIMEType("text/x.enum")}, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var opts llms.CallOptions
+			for _, opt := range tc.opts {
+				opt(&opts)
+			}
+			var config genai.GenerateContentConfig
+			err := applyGoogleResponseFormat(&config, &opts)
+
+			require.Equal(t, tc.fits, err == nil, "%v", err)
+			if tc.fits {
+				assert.Equal(t, tc.want, config.ResponseMIMEType)
+			}
+		})
+	}
+}

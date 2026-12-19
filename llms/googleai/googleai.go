@@ -279,14 +279,14 @@ func applyGoogleResponseFormat(config *genai.GenerateContentConfig, opts *llms.C
 	}
 
 	// Schema-less behavior (unchanged from before structured output existed).
-	switch {
-	case opts.ResponseMIMEType != nil && opts.JSONMode:
-		return fmt.Errorf("conflicting options, can't use JSONMode and ResponseMIMEType together")
-	case opts.ResponseMIMEType != nil && !opts.JSONMode:
-		config.ResponseMIMEType = opts.GetResponseMIMEType()
-	case opts.GetResponseMIMEType() == "" && opts.JSONMode:
-		config.ResponseMIMEType = ResponseMIMETypeJson
+	config.ResponseMIMEType = opts.GetResponseMIMEType()
+	if !opts.JSONMode {
+		return nil
 	}
+	if config.ResponseMIMEType != "" && config.ResponseMIMEType != ResponseMIMETypeJson {
+		return fmt.Errorf("conflicting options, can't use JSONMode and ResponseMIMEType together")
+	}
+	config.ResponseMIMEType = ResponseMIMETypeJson
 	return nil
 }
 
@@ -555,6 +555,11 @@ func (g *GoogleAI) generateStreamingContent(
 					},
 				}
 				accumulatedToolCalls = append(accumulatedToolCalls, toolCall)
+				chunk := streaming.NewToolCall(toolCall.ID, toolCall.FunctionCall.Name, toolCall.FunctionCall.Arguments)
+				if err := streaming.CallWithToolCall(ctx, opts.StreamingFunc, chunk); err != nil {
+					streamErr = err
+					goto StreamEnd
+				}
 			}
 		}
 	}
