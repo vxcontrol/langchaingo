@@ -88,7 +88,7 @@ func dashScopeGuestReasoningCaps(model string) OpenAIReasoningCaps {
 // OpenAIChatEffort lowers an effort the model takes only on the Responses API to
 // the highest one its Chat Completions endpoint accepts.
 func OpenAIChatEffort(model, effort string) string {
-	if effort != "max" {
+	if effort != "max" || OnOpenRouter(model) {
 		return effort
 	}
 	for _, form := range modelSpellings(model) {

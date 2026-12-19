@@ -436,11 +436,16 @@ func (e *ErrEffortWithTools) Error() string {
 		e.Model, e.Effort)
 }
 
-// EffortWithToolsOn reports the rule for a model sent to host. LiteLLM moves such a
-// call from its openai/ and azure/ routes to the responses API, thinking included.
-func EffortWithToolsOn(model, host string) EffortToolsRule {
+// MovesToolsToResponses reports a LiteLLM route that takes function tools with
+// thinking on chat completions and calls the responses API itself.
+func MovesToolsToResponses(model, host string) bool {
 	route, _, routed := strings.Cut(strings.ToLower(model), "/")
-	if routed && (route == "openai" || route == "azure") && !PublicProviderHost(host) {
+	return routed && (route == "openai" || route == "azure") && !PublicProviderHost(host)
+}
+
+// EffortWithToolsOn reports the rule for a model sent to host.
+func EffortWithToolsOn(model, host string) EffortToolsRule {
+	if MovesToolsToResponses(model, host) {
 		return EffortToolsFree
 	}
 	return EffortWithTools(RouteOn(model, host))

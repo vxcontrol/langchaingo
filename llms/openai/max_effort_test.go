@@ -55,7 +55,16 @@ func TestOpenAIsMaxGoesToTheResponsesAPIWhereverItCan(t *testing.T) {
 			assert.Nil(t, doer.body, "the refusal comes before the network")
 
 			body, warnings := hostCall(t, "http://litellm.internal/v1", "openai/"+model, llms.WithReasoning(llms.ReasoningMax, 0))
-			assertMaxSentAsXHigh(t, body, warnings, "a gateway route serves OpenAI's Chat Completions only")
+			assertMaxSentAsXHigh(t, body, warnings, "a gateway route without tools serves OpenAI's Chat Completions")
+
+			tools := llms.WithTools([]llms.Tool{weatherTool()})
+			body, warnings = hostCall(t, "http://litellm.internal/v1", "openai/"+model, tools, llms.WithReasoning(llms.ReasoningMax, 0))
+			assert.Equal(t, "max", body["reasoning_effort"], "the gateway moves tools with thinking to the Responses API")
+			assert.Empty(t, warnings)
+
+			body, warnings = hostCall(t, "https://openrouter.ai/api/v1", "openai/"+model, llms.WithReasoning(llms.ReasoningMax, 0))
+			assert.Equal(t, "max", body["reasoning_effort"], "OpenRouter lists max for this model")
+			assert.Empty(t, warnings)
 		})
 	}
 }

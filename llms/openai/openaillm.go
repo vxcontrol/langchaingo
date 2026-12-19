@@ -677,7 +677,8 @@ func (o *LLM) setReasoning(
 		return "", nil
 	}
 	acceptsEffort, caps, effortsReported := o.effortsFor(model, rules)
-	reasoningEffort := o.clampEffort(model, opts, caps, responses)
+	endsOnResponses := responses || toolsOnTheWire(req) && reasoning.MovesToolsToResponses(model, o.host)
+	reasoningEffort := o.clampEffort(model, opts, caps, endsOnResponses)
 	reasoningTokens := opts.Reasoning.GetTokens(opts.GetMaxTokens())
 	sendsEffort := acceptsEffort && reasoningEffort != llms.ReasoningNone
 	if toolsRule != reasoning.EffortToolsFree {
@@ -713,7 +714,7 @@ func (o *LLM) clampEffort(
 ) llms.ReasoningEffort {
 	effort := caps.ClampEffort(string(opts.Reasoning.GetEffort(opts.GetMaxTokens())))
 	if !responses {
-		effort = reasoning.OpenAIChatEffort(model, effort)
+		effort = reasoning.OpenAIChatEffort(reasoning.RouteOn(model, o.host), effort)
 	}
 	effort = reasoning.DashScopeGuestEffort(reasoning.DashScopeRoute(model, o.host), effort)
 	return llms.ReasoningEffort(reasoning.ClaudeClampEffort(model, effort, reasoning.ProviderOpenAI))
