@@ -339,7 +339,8 @@ func (o *LLM) convertMessageContent(mc llms.MessageContent) ([]api.Message, erro
 		}
 	}
 
-	if len(results) > 0 && !foundText && len(images) == 0 && len(toolCalls) == 0 {
+	if len(results) > 0 && text == "" && len(toolCalls) == 0 {
+		results[len(results)-1].Images = images
 		return results, nil
 	}
 	msg.Content = text

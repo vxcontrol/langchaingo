@@ -170,7 +170,8 @@ func TestAFailedStreamKeepsTheFullerOfItsTwoOutputs(t *testing.T) {
 			`"error":{"code":"server_error","message":"overloaded"},"output":[%s]}}`
 	)
 	for final, want := range map[string][]string{
-		"": {"reasoning"},
+		"":   {"reasoning"},
+		call: {"function_call"},
 		`{"type":"reasoning","id":"rs_1","encrypted_content":"enc-1","summary":[]},` + call: {"reasoning", "function_call"},
 	} {
 		client, _, _ := responsesServer(t, http.StatusOK, responsesStream(thought, fmt.Sprintf(failed, final)))

@@ -79,3 +79,14 @@ func TestAFinishedAnswerGoesBackToOllamaWithoutItsThinking(t *testing.T) {
 		llms.TextParts(llms.ChatMessageTypeHuman, "how are you?"),
 	}))
 }
+
+func TestAnImageBesideAToolResultTravelsInItsMessage(t *testing.T) {
+	t.Parallel()
+
+	assert.JSONEq(t, `[{"role":"tool","content":"captured","tool_name":"screenshot","images":["UE5H"]}]`,
+		sentMessages(t, []llms.MessageContent{{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.TextPart(""),
+			llms.ToolCallResponse{ToolCallID: "call_1", Name: "screenshot", Content: "captured"},
+			llms.BinaryPart("image/png", []byte("PNG")),
+		}}}))
+}
