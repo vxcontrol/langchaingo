@@ -237,7 +237,7 @@ func openRouterKeepsThinkingOn(model string) bool {
 	for _, form := range modelSpellings(model) {
 		switch {
 		case strings.HasPrefix(form, "qwen3.8-max"), hasGeneration(form, "qwen3.8-2.4t-a95b"),
-			strings.HasPrefix(form, "mistral-5-"), strings.HasPrefix(form, "grok-4.20-multi-agent"), strings.HasPrefix(form, "ergo-"),
+			strings.HasPrefix(form, "grok-4.20-multi-agent"), strings.HasPrefix(form, "ergo-"),
 			hasFamily(form, "gemini-3.5"), hasFamily(form, "gemini-3.6"), gemini4Product(form) == "helium":
 			return true
 		case strings.HasPrefix(form, "qwen"), strings.HasPrefix(form, "qwq"), strings.HasPrefix(form, "qvq"),
@@ -294,6 +294,7 @@ func mandatoryThinking(model string) bool {
 			strings.HasPrefix(form, "deepseek-r1") ||
 			strings.HasPrefix(form, "deepseek-reasoner") ||
 			strings.HasPrefix(form, "mistral-large-4") ||
+			strings.HasPrefix(form, "mistral-5-") ||
 			strings.Contains(form, "trinity-large-thinking") {
 			return true
 		}

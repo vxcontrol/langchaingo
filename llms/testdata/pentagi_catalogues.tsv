@@ -113,6 +113,8 @@ minimax	MiniMax-M3	true	false	false	false	0		-	disable-thinking-object	0	true	-
 minimax	MiniMax-M4	true	true	true	false	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
 minimax	MiniMax-M4-Highspeed	true	true	true	false	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
 minimax	MiniMax-M3.1-Flash	true	true	true	false	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
+mistral	mistral-5-flash	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
+mistral	mistral-5-nano	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
 mistral	mistral-medium-latest	true	true	false	false	1	high	-	omit	0	false	-
 mistral	mistral-large-4	true	true	true	false	1	low,medium,high	-	unsupported	0	false	-
 mistral	mistral-large-latest	true	true	true	false	1	low,medium,high	-	unsupported	0	false	-

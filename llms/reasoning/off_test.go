@@ -73,6 +73,8 @@ func TestResolveOff(t *testing.T) {
 		{"some-random-model", ProviderGoogleAI, OffZeroBudget}, // optimistic google
 
 		{"mistral-large-4", ProviderOpenAI, OffUnsupported},
+		{"mistral-5-flash", ProviderOpenAI, OffUnsupported},
+		{"mistral/mistral-5-0-nano", ProviderUnknown, OffUnsupported},
 		{"mistral/mistral-large-latest", ProviderOpenAI, OffUnsupported},
 		{"mistral-large", ProviderUnknown, OffUnsupported},
 		{"mistral-large-2512", ProviderOpenAI, OffOmit},

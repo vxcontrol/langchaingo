@@ -166,7 +166,7 @@ func openAIGPT5Base(m string) bool {
 
 func nonOpenAILowHighMax(m string) bool {
 	return hasGeneration(m, "kimi-k3") || hasGeneration(m, "glm-5.3") || hasGeneration(m, "glm-5-3") ||
-		hasGeneration(m, "glm-5.4") || hasGeneration(m, "glm-5-4")
+		hasGeneration(m, "glm-5.4") || hasGeneration(m, "glm-5-4") || strings.HasPrefix(m, "mistral-5-")
 }
 
 func miniMaxTunesEffort(m string) bool {

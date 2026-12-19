@@ -13,6 +13,7 @@ func TestOnlyModelsThatReasonOnMistralTakeThinkingBackInContent(t *testing.T) {
 		"glm-5-2":                       true,
 		"mistral/mistral-medium-latest": true,
 		"mistral-large-4":               true,
+		"mistral/mistral-5-0-nano":      true,
 		"mistral-large-latest":          true,
 		"mistral/mistral-large":         true,
 		"codestral-latest":              false,

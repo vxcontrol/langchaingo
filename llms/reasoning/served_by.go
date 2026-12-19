@@ -116,7 +116,7 @@ func OnOpenRouter(route string) bool {
 
 // reasonsOnOpenRouter covers the models whose reasoning other hosts do not document.
 func reasonsOnOpenRouter(model string) bool {
-	return OnOpenRouter(model) && (namesFamily(model, "qwen4-") || namesFamily(model, "mistral-5-") ||
+	return OnOpenRouter(model) && (namesFamily(model, "qwen4-") ||
 		namesFamily(model, "qwen3.7-flash") || namesFamily(model, "grok-4.20-multi-agent"))
 }
 

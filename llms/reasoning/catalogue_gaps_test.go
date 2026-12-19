@@ -394,8 +394,10 @@ func TestMistralAliasesOfTheSameModelAgree(t *testing.T) {
 		}
 	}
 
-	if ThinkingOptIn("mistral-large-4") {
-		t.Error("ThinkingOptIn(mistral-large-4) = true, but the vendor reasons on a call that names no effort")
+	for _, model := range []string{"mistral-large-4", "mistral-5-flash", "mistral/mistral-5-0-nano"} {
+		if ThinkingOptIn(model) {
+			t.Errorf("ThinkingOptIn(%s) = true, but the vendor reasons on a call that names no effort", model)
+		}
 	}
 }
 
