@@ -436,6 +436,22 @@ func (e *ErrEffortWithTools) Error() string {
 		e.Model, e.Effort)
 }
 
+// EffortWithToolsOn reports the rule for a model sent to host. LiteLLM moves such a
+// call from its openai/ and azure/ routes to the responses API, thinking included.
+func EffortWithToolsOn(model, host string) EffortToolsRule {
+	route, _, routed := strings.Cut(strings.ToLower(model), "/")
+	if routed && (route == "openai" || route == "azure") && !PublicProviderHost(host) {
+		return EffortToolsFree
+	}
+	return EffortWithTools(RouteOn(model, host))
+}
+
+// RefusesEffortWithTools reports a host known to answer an effort beside function
+// tools with an error; a private host may be a gateway that serves the pair.
+func RefusesEffortWithTools(model, host string) bool {
+	return PublicProviderHost(host) && EffortWithToolsOn(model, host) != EffortToolsFree
+}
+
 // EffortWithTools reports the rule for a model. A model outside every listed line stays free.
 func EffortWithTools(model string) EffortToolsRule {
 	if OnOpenRouter(model) {

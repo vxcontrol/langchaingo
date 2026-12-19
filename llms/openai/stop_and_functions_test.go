@@ -78,7 +78,9 @@ func TestFunctionsFollowTheEffortRuleForTools(t *testing.T) {
 		Name: "lookup", Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
 	}})
 
-	_, err := wireBodyOf(t, "gpt-5.4", nil, functions, llms.WithReasoning(llms.ReasoningHigh, 0))
+	_, err := newUnitLLM(t, WithBaseURL("https://unit.openai.azure.com/openai/v1"), WithModel("gpt-5.4"), WithHTTPClient(&bodyDoer{})).
+		GenerateContent(context.Background(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+			functions, llms.WithReasoning(llms.ReasoningHigh, 0))
 	var withTools *reasoning.ErrEffortWithTools
 	require.True(t, errors.As(err, &withTools), "%v", err)
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
@@ -111,7 +112,7 @@ func TestToolsThatCostAModelItsThinkingAreReported(t *testing.T) {
 
 	const gateway = "http://litellm.internal/v1"
 	tools := llms.WithTools([]llms.Tool{weatherTool()})
-	body, warnings := hostCall(t, gateway, "openai/gpt-6-luna", tools)
+	body, warnings := hostCall(t, "http://proxy.internal/v1", "gpt-6-luna", tools)
 	if body["reasoning_effort"] != "none" || warnings["WithTools"].Sent != "none" {
 		t.Errorf("effort %v, warnings %v", body["reasoning_effort"], warnings)
 	}
@@ -125,6 +126,36 @@ func TestToolsThatCostAModelItsThinkingAreReported(t *testing.T) {
 		if _, warnings := hostCall(t, gateway, model, opts...); warnings["WithTools"].Option != "" {
 			t.Errorf("%s: %v", model, warnings)
 		}
+	}
+}
+
+func TestAGatewayThatMovesToolCallsToResponsesKeepsTheThinking(t *testing.T) {
+	t.Parallel()
+
+	const gateway = "http://litellm.internal/v1"
+	tools := llms.WithTools([]llms.Tool{weatherTool()})
+	high := llms.WithReasoning(llms.ReasoningHigh, 0)
+	for _, model := range []string{"gpt-5.4-mini", "gpt-5.5", "gpt-5.6-terra", "gpt-6-sol", "gpt-6-luna"} {
+		for _, route := range []string{"openai/", "azure/"} {
+			body, warnings := hostCall(t, gateway, route+model, tools, high)
+			assert.Equal(t, "high", body["reasoning_effort"], route+model)
+			assert.Empty(t, warnings, route+model)
+
+			body, warnings = hostCall(t, gateway, route+model, tools)
+			assert.NotContains(t, body, "reasoning_effort", route+model)
+			assert.Empty(t, warnings, route+model)
+
+			body, _ = hostCall(t, gateway, route+model, tools, llms.WithReasoningDisabled())
+			assert.Equal(t, "none", body["reasoning_effort"], route+model)
+		}
+
+		body, _ := hostCall(t, "http://proxy.internal/v1", model, tools, high)
+		assert.Equal(t, "high", body["reasoning_effort"], "a private host may serve the pair: %s", model)
+
+		_, err := newUnitLLM(t, WithBaseURL("https://api.orcarouter.ai/v1"), WithModel("openai/"+model), WithHTTPClient(&bodyDoer{})).
+			GenerateContent(context.Background(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, tools, high)
+		var refused *reasoning.ErrEffortWithTools
+		assert.ErrorAs(t, err, &refused, model)
 	}
 }
 
@@ -327,27 +358,17 @@ func TestAnUnservableEffortWithToolsIsRefusedBeforeTheNetwork(t *testing.T) {
 			t.Run(model+" with tools "+offer, func(t *testing.T) {
 				t.Parallel()
 
-				var reached bool
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					reached = true
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = io.WriteString(w, `{"id":"x","choices":[]}`)
-				}))
-				t.Cleanup(srv.Close)
-
-				llm, err := New(WithBaseURL(srv.URL), WithToken("test"), WithModel(model))
-				if err != nil {
-					t.Fatalf("New() error: %v", err)
-				}
-				_, err = llm.GenerateContent(context.Background(),
-					[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
-					tools, llms.WithReasoning(llms.ReasoningHigh, 0))
+				doer := &bodyDoer{}
+				_, err := newUnitLLM(t, WithBaseURL("https://unit.openai.azure.com/openai/v1"), WithModel(model), WithHTTPClient(doer)).
+					GenerateContent(context.Background(),
+						[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+						tools, llms.WithReasoning(llms.ReasoningHigh, 0))
 
 				var want *reasoning.ErrEffortWithTools
 				if !errors.As(err, &want) {
 					t.Fatalf("asking %s to think alongside tools %s must be refused, got err=%v", model, offer, err)
 				}
-				if reached {
+				if doer.body != nil {
 					t.Error("the refusal must come before the request leaves")
 				}
 			})

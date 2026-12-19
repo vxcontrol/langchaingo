@@ -657,7 +657,7 @@ func (o *LLM) setReasoning(
 	model := o.effectiveModel(opts)
 	toolsRule := reasoning.EffortToolsFree
 	if toolsOnTheWire(req) && !responses {
-		toolsRule = reasoning.EffortWithTools(reasoning.RouteOn(model, o.host))
+		toolsRule = reasoning.EffortWithToolsOn(model, o.host)
 	}
 
 	mode := opts.Reasoning.ResolveMode()
@@ -683,9 +683,11 @@ func (o *LLM) setReasoning(
 	if toolsRule != reasoning.EffortToolsFree {
 		if o.sendsBudgetInsteadOfEffort(model, opts, reasoningTokens) {
 			sendsEffort = false
-		} else if refusal := (&reasoning.ErrEffortWithTools{Model: model, Effort: string(reasoningEffort)}); warn.KeepRefusal(
-			model, "WithReasoning", string(reasoningEffort), string(reasoningEffort), refusal) {
-			return "", refusal
+		} else if o.servedByOpenAI() || reasoning.RefusesEffortWithTools(model, o.host) {
+			refusal := &reasoning.ErrEffortWithTools{Model: model, Effort: string(reasoningEffort)}
+			if warn.KeepRefusal(model, "WithReasoning", string(reasoningEffort), string(reasoningEffort), refusal) {
+				return "", refusal
+			}
 		}
 	}
 	if o.writeVendorBudget(req, opts, reasoningTokens, warnCtx{model, warn}) {
