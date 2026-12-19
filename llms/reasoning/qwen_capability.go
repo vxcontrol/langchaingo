@@ -188,8 +188,6 @@ func DashScopeGuestEffort(route, effort string) string {
 		return "low"
 	case (dashScopeGuestSpelling(route) == "glm-5.1" || dashScopeSpelling(route) == "qwen3.6-flash") && effort == "max":
 		return "xhigh"
-	case dashScopeGuestSpelling(route) == "glm-5.1" && (effort == "low" || effort == "medium"):
-		return "high"
 	}
 	return effort
 }

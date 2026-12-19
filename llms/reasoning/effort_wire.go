@@ -291,7 +291,7 @@ func UsesLegacyMaxTokens(model, host string) bool {
 			return true
 		}
 	case VendorDashScope:
-		if servedByQwenCloud(model, host) && (namesFamily(model, "glm-") || namesFamily(model, "kimi-")) {
+		if namesFamily(model, "glm-") || namesFamily(model, "kimi-") {
 			return true
 		}
 	}

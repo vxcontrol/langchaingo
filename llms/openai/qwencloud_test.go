@@ -182,9 +182,12 @@ func TestQwenCloudGuestsGetWhatQwenCloudDocumentsForThem(t *testing.T) {
 		assert.Equal(t, map[string]any{"type": "json_object"}, body["response_format"],
 			"Model Studio lists json_object for %s", model)
 	}
-	body, err := callWithoutModel(t, modelStudioBaseURL, "glm-5.3", llms.WithMaxTokens(1000))
-	require.NoError(t, err)
-	assert.InDelta(t, 1000, body["max_completion_tokens"], 0, "Model Studio lists max_completion_tokens for GLM")
+	for _, model := range []string{"glm-5.1", "glm-5.3", "kimi-k3"} {
+		body, err := callWithoutModel(t, modelStudioBaseURL, model, llms.WithMaxTokens(1000), llms.WithReasoning(llms.ReasoningLow, 0))
+		require.NoError(t, err)
+		assert.InDelta(t, 1000, body["max_tokens"], 0, "%s: Model Studio counts the thinking in max_completion_tokens", model)
+		assert.NotContains(t, body, "max_completion_tokens", model)
+	}
 }
 
 func TestAnExtraBodyThatSwitchesThinkingOffWinsOverTheDoorsDepth(t *testing.T) {
