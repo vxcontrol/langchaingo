@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/openai/internal/openaiclient"
 )
 
 func TestAReplayedCallWithoutArgumentsSendsAnEmptyObject(t *testing.T) {
@@ -59,6 +60,14 @@ func TestAReplayedCallWithoutArgumentsSendsAnEmptyObject(t *testing.T) {
 			require.Len(t, sent.Messages, 3)
 			require.Len(t, sent.Messages[1].ToolCalls, 1)
 			assert.Equal(t, "{}", sent.Messages[1].ToolCalls[0].Function.Arguments)
+
+			items := assistantItems(llms.MessageContent{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{llms.ToolCall{
+				ID: "c1", Type: "function", FunctionCall: &llms.FunctionCall{Name: "clock", Arguments: arguments},
+			}}})
+			require.Len(t, items, 1)
+			assert.Equal(t, openaiclient.ResponsesFunctionCall{
+				Type: "function_call", CallID: "c1", Name: "clock", Arguments: "{}",
+			}, items[0])
 		})
 	}
 }

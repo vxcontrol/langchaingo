@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/vxcontrol/langchaingo/internal/toolcall"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/openai/internal/openaiclient"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
@@ -282,7 +283,8 @@ func assistantItems(msg llms.MessageContent) []any {
 			}
 		case llms.ToolCall:
 			out = append(out, openaiclient.ResponsesFunctionCall{
-				Type: "function_call", CallID: p.ID, Name: p.FunctionCall.Name, Arguments: p.FunctionCall.Arguments,
+				Type: "function_call", CallID: p.ID, Name: p.FunctionCall.Name,
+				Arguments: toolcall.Normalize(p.FunctionCall.Arguments),
 			})
 			sent++
 			for len(later) > 0 && later[0].AfterToolCalls <= sent {
