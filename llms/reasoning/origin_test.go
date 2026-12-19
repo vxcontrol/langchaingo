@@ -59,6 +59,8 @@ func TestGeminiGetsNoSignatureAnotherModelWrote(t *testing.T) {
 	}
 
 	require.Equal(t, signature("gemini-2.5-pro"), ForGemini(signature("gemini-2.5-pro"), target))
+	require.Equal(t, signature("gemma-4-26b-a4b-it"), ForGemini(signature("gemma-4-26b-a4b-it"), "gemma-4-31b-it"))
+	require.Equal(t, signature("gemma-4-31b-it"), ForGemini(signature("gemma-4-31b-it"), target))
 	require.Equal(t, signature(""), ForGemini(signature(""), target))
 	require.Nil(t, ForGemini(signature("claude-sonnet-4-5"), target))
 	require.Nil(t, ForGemini(signature("gpt-5"), target))

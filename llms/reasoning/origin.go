@@ -17,6 +17,10 @@ func IsGemini(model string) bool {
 	return strings.HasPrefix(baseModelName(model), "gemini-")
 }
 
+func servedByGoogle(model string) bool {
+	return IsGemini(model) || strings.HasPrefix(baseModelName(model), "gemma-")
+}
+
 // ForClaude returns the part of r that may go back to the Claude model target:
 // nothing that another model wrote, and no block without a signature. Reasoning
 // whose writer is unknown keeps its signed blocks.
@@ -37,10 +41,10 @@ func ForClaude(r *ContentReasoning, target string) *ContentReasoning {
 	return FromBlocks(signed).WrittenBy(r.Model)
 }
 
-// ForGemini returns r when its thought signature may go back to the Gemini
-// model target, and nil when another model wrote it.
+// ForGemini returns r when a Gemini or Gemma model wrote it, whichever target is:
+// Google asks for its signatures unchanged when the model of a conversation changes.
 func ForGemini(r *ContentReasoning, target string) *ContentReasoning {
-	if writtenByAnother(r, target, IsGemini) {
+	if writtenByAnother(r, target, servedByGoogle) {
 		return nil
 	}
 	return r
