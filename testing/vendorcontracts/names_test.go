@@ -112,9 +112,15 @@ func TestEverySpellingOfAReleaseGetsItsRow(t *testing.T) {
 		{"anthropic", hostAnthropic, "claude-sonnet-5-5", []string{"claude-sonnet-5-5-20260928", "CLAUDE-SONNET-5-5"}},
 		{"anthropic", hostAnthropic, "claude-haiku-4-5", []string{"claude-haiku-4-5-20251001", "claude-haiku-4-5-latest"}},
 
-		{"googleai", hostGemini, "gemini-3.8-flash", []string{"models/gemini-3.8-flash", "Gemini-3.8-Flash", "gemini-3.8-flash-001"}},
-		{"googleai", hostGemini, "gemini-3.5-flash-lite", []string{"models/gemini-3.5-flash-lite", "gemini-3.5-flash-lite-001"}},
-		{"googleai", hostGemini, "gemini-3.1-pro-preview", []string{"models/gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools"}},
+		{"googleai", hostGemini, "gemini-3.8-flash", []string{
+			"models/gemini-3.8-flash", "Gemini-3.8-Flash", "gemini-3.8-flash-001", "gemini-flash-latest",
+		}},
+		{"googleai", hostGemini, "gemini-3.5-flash-lite", []string{
+			"models/gemini-3.5-flash-lite", "gemini-3.5-flash-lite-001", "gemini-flash-lite-latest",
+		}},
+		{"googleai", hostGemini, "gemini-3.1-pro-preview", []string{
+			"models/gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools", "gemini-pro-latest",
+		}},
 		{"googleai", hostGemini, "gemini-2.5-flash-lite", []string{"gemini-2.5-flash-lite-preview-09-2025"}},
 		{"googleai", hostGemini, "gemma-4-31b-it", []string{"models/gemma-4-31b-it"}},
 		{"vertex", hostVertex, "gemini-3.8-flash", []string{"gemini-3.8-flash-001"}},

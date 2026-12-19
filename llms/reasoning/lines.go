@@ -443,7 +443,7 @@ func parseVersion(token string) (major, minor int, ok bool) {
 	return major, minor, true
 }
 
-func routerAlias(bare string) string {
+func newestAlias(bare string) string {
 	untaggedName, _, _ := strings.Cut(bare, ":")
 	family, ok := strings.CutSuffix(untaggedName, "-latest")
 	if !ok {
@@ -472,6 +472,8 @@ func (f *lineFamily) newestRelease(stem string, selectors []string) (string, boo
 		switch {
 		case product == "" && slices.Contains(f.products, selector):
 			product = selector
+		case product != "" && f.compounds[selector] == product:
+			product += "-" + selector
 		case qualifier == "" && slices.Contains(f.qualifiers, selector):
 			qualifier = selector
 		case inPrefix && !versioned:

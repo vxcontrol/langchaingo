@@ -57,7 +57,7 @@ func TestAConversationEndingOnTheModelIsRefusedWhereGeminiRejectsIt(t *testing.T
 
 	for _, model := range []string{
 		"gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.8-pro-preview",
-		"gemini-4-flash", "models/gemini-3.7-flash",
+		"gemini-4-flash", "models/gemini-3.7-flash", "gemini-flash-latest",
 	} {
 		roles, err := sendConversation(t, model, endingOnTheModel)
 		refused(t, model, roles, err)
@@ -75,7 +75,7 @@ func TestAConversationEndingOnTheModelIsRefusedWhereGeminiRejectsIt(t *testing.T
 	}
 
 	for _, model := range []string{
-		"gemini-3.5-flash", "gemini-3-pro", "gemini-2.5-flash", "gemini-flash-latest", "gemini-pro-latest",
+		"gemini-3.5-flash", "gemini-3-pro", "gemini-2.5-flash", "gemini-pro-latest",
 		"gemini-2.5-flash-native-audio-latest",
 	} {
 		roles, err := sendConversation(t, model, endingOnTheModel)

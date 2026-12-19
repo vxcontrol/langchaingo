@@ -148,7 +148,7 @@ func TestAnOpenRouterRouterAliasAnswersEveryTableLikeTheReleaseItLeadsTo(t *test
 		"~deepseek/deepseek-flash-latest": "deepseek-v4.1-flash", "~deepseek/deepseek-v4-flash-latest": "deepseek-v4-flash",
 		"~moonshotai/kimi-latest": "kimi-k3", "~x-ai/grok-latest": "grok-4.7", "~z-ai/glm-latest": "glm-5.4",
 		"~z-ai/glm-flash-latest": "glm-5.3-flash", "~google/gemini-pro-latest": "gemini-3.1-pro-preview",
-		"~google/gemini-flash-latest":  "gemini-3.8-flash",
+		"~google/gemini-flash-latest": "gemini-3.8-flash", "~google/gemini-flash-lite-latest": "gemini-3.5-flash-lite",
 		"~google/gemini-carbon-latest": "gemini-4-carbon", "~google/gemini-hydrogen-latest": "gemini-4-hydrogen",
 		"~google/gemini-neon-latest": "gemini-4-neon", "~google/gemini-helium-latest": "gemini-4-helium",
 		"openrouter/~openai/gpt-sol-latest": "gpt-6.2-sol",
@@ -157,13 +157,13 @@ func TestAnOpenRouterRouterAliasAnswersEveryTableLikeTheReleaseItLeadsTo(t *test
 		route := alias[:strings.LastIndex(alias, "/")+1]
 		assert.Equal(t, tableAnswers(route+target), tableAnswers(alias), alias)
 	}
-	for _, vendorAlias := range []string{"kimi-latest", "grok-latest", "glm-latest", "moonshot/kimi-latest"} {
+	for _, vendorAlias := range []string{"kimi-latest", "grok-latest", "glm-latest", "moonshot/kimi-latest", "gemini-1.5-flash-latest"} {
 		_, bare := splitModelName(vendorAlias)
-		assert.Equal(t, strings.TrimPrefix(vendorAlias, "moonshot/"), bare, "only OpenRouter's ~ marks a router alias")
+		assert.Equal(t, strings.TrimPrefix(vendorAlias, "moonshot/"), bare, "only OpenRouter's ~ and Google's own names mark an alias")
 	}
 	for alias, read := range map[string]string{
 		"~deepseek/deepseek-v4-flash-latest": "deepseek-v4-flash", "~openai/gptsol-latest": "gptsol-latest",
-		"~google/gemini-flash-lite-latest": "gemini-flash-lite-latest", "~openai/gpt-sol-preview-latest": "gpt-sol-preview-latest",
+		"~openai/gpt-sol-preview-latest":  "gpt-sol-preview-latest",
 		"~deepseek/deepseek-ultra-latest": "deepseek-ultra-latest",
 	} {
 		_, bare := splitModelName(alias)
