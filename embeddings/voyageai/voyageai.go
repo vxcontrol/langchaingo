@@ -96,7 +96,7 @@ type embedQueryRequest struct {
 func (v *VoyageAI) EmbedQuery(ctx context.Context, text string) ([]float32, error) {
 	req := embedQueryRequest{
 		Model:     v.Model,
-		Input:     text,
+		Input:     embeddings.MaybeRemoveNewLines([]string{text}, v.StripNewLines)[0],
 		InputType: "query",
 	}
 	resp, err := v.request(ctx, "/embeddings", req)

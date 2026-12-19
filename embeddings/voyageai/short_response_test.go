@@ -1,6 +1,7 @@
 package voyageai
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -54,4 +55,30 @@ func TestEmbedDocumentsKeepsAFullAnswer(t *testing.T) {
 	emb, err := v.EmbedDocuments(t.Context(), []string{"one", "two"})
 	require.NoError(t, err)
 	require.Len(t, emb, 2)
+}
+
+func TestAQueryLosesItsNewLinesLikeADocument(t *testing.T) {
+	t.Parallel()
+
+	var inputs []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Input json.RawMessage `json:"input"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		inputs = append(inputs, string(req.Input))
+		_, _ = w.Write([]byte(`{"data":[{"embedding":[1]}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	for _, strip := range []bool{true, false} {
+		v, err := NewVoyageAI(WithToken("token"), WithBaseURL(srv.URL), WithStripNewLines(strip))
+		require.NoError(t, err)
+		_, err = v.EmbedQuery(t.Context(), "open\nports")
+		require.NoError(t, err)
+		_, err = v.EmbedDocuments(t.Context(), []string{"open\nports"})
+		require.NoError(t, err)
+	}
+
+	require.Equal(t, []string{`"open ports"`, `["open ports"]`, `"open\nports"`, `["open\nports"]`}, inputs)
 }
