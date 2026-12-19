@@ -3,7 +3,9 @@ package bedrockclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
+	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
 // Note: BedrockRuntimeClientInterface is defined in bedrockclient_conversion.go
@@ -85,6 +88,59 @@ func TestConverseClient_BasicTextCompletion(t *testing.T) {
 	assert.Equal(t, "Hello! How can I help you today?", response.Choices[0].Content)
 
 	mockClient.AssertExpectations(t)
+}
+
+func TestToolsGoWithoutAStreamWhereBedrockRefusesThemInOne(t *testing.T) {
+	t.Parallel()
+
+	streamRefused := errors.New("the stream was asked")
+	for model, whole := range map[string]bool{
+		"us.meta.llama3-1-8b-instruct-v1:0":              true,
+		"us.meta.llama3-3-70b-instruct-v1:0":             true,
+		"us.meta.llama4-maverick-17b-instruct-v1:0":      true,
+		"mistral.mistral-large-2402-v1:0":                true,
+		"mistral.mistral-large-3-675b-instruct":          false,
+		"us.anthropic.claude-haiku-4-5-20251001-v1:0":    false,
+		"us.meta.llama4-scout-17b-instruct-v1:0 no tool": false,
+	} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
+
+			id, _, bare := strings.Cut(model, " ")
+			client := &MockBedrockRuntimeClient{}
+			client.On("Converse", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseOutput{
+				Output: &types.ConverseOutputMemberMessage{Value: types.Message{Content: []types.ContentBlock{
+					&types.ContentBlockMemberText{Value: "looking"},
+					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{
+						ToolUseId: ptr("t1"), Name: ptr("clock"), Input: document.NewLazyDocument(map[string]any{"city": "Paris"}),
+					}},
+				}}},
+			}, nil)
+			client.On("ConverseStream", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseStreamOutput{}, streamRefused)
+
+			var heard []string
+			input := &ConverseInput{
+				ModelID: id, Messages: humanTurn(),
+				StreamingFunc: func(_ context.Context, chunk streaming.Chunk) error {
+					heard = append(heard, string(chunk.Type)+" "+chunk.Content+chunk.ToolCall.Name+chunk.ToolCall.Arguments)
+					return nil
+				},
+			}
+			if !bare {
+				input.Tools = []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock"}}}
+			}
+			resp, err := NewConverseClient(client).CreateCompletionConverse(t.Context(), input)
+
+			if !whole {
+				require.ErrorIs(t, err, streamRefused)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, resp.Choices[0].ToolCalls, 1)
+			assert.Equal(t, []string{"text looking", `tool_call clock{"city":"Paris"}`, "done "}, heard)
+			assert.Equal(t, "a whole answer", converseWarningsByOption(resp.Warnings)["WithStreamingFunc"].Sent)
+		})
+	}
 }
 
 func TestConverseGivesACallWithoutArgumentsAnEmptyObject(t *testing.T) {

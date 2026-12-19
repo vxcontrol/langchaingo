@@ -131,6 +131,19 @@ func BedrockSchemaOnNonStreamingOnly(model string) bool {
 		!strings.HasPrefix(m, "openai.gpt-6.1-sol") && !strings.HasPrefix(m, "openai.gpt-6.2-sol")
 }
 
+var bedrockToolsWithoutAStream = []string{
+	"meta.llama3-1-", "meta.llama3-3-", "meta.llama4-",
+	"mistral.mistral-large-24", "mistral.pixtral-large-2502",
+	"writer.palmyra-x",
+}
+
+// BedrockTakesToolsOnlyUnstreamed names the models that answer a tool list on
+// Converse and refuse it on ConverseStream.
+func BedrockTakesToolsOnlyUnstreamed(model string) bool {
+	m := bedrockModelWithoutRegion(model)
+	return slices.ContainsFunc(bedrockToolsWithoutAStream, func(prefix string) bool { return strings.HasPrefix(m, prefix) })
+}
+
 var bedrockRegionPrefixes = []string{"us-gov.", "apac.", "global.", "us.", "eu.", "au.", "jp.", "in.", "ca."}
 
 func bedrockModelWithoutRegion(model string) string {

@@ -54,11 +54,20 @@ func (c *ConverseClient) CreateCompletionConverse(ctx context.Context, input *Co
 
 	reportConverseInput(warn, input, converseInput)
 
+	streamed := input.StreamingFunc != nil
+	if streamed && converseInput.ToolConfig != nil && reasoning.BedrockTakesToolsOnlyUnstreamed(input.ModelID) {
+		streamed = false
+		warn.Add(llms.Warning{
+			Kind: llms.WarningSubstitute, Option: "WithStreamingFunc", Model: input.ModelID,
+			Asked: "a stream", Sent: "a whole answer",
+			Reason: "Amazon Bedrock takes tools for this model only without a stream",
+		})
+	}
 	var resp *llms.ContentResponse
-	if input.StreamingFunc != nil {
+	if streamed {
 		resp, err = c.handleStreamingResponse(ctx, converseInput, input.StreamingFunc, warn)
-	} else {
-		resp, err = c.handleNonStreamingResponse(ctx, converseInput)
+	} else if resp, err = c.handleNonStreamingResponse(ctx, converseInput); err == nil {
+		err = callWithWholeAnswer(ctx, input.StreamingFunc, resp)
 	}
 	if resp != nil {
 		resp.Warnings = warn.List()
@@ -883,6 +892,26 @@ func (b *converseToolCallBuilder) toolCall() llms.ToolCall {
 			Arguments: b.input(),
 		},
 	}
+}
+
+func callWithWholeAnswer(ctx context.Context, callback streaming.Callback, resp *llms.ContentResponse) error {
+	defer streaming.CallWithDone(ctx, callback) //nolint:errcheck
+
+	for _, choice := range resp.Choices {
+		if err := streaming.CallWithReasoning(ctx, callback, choice.Reasoning); err != nil {
+			return err
+		}
+		if err := streaming.CallWithText(ctx, callback, choice.Content); err != nil {
+			return err
+		}
+		for _, call := range choice.ToolCalls {
+			chunk := streaming.NewToolCall(call.ID, call.FunctionCall.Name, call.FunctionCall.Arguments)
+			if err := streaming.CallWithToolCall(ctx, callback, chunk); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // handleNonStreamingResponse handles non-streaming responses
