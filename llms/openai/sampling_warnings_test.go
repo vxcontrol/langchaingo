@@ -602,9 +602,9 @@ func TestDelegatedDepthOnAModelThatWillNotReasonIsReported(t *testing.T) {
 		t.Errorf("opt-in model warning = %+v", w)
 	}
 
-	withTools := sendForWarnings(t, "gpt-5.6",
+	_, withTools := hostCall(t, refusingHost, "gpt-5.6",
 		llms.WithAdaptiveReasoning(llms.ReasoningNone), llms.WithTools([]llms.Tool{weatherTool()}))
-	w = warningFor(t, withTools, "WithAdaptiveReasoning")
+	w = withTools["WithAdaptiveReasoning"]
 	if w.Kind != llms.WarningSubstitute || w.Sent != "none" {
 		t.Errorf("forced-disable warning = %+v", w)
 	}

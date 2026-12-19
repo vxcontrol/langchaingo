@@ -78,13 +78,12 @@ func TestFunctionsFollowTheEffortRuleForTools(t *testing.T) {
 		Name: "lookup", Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
 	}})
 
-	_, err := newUnitLLM(t, WithBaseURL("https://unit.openai.azure.com/openai/v1"), WithModel("gpt-5.4"), WithHTTPClient(&bodyDoer{})).
+	_, err := newUnitLLM(t, WithBaseURL(refusingHost), WithModel("gpt-5.4"), WithHTTPClient(&bodyDoer{})).
 		GenerateContent(context.Background(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
 			functions, llms.WithReasoning(llms.ReasoningHigh, 0))
 	var withTools *reasoning.ErrEffortWithTools
 	require.True(t, errors.As(err, &withTools), "%v", err)
 
-	body, err := wireBodyOf(t, "gpt-5.6", nil, functions)
-	require.NoError(t, err)
+	body, _ := hostCall(t, refusingHost, "gpt-5.6", functions)
 	assert.Equal(t, reasoning.OpenAIDisableEffort, body["reasoning_effort"])
 }

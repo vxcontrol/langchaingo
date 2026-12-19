@@ -443,18 +443,10 @@ func MovesToolsToResponses(model, host string) bool {
 	return routed && (route == "openai" || route == "azure") && !PublicProviderHost(host)
 }
 
-// EffortWithToolsOn reports the rule for a model sent to host.
-func EffortWithToolsOn(model, host string) EffortToolsRule {
-	if MovesToolsToResponses(model, host) {
-		return EffortToolsFree
-	}
-	return EffortWithTools(RouteOn(model, host))
-}
-
 // RefusesEffortWithTools reports a host known to answer an effort beside function
 // tools with an error; a private host may be a gateway that serves the pair.
 func RefusesEffortWithTools(model, host string) bool {
-	return PublicProviderHost(host) && EffortWithToolsOn(model, host) != EffortToolsFree
+	return PublicProviderHost(host) && EffortWithTools(RouteOn(model, host)) != EffortToolsFree
 }
 
 // EffortWithTools reports the rule for a model. A model outside every listed line stays free.

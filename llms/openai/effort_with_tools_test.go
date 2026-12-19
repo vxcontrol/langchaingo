@@ -2,6 +2,7 @@ package openai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -10,9 +11,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
+
+const refusingHost = "https://unit.openai.azure.com/openai/v1"
 
 func weatherTool() llms.Tool {
 	return llms.Tool{
@@ -95,7 +99,9 @@ func TestEffortAndToolsOnTheWire(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			body := bodyForCall(t, tc.model, tc.opts...)
+			sent, _ := hostCall(t, refusingHost, tc.model, tc.opts...)
+			raw, _ := json.Marshal(sent)
+			body := string(raw)
 			if got := strings.Contains(body, tc.want); got == tc.absent {
 				verb := "does not contain"
 				if tc.absent {
@@ -112,7 +118,7 @@ func TestToolsThatCostAModelItsThinkingAreReported(t *testing.T) {
 
 	const gateway = "http://litellm.internal/v1"
 	tools := llms.WithTools([]llms.Tool{weatherTool()})
-	body, warnings := hostCall(t, "http://proxy.internal/v1", "gpt-6-luna", tools)
+	body, warnings := hostCall(t, refusingHost, "gpt-6-luna", tools)
 	if body["reasoning_effort"] != "none" || warnings["WithTools"].Sent != "none" {
 		t.Errorf("effort %v, warnings %v", body["reasoning_effort"], warnings)
 	}
@@ -157,6 +163,56 @@ func TestAGatewayThatMovesToolCallsToResponsesKeepsTheThinking(t *testing.T) {
 		var refused *reasoning.ErrEffortWithTools
 		assert.ErrorAs(t, err, &refused, model)
 	}
+}
+
+type refusingProxy struct {
+	bodies [][]byte
+	serves bool
+}
+
+func (p *refusingProxy) Do(req *http.Request) (*http.Response, error) {
+	body, _ := io.ReadAll(req.Body)
+	p.bodies = append(p.bodies, body)
+	if !p.serves && !strings.Contains(string(body), `"reasoning_effort":"none"`) {
+		return &http.Response{StatusCode: http.StatusBadRequest, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
+			`{"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-sol in /v1/chat/completions. ` +
+				`To use function tools, use /v1/responses or set reasoning_effort to 'none'.","type":"invalid_request_error"}}`))}, nil
+	}
+	return (&bodyDoer{}).Do(req)
+}
+
+func TestAPrivateHostLosesThinkingBesideToolsOnlyAfterItRefuses(t *testing.T) {
+	t.Parallel()
+
+	ask := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}
+	tools := llms.WithTools([]llms.Tool{weatherTool()})
+
+	gateway := &refusingProxy{serves: true}
+	resp, err := newUnitLLM(t, WithBaseURL("http://litellm.internal/v1"), WithModel("gpt-6-sol"), WithHTTPClient(gateway)).
+		GenerateContent(context.Background(), ask, tools)
+	require.NoError(t, err)
+	require.Len(t, gateway.bodies, 1)
+	assert.NotContains(t, string(gateway.bodies[0]), "reasoning_effort")
+	assert.Empty(t, resp.Warnings)
+
+	proxy := &refusingProxy{}
+	llm := newUnitLLM(t, WithBaseURL("http://proxy.internal/v1"), WithModel("gpt-6-sol"), WithHTTPClient(proxy))
+	for _, calls := range []int{2, 3} {
+		resp, err = llm.GenerateContent(context.Background(), ask, tools)
+		require.NoError(t, err)
+		require.Len(t, proxy.bodies, calls, "the refusal is asked for once")
+		assert.Contains(t, string(proxy.bodies[calls-1]), `"reasoning_effort":"none"`)
+		require.Len(t, resp.Warnings, 1)
+		assert.Equal(t, "none", resp.Warnings[0].Sent)
+	}
+
+	_, err = llm.GenerateContent(context.Background(), ask, tools, llms.WithReasoning(llms.ReasoningHigh, 0))
+	var refused *reasoning.ErrEffortWithTools
+	require.ErrorAs(t, err, &refused, "an effort the proxy is known to refuse stays local")
+
+	_, err = newUnitLLM(t, WithBaseURL("http://proxy.internal/v1"), WithModel("gpt-6-sol"), WithHTTPClient(&refusingProxy{})).
+		GenerateContent(context.Background(), ask, tools, llms.WithReasoning(llms.ReasoningHigh, 0))
+	require.ErrorContains(t, err, "Function tools with reasoning_effort are not supported", "an effort that was asked for is not dropped")
 }
 
 func TestDashScopeThinkingBudgetOnTheWire(t *testing.T) { //nolint:funlen // table-driven test
@@ -359,7 +415,7 @@ func TestAnUnservableEffortWithToolsIsRefusedBeforeTheNetwork(t *testing.T) {
 				t.Parallel()
 
 				doer := &bodyDoer{}
-				_, err := newUnitLLM(t, WithBaseURL("https://unit.openai.azure.com/openai/v1"), WithModel(model), WithHTTPClient(doer)).
+				_, err := newUnitLLM(t, WithBaseURL(refusingHost), WithModel(model), WithHTTPClient(doer)).
 					GenerateContent(context.Background(),
 						[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
 						tools, llms.WithReasoning(llms.ReasoningHigh, 0))
@@ -384,17 +440,6 @@ func TestAnExplicitNoThinkingWithToolsIsStillServed(t *testing.T) {
 
 	if !strings.Contains(body, `"reasoning_effort":"none"`) {
 		t.Errorf("a caller who asked not to think keeps being served\nbody: %s", body)
-	}
-}
-
-func TestAskingForTheNoneLevelWithToolsIsNotARefusal(t *testing.T) {
-	t.Parallel()
-
-	body := bodyForCall(t, "gpt-5.6-sol",
-		llms.WithTools([]llms.Tool{weatherTool()}), llms.WithReasoning(llms.ReasoningNone, 0))
-
-	if !strings.Contains(body, `"reasoning_effort":"none"`) {
-		t.Errorf("a caller who named the none level asked for what the vendor serves\nbody: %s", body)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type LLM struct {
 	openAIServed             bool
 	structuredOutputFallback bool
 	models                   *modelinfo.Cache[vendorReport]
+	refusedThinkingWithTools sync.Map
 }
 
 const (
@@ -128,6 +130,9 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	}
 
 	result, err := o.send(ctx, messages, req, warn, responses)
+	if o.turnsThinkingOffBesideTools(req, opts, warn, err) {
+		result, err = o.send(ctx, messages, req, warn, responses)
+	}
 	if err != nil {
 		err = vendorRefusal(err)
 		if result == nil || len(result.Choices) == 0 {
@@ -657,7 +662,7 @@ func (o *LLM) setReasoning(
 	model := o.effectiveModel(opts)
 	toolsRule := reasoning.EffortToolsFree
 	if toolsOnTheWire(req) && !responses {
-		toolsRule = reasoning.EffortWithToolsOn(model, o.host)
+		toolsRule = o.toolsRule(model)
 	}
 
 	mode := opts.Reasoning.ResolveMode()
@@ -684,11 +689,9 @@ func (o *LLM) setReasoning(
 	if toolsRule != reasoning.EffortToolsFree {
 		if o.sendsBudgetInsteadOfEffort(model, opts, reasoningTokens) {
 			sendsEffort = false
-		} else if o.servedByOpenAI() || reasoning.RefusesEffortWithTools(model, o.host) {
-			refusal := &reasoning.ErrEffortWithTools{Model: model, Effort: string(reasoningEffort)}
-			if warn.KeepRefusal(model, "WithReasoning", string(reasoningEffort), string(reasoningEffort), refusal) {
-				return "", refusal
-			}
+		} else if refusal := (&reasoning.ErrEffortWithTools{Model: model, Effort: string(reasoningEffort)}); warn.KeepRefusal(
+			model, "WithReasoning", string(reasoningEffort), string(reasoningEffort), refusal) {
+			return "", refusal
 		}
 	}
 	if o.writeVendorBudget(req, opts, reasoningTokens, warnCtx{model, warn}) {
@@ -740,22 +743,49 @@ func (o *LLM) effortsFor(model string, rules *vendorRules) (bool, reasoning.Open
 	return accepts, caps, reported
 }
 
+func (o *LLM) toolsRule(model string) reasoning.EffortToolsRule {
+	_, refused := o.refusedThinkingWithTools.Load(model)
+	if !refused && !o.servedByOpenAI() && !reasoning.PublicProviderHost(o.host) {
+		return reasoning.EffortToolsFree
+	}
+	return reasoning.EffortWithTools(reasoning.RouteOn(model, o.host))
+}
+
+func (o *LLM) turnsThinkingOffBesideTools(
+	req *openaiclient.ChatRequest, opts llms.CallOptions, warn *llms.Warnings, err error,
+) bool {
+	var refusal *openaiclient.StatusError
+	if req.ReasoningEffort != nil || req.Reasoning != nil || !errors.As(err, &refusal) ||
+		refusal.StatusCode != http.StatusBadRequest ||
+		!strings.Contains(refusal.Message, "Function tools with reasoning_effort are not supported") {
+		return false
+	}
+	model := o.effectiveModel(opts)
+	o.refusedThinkingWithTools.Store(model, true)
+	o.writeThinkingOffBesideTools(req, model, opts.Reasoning.DelegatesDepth(), warn)
+	return true
+}
+
+func (o *LLM) writeThinkingOffBesideTools(req *openaiclient.ChatRequest, model string, delegated bool, warn *llms.Warnings) {
+	o.writeDisableEffort(req)
+	if delegated {
+		reportDelegatedDepth(warn, model, delegated, reasoning.OpenAIDisableEffort)
+		return
+	}
+	warn.Add(llms.Warning{
+		Kind: llms.WarningSubstitute, Option: "WithTools", Model: model,
+		Asked: "the model's default thinking", Sent: reasoning.OpenAIDisableEffort,
+		Reason: "chat completions serves function tools on this model only with thinking off",
+	})
+}
+
 func (o *LLM) setDeferredReasoning(
 	req *openaiclient.ChatRequest, opts llms.CallOptions, toolsRule reasoning.EffortToolsRule, warn *llms.Warnings,
 ) string {
 	model := o.effectiveModel(opts)
 	delegated := opts.Reasoning.DelegatesDepth()
 	if toolsRule == reasoning.EffortToolsDisable {
-		o.writeDisableEffort(req)
-		if delegated {
-			reportDelegatedDepth(warn, model, delegated, reasoning.OpenAIDisableEffort)
-		} else {
-			warn.Add(llms.Warning{
-				Kind: llms.WarningSubstitute, Option: "WithTools", Model: model,
-				Asked: "the model's default thinking", Sent: reasoning.OpenAIDisableEffort,
-				Reason: "chat completions serves function tools on this model only with thinking off",
-			})
-		}
+		o.writeThinkingOffBesideTools(req, model, delegated, warn)
 		return reasoning.OpenAIDisableEffort
 	}
 	if delegated && o.sendsClaudeAdaptive(model) {
