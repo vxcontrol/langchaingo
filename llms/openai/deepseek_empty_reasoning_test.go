@@ -73,7 +73,7 @@ func TestOnlyDeepSeekGetsAnEmptyReasoningBack(t *testing.T) {
 	t.Parallel()
 
 	for _, model := range []string{
-		"kimi-k3", "moonshot/kimi-k2.6", "glm-5.3", "zai/glm-5.3", "qwen3.7-plus", "dashscope/qwen3.8-max",
+		"glm-5.3", "zai/glm-5.3", "qwen3.7-plus", "dashscope/qwen3.8-max",
 		"grok-4", "gpt-5.5", "mistralai/mistral-small-2603", "MiniMax-M2.7", "deepseekcoder",
 	} {
 		for _, turn := range assistantTurnsSentFor(t, model, loopWithoutReasoning()) {

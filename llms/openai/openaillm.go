@@ -257,6 +257,9 @@ func (o *LLM) convertMessages(messages []llms.MessageContent, model string, rule
 			case len(toolCalls) > 0 || reasoning.ReplaysReasoningOnEveryTurn(model):
 				msg.ReasoningContent = extractReasoningContent(mc.Parts)
 				msg.KeepsEmptyReasoning = reasoning.ReplaysEmptyReasoning(model)
+				if msg.ReasoningContent == "" && len(toolCalls) > 0 && reasoning.NeedsReasoningOnToolTurns(model) {
+					msg.ReasoningContent = " "
+				}
 			}
 		}
 		if o.sendsThinkingBlocks(model) && msg.Role == RoleAssistant {

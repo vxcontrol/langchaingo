@@ -243,6 +243,18 @@ func ReplaysReasoningOnEveryTurn(model string) bool {
 	return false
 }
 
+// NeedsReasoningOnToolTurns reports whether an earlier turn that called a tool must
+// carry a reasoning_content. A thinking Kimi answers 400 to a turn without one and
+// takes an empty string for none.
+func NeedsReasoningOnToolTurns(model string) bool {
+	for _, form := range modelSpellings(model) {
+		if strings.HasPrefix(form, "kimi-") {
+			return true
+		}
+	}
+	return false
+}
+
 // ReplaysEmptyReasoning reports whether an earlier assistant turn with no reasoning
 // to give back still carries reasoning_content, as an empty string. In thinking
 // mode DeepSeek refuses (400) an assistant turn after the last user message that

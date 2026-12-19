@@ -16,7 +16,7 @@ import (
 
 // TestAToolTurnContinuesAtAnotherVendor takes one model of every vendor on every
 // host: the first calls a tool, its turn is stored as JSON, and the second gets it
-// with the result.
+// with the result, once as it was and once with its reasoning cleared.
 func TestAToolTurnContinuesAtAnotherVendor(t *testing.T) {
 	t.Parallel()
 
@@ -42,35 +42,61 @@ func TestAToolTurnContinuesAtAnotherVendor(t *testing.T) {
 			require.NoError(t, err)
 			stored, err := json.Marshal(turn)
 			require.NoError(t, err)
-			thought := strings.Contains(string(stored), thoughtText)
 
 			for j, to := range hosts {
-				var history []llms.MessageContent
-				require.NoError(t, json.Unmarshal(stored, &history))
-				question := llms.TextParts(llms.ChatMessageTypeHuman, "What is the weather in the city?")
-				w := to.wire("")
-				model, err := openDoor(to.door, to.host, to.model, w)
-				require.NoError(t, err)
-				_, err = model.GenerateContent(context.Background(),
-					append([]llms.MessageContent{question}, history...), a.options((i+j)%2 == 0)...)
-				require.NoError(t, err, to.name())
-
-				sent := w.requests()
-				require.NotEmpty(t, sent, to.name())
-				body := sent[0].raw
-				assert.Contains(t, body, "Oslo", "%s: the call", to.name())
-				assert.Contains(t, body, toolResult, "%s: the result of the call", to.name())
-				if familyOf(from) != familyOf(to) {
-					for _, seal := range seals {
-						assert.NotContains(t, body, seal, "%s: a seal only its author reads", to.name())
+				for _, cleared := range []bool{false, true} {
+					var history []llms.MessageContent
+					require.NoError(t, json.Unmarshal(stored, &history))
+					if cleared {
+						clearReasoning(history)
 					}
-				}
-				if thought && strings.HasPrefix(to.any().replay, "messages[].reasoning_content") {
-					assert.Contains(t, body, thoughtText, "%s: the readable thought", to.name())
+					body, err := to.continues(history, a, (i+j)%2 == 0)
+					require.NoError(t, err, "%s, reasoning cleared: %v", to.name(), cleared)
+
+					assert.Contains(t, body, "Oslo", "%s: the call", to.name())
+					assert.Contains(t, body, toolResult, "%s: the result of the call", to.name())
+					if familyOf(from) != familyOf(to) {
+						for _, seal := range seals {
+							assert.NotContains(t, body, seal, "%s: a seal only its author reads", to.name())
+						}
+					}
+					if !cleared && strings.HasPrefix(to.any().replay, "messages[].reasoning_content") &&
+						strings.Contains(string(stored), thoughtText) {
+						assert.Contains(t, body, thoughtText, "%s: the readable thought", to.name())
+					}
 				}
 			}
 		})
 	}
+}
+
+func clearReasoning(history []llms.MessageContent) {
+	for _, message := range history {
+		for i, part := range message.Parts {
+			switch p := part.(type) {
+			case llms.TextContent:
+				p.Reasoning = nil
+				message.Parts[i] = p
+			case llms.ToolCall:
+				p.Reasoning = nil
+				message.Parts[i] = p
+			}
+		}
+	}
+}
+
+func (s *subject) continues(history []llms.MessageContent, a ask, streamed bool) (string, error) {
+	w := s.wire("")
+	model, err := openDoor(s.door, s.host, s.model, w)
+	if err != nil {
+		return "", err
+	}
+	question := llms.TextParts(llms.ChatMessageTypeHuman, "What is the weather in the city?")
+	if _, err := model.GenerateContent(context.Background(),
+		append([]llms.MessageContent{question}, history...), a.options(streamed)...); err != nil {
+		return "", err
+	}
+	return w.requests()[0].raw, nil
 }
 
 func familyOf(s *subject) string {

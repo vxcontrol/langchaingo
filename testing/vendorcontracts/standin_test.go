@@ -200,14 +200,21 @@ func openDoor(door, host, model string, w *wire) (llms.Model, error) {
 func answer(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	var body struct {
-		Stream bool   `json:"stream"`
-		Model  string `json:"model"`
+		Stream   bool             `json:"stream"`
+		Model    string           `json:"model"`
+		Messages []map[string]any `json:"messages"`
 	}
 	_ = json.Unmarshal(raw, &body)
 	callsTool := r.Header.Get(headerTurn) == "tool-call"
 
 	switch api := apiOf(r.URL.Path); api {
 	case "chat":
+		if i := unexplainedToolTurn(body.Model, body.Messages); i >= 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprintf(w, `{"error":{"type":"invalid_request_error","message":"thinking is enabled but `+
+				`reasoning_content is missing in assistant tool call message at index %d"}}`, i)
+			return
+		}
 		answerChat(w, body.Stream, callsTool, r.Header.Get(headerShape))
 	case "responses":
 		answerResponses(w, body.Stream, callsTool)
@@ -231,6 +238,18 @@ func answer(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"error":{"message":"not found","type":"not_found_error","code":404}}`)
 	}
+}
+
+// unexplainedToolTurn finds the turn for which Moonshot and Model Studio refuse a
+// Kimi request: one that calls a tool with no reasoning_content, or an empty one.
+func unexplainedToolTurn(model string, messages []map[string]any) int {
+	if !strings.Contains(model, "kimi") {
+		return -1
+	}
+	return slices.IndexFunc(messages, func(m map[string]any) bool {
+		thought, _ := m["reasoning_content"].(string)
+		return m["tool_calls"] != nil && thought == ""
+	})
 }
 
 func jsonText(value any) string {
