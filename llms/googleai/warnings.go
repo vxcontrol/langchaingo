@@ -89,29 +89,34 @@ func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOpt
 		return
 	}
 
-	if tc != nil && tc.ThinkingLevel != "" {
-		if noBudget && cfg.Effort != "" {
-			warn.Add(llms.Warning{
-				Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
-				Asked: strconv.Itoa(cfg.Tokens) + " tokens", Reason: "the model takes a thinking level, and the call names one beside the budget",
-			})
-			noBudget = false
-		}
-		asked := askedDepth(cfg, opts.GetMaxTokens(), noBudget)
-		if (cfg.Effort != "" || noBudget) && !strings.EqualFold(asked, string(tc.ThinkingLevel)) {
-			warn.Add(llms.Warning{
-				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
-				Asked: asked, Sent: string(tc.ThinkingLevel),
-				Reason: "the door sends only the thinking levels it records this model as accepting",
-			})
-		}
-		return
+	switch {
+	case tc.ThinkingLevel != "":
+		reportGoogleAILevel(warn, model, opts, string(tc.ThinkingLevel), noBudget)
+	case tc.ThinkingBudget != nil:
+		reportGoogleAIBudget(warn, model, cfg, int(*tc.ThinkingBudget))
 	}
+}
 
-	if tc == nil || tc.ThinkingBudget == nil {
-		return
+func reportGoogleAILevel(warn *llms.Warnings, model string, opts llms.CallOptions, sent string, noBudget bool) {
+	cfg := opts.Reasoning
+	if noBudget && cfg.Effort != "" {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
+			Asked: strconv.Itoa(cfg.Tokens) + " tokens", Reason: "the model takes a thinking level, and the call names one beside the budget",
+		})
+		noBudget = false
 	}
-	sent := int(*tc.ThinkingBudget)
+	asked := askedDepth(cfg, opts.GetMaxTokens(), noBudget)
+	if (cfg.Effort != "" || noBudget) && !strings.EqualFold(asked, sent) {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
+			Asked: asked, Sent: sent,
+			Reason: "the door sends only the thinking levels it records this model as accepting",
+		})
+	}
+}
+
+func reportGoogleAIBudget(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent int) {
 	if !cfg.HasExplicitTokens() {
 		if cfg.Effort != "" {
 			warn.Add(llms.Warning{

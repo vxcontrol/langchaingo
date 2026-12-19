@@ -377,22 +377,12 @@ func (o *LLM) createChatRequest(
 	}
 
 	opts = o.yieldTheDepthToAnExtraBodyOff(model, opts, warn)
-	if opts.StreamingFunc == nil && reasoning.DashScopeStreamsOnly(model, o.host) {
-		return nil, &reasoning.ErrThinkingRequiresStream{Model: model}
+	opts, err := o.keepToWhatAnswersWithoutAStream(model, opts)
+	if err != nil {
+		return nil, err
 	}
 	dashScope := reasoning.ServedBy(model, o.host) == reasoning.VendorDashScope
 	route := reasoning.DashScopeRoute(model, o.host)
-	if reasoning.DashScopeThinkingRequiresStream(model, o.host) && opts.StreamingFunc == nil {
-		extra := llms.ExtraBody(opts)
-		extraOn, extraOff := llms.ExtraBodyThinking(model, o.host, extra)
-		switchedOff := extraOff || opts.Reasoning.IsDisabled()
-		budgeted := openaiclient.MergedValue(nil, extra["thinking_budget"]) != nil
-		if extraOn || (budgeted && !switchedOff) || opts.Reasoning.ResolveMode() == llms.ReasoningOn {
-			return nil, &reasoning.ErrThinkingRequiresStream{Model: model}
-		}
-		opts.Reasoning = &llms.ReasoningConfig{Mode: llms.ReasoningOff}
-	}
-
 	if (dashScope && reasoning.QwenThinkingEnabledByFlag(route) || reasoning.DashScopeGuestThinkingEnabledByFlag(route)) &&
 		opts.Reasoning.ResolveMode() == llms.ReasoningOn {
 		thinkingOn := true
@@ -433,6 +423,26 @@ func (o *LLM) createChatRequest(
 	o.placeCacheLayout(req, opts.CacheLayout, model, warn)
 
 	return req, nil
+}
+
+func (o *LLM) keepToWhatAnswersWithoutAStream(model string, opts llms.CallOptions) (llms.CallOptions, error) {
+	if opts.StreamingFunc != nil {
+		return opts, nil
+	}
+	if reasoning.DashScopeStreamsOnly(model, o.host) {
+		return opts, &reasoning.ErrThinkingRequiresStream{Model: model}
+	}
+	if reasoning.DashScopeThinkingRequiresStream(model, o.host) {
+		extra := llms.ExtraBody(opts)
+		extraOn, extraOff := llms.ExtraBodyThinking(model, o.host, extra)
+		switchedOff := extraOff || opts.Reasoning.IsDisabled()
+		budgeted := openaiclient.MergedValue(nil, extra["thinking_budget"]) != nil
+		if extraOn || (budgeted && !switchedOff) || opts.Reasoning.ResolveMode() == llms.ReasoningOn {
+			return opts, &reasoning.ErrThinkingRequiresStream{Model: model}
+		}
+		opts.Reasoning = &llms.ReasoningConfig{Mode: llms.ReasoningOff}
+	}
+	return opts, nil
 }
 
 func (o *LLM) yieldTheDepthToAnExtraBodyOff(model string, opts llms.CallOptions, warn *llms.Warnings) llms.CallOptions {
@@ -553,12 +563,12 @@ func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host strin
 		req.PresencePenalty = nil
 	}
 	if reasoning.RejectsTopK(model) && req.TopK != nil {
-		addNonZeroIntChange(warn, "WithTopK", model, refusedByEndpoint, req.TopK, nil)
+		addTopKChange(warn, model, refusedByEndpoint, req.TopK, nil)
 		req.TopK = nil
 	}
 	if (reasoning.TakesNoTopK(model, host) || reasoning.ServedByDeepSeek(model, host) ||
 		reasoning.DashScopeTakesNoTopK(reasoning.DashScopeRoute(model, host))) && req.TopK != nil {
-		addNonZeroIntChange(warn, "WithTopK", model, "the vendor's API has no top_k field", req.TopK, nil)
+		addTopKChange(warn, model, "the vendor's API has no top_k field", req.TopK, nil)
 		req.TopK = nil
 	}
 	refusesN := reasoning.OpenAIRejectsN(model) || reasoning.FixesSampling(model, host)
@@ -605,7 +615,7 @@ func dropRefusedFields(req *openaiclient.ChatRequest, fields []string, model str
 		case "presence_penalty":
 			dropFloat("WithPresencePenalty", &req.PresencePenalty)
 		case "top_k":
-			addNonZeroIntChange(warn, "WithTopK", model, reason, req.TopK, nil)
+			addTopKChange(warn, model, reason, req.TopK, nil)
 			req.TopK = nil
 		case "seed":
 			warn.AddIntChange("WithSeed", model, reason, req.Seed, nil)
@@ -666,14 +676,8 @@ func (o *LLM) setReasoning(
 		reportOpenAIReasoning(warn, model, opts.Reasoning, req, false)
 		return "", nil
 	}
-	askedEffort := string(opts.Reasoning.GetEffort(opts.GetMaxTokens()))
 	acceptsEffort, caps, effortsReported := o.effortsFor(model, rules)
-	effort := caps.ClampEffort(askedEffort)
-	if !responses {
-		effort = reasoning.OpenAIChatEffort(model, effort)
-	}
-	effort = reasoning.DashScopeGuestEffort(reasoning.DashScopeRoute(model, o.host), effort)
-	reasoningEffort := llms.ReasoningEffort(reasoning.ClaudeClampEffort(model, effort, reasoning.ProviderOpenAI))
+	reasoningEffort := o.clampEffort(model, opts, caps, responses)
 	reasoningTokens := opts.Reasoning.GetTokens(opts.GetMaxTokens())
 	sendsEffort := acceptsEffort && reasoningEffort != llms.ReasoningNone
 	if toolsRule != reasoning.EffortToolsFree {
@@ -700,6 +704,17 @@ func (o *LLM) setReasoning(
 	reportOpenAIReasoning(warn, model, opts.Reasoning, req, effortsReported)
 	reportDelegatedDepth(warn, model, pickedForTheCaller, wire)
 	return wire, nil
+}
+
+func (o *LLM) clampEffort(
+	model string, opts llms.CallOptions, caps reasoning.OpenAIReasoningCaps, responses bool,
+) llms.ReasoningEffort {
+	effort := caps.ClampEffort(string(opts.Reasoning.GetEffort(opts.GetMaxTokens())))
+	if !responses {
+		effort = reasoning.OpenAIChatEffort(model, effort)
+	}
+	effort = reasoning.DashScopeGuestEffort(reasoning.DashScopeRoute(model, o.host), effort)
+	return llms.ReasoningEffort(reasoning.ClaudeClampEffort(model, effort, reasoning.ProviderOpenAI))
 }
 
 // effortsFor reports whether the model takes reasoning_effort here, the efforts it

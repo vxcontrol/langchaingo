@@ -42,7 +42,7 @@ func (s samplingSnapshot) report(
 ) {
 	warn.AddSamplingChange("WithTemperature", model, reason, s.temperature, req.Temperature, 1)
 	warn.AddSamplingChange("WithTopP", model, reason, s.topP, req.TopP, runsAtTopP)
-	addNonZeroIntChange(warn, "WithTopK", model, reason, s.topK, req.TopK)
+	addTopKChange(warn, model, reason, s.topK, req.TopK)
 	addNonZeroChange(warn, "WithMinP", model, "the model rejects min_p", s.minP, req.MinP)
 	addNonZeroChange(warn, "WithFrequencyPenalty", model, reason, s.frequencyPenalty, req.FrequencyPenalty)
 	addNonZeroChange(warn, "WithPresencePenalty", model, reason, s.presencePenalty, req.PresencePenalty)
@@ -70,11 +70,11 @@ func addNonZeroChange(warn *llms.Warnings, option, model, reason string, before,
 	warn.AddFloatChange(option, model, reason, before, after)
 }
 
-func addNonZeroIntChange(warn *llms.Warnings, option, model, reason string, before, after *int) {
+func addTopKChange(warn *llms.Warnings, model, reason string, before, after *int) {
 	if before == nil || *before == 0 {
 		return
 	}
-	warn.AddIntChange(option, model, reason, before, after)
+	warn.AddIntChange("WithTopK", model, reason, before, after)
 }
 
 func reportOpenAIUnread(warn *llms.Warnings, model string, opts llms.CallOptions) {

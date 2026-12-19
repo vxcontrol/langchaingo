@@ -51,18 +51,16 @@ func (rt *vertexStubTransport) RoundTrip(r *http.Request) (*http.Response, error
 }
 
 func vertexSend(
-	t *testing.T, model string, messages []llms.MessageContent, clientOpts []googleai.Option, callOpts ...llms.CallOption,
+	t *testing.T, model string, messages []llms.MessageContent, callOpts ...llms.CallOption,
 ) (*vertexStubTransport, *llms.ContentResponse, error) {
 	t.Helper()
 
 	rt := &vertexStubTransport{}
-	opts := append([]googleai.Option{
+	llm, err := vertex.New(context.Background(),
 		googleai.WithCloudProject("hotel-desk"),
 		googleai.WithCloudLocation("europe-west4"),
 		googleai.WithDefaultModel(model),
-		googleai.WithHTTPClient(&http.Client{Transport: rt}),
-	}, clientOpts...)
-	llm, err := vertex.New(context.Background(), opts...)
+		googleai.WithHTTPClient(&http.Client{Transport: rt}))
 	require.NoError(t, err)
 
 	resp, err := llm.GenerateContent(context.Background(), messages, callOpts...)
@@ -93,7 +91,7 @@ func TestVertexGemini4ThinkingBudgetAndLevels(t *testing.T) {
 		{"gemini-4-helium", llms.WithReasoning(llms.ReasoningXHigh, 0), "XHIGH", false},
 		{"gemini-helium", llms.WithReasoning(llms.ReasoningXHigh, 0), "XHIGH", false},
 	} {
-		rt, resp, err := vertexSend(t, tc.model, human, nil, tc.callOpt, llms.WithMaxTokens(8192))
+		rt, resp, err := vertexSend(t, tc.model, human, tc.callOpt, llms.WithMaxTokens(8192))
 		require.NoError(t, err, tc.model)
 		require.Len(t, rt.urls, 1)
 		assert.Contains(t, rt.urls[0], "/v1beta1/projects/hotel-desk/locations/europe-west4/publishers/google/models/"+tc.model+":generateContent")
@@ -118,14 +116,14 @@ func TestVertexGemini4ThinkingOff(t *testing.T) {
 	human := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}
 
 	for _, model := range []string{"gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen", "gemini-4-neon"} {
-		rt, _, err := vertexSend(t, model, human, nil, llms.WithReasoningDisabled())
+		rt, _, err := vertexSend(t, model, human, llms.WithReasoningDisabled())
 		var refusal *reasoning.ErrReasoningOffUnsupported
 		require.ErrorAs(t, err, &refusal, "%s on Vertex must refuse off before network", model)
 		assert.Empty(t, rt.urls, model)
 	}
 
 	for _, model := range []string{"gemini-4-helium", "gemini-helium"} {
-		rt, resp, err := vertexSend(t, model, human, nil, llms.WithReasoningDisabled())
+		rt, resp, err := vertexSend(t, model, human, llms.WithReasoningDisabled())
 		require.NoError(t, err, model)
 		var payload map[string]any
 		require.NoError(t, json.Unmarshal(rt.body, &payload))
@@ -152,7 +150,7 @@ func TestVertexGemini4ThoughtSignaturePlaceholder(t *testing.T) {
 	for _, model := range []string{
 		"gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-helium", "gemini-helium",
 	} {
-		rt, _, err := vertexSend(t, model, history, nil)
+		rt, _, err := vertexSend(t, model, history)
 		require.NoError(t, err, model)
 		var payload struct {
 			Contents []struct {
@@ -200,7 +198,7 @@ func TestVertexGemini4NonStreamingOutputCeilings(t *testing.T) {
 		if tc.stream {
 			callOpts = append(callOpts, noopStream)
 		}
-		rt, _, err := vertexSend(t, tc.model, human, nil, callOpts...)
+		rt, _, err := vertexSend(t, tc.model, human, callOpts...)
 		require.NoError(t, err, tc.model)
 		var payload map[string]any
 		require.NoError(t, json.Unmarshal(rt.body, &payload))

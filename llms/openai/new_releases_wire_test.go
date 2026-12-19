@@ -183,10 +183,6 @@ func TestGLM54SendsItsOwnReleaseWire(t *testing.T) {
 	const dashScope = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 	const qwenCloud = "https://maas.qwencloudapi.com/compatible-mode/v1"
 	const mistral = "https://api.mistral.ai/v1"
-	required := llms.WithToolChoice("required")
-	tools := llms.WithTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{
-		Name: "lookup", Parameters: map[string]any{"type": "object"},
-	}}})
 
 	for _, route := range []struct{ baseURL, model string }{
 		{zai, "glm-5.4"},
@@ -215,6 +211,16 @@ func TestGLM54SendsItsOwnReleaseWire(t *testing.T) {
 		require.ErrorAs(t, err, &off, "%v: %v body %v", route, err, body)
 		assert.Nil(t, body, "%v: off must fail before the network", route)
 	}
+}
+
+func TestGLM54TakesTheFormatsAndToolsItsHostDocuments(t *testing.T) {
+	t.Parallel()
+
+	const zai = "https://api.z.ai/api/paas/v4"
+	required := llms.WithToolChoice("required")
+	tools := llms.WithTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{
+		Name: "lookup", Parameters: map[string]any{"type": "object"},
+	}}})
 
 	body, err := callHost(t, zai, "glm-5.4", llms.WithJSONMode())
 	require.NoError(t, err)
@@ -237,7 +243,10 @@ func TestGLM54SendsItsOwnReleaseWire(t *testing.T) {
 	assert.Equal(t, "text turn thought", turns[0]["reasoning_content"])
 	assert.Equal(t, "tool turn thought", turns[1]["reasoning_content"])
 
-	for _, host := range []string{dashScope, qwenCloud} {
+	for _, host := range []string{
+		"https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+		"https://maas.qwencloudapi.com/compatible-mode/v1",
+	} {
 		body, err = callHost(t, host, "glm-5.4", llms.WithJSONMode())
 		require.NoError(t, err, host)
 		assert.NotContains(t, body, "response_format", "%s glm-5.4: structured-output lists omit it: %v", host, body)
