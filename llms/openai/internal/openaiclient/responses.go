@@ -182,7 +182,7 @@ func (c *Client) CreateResponse(ctx context.Context, payload *ResponsesRequest) 
 	}
 	defer r.Body.Close()
 	if r.StatusCode != http.StatusOK {
-		return nil, statusError(r.StatusCode, r.Body)
+		return nil, statusError(r)
 	}
 
 	if payload.Stream {

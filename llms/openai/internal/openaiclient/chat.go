@@ -794,11 +794,14 @@ func (e *providerError) UnmarshalJSON(data []byte) error {
 }
 
 func (e *providerError) asError() error {
-	failure := &llms.StreamError{Message: e.Message, Type: e.Type}
-	if e.Code != nil {
-		failure.Code = fmt.Sprint(e.Code)
+	return &llms.StreamError{Message: e.Message, Type: e.Type, Code: e.code()}
+}
+
+func (e *providerError) code() string {
+	if e.Code == nil {
+		return ""
 	}
-	return failure
+	return fmt.Sprint(e.Code)
 }
 
 // FunctionDefinition is a definition of a function that can be called by the model.
@@ -912,7 +915,7 @@ func (c *Client) createChat(ctx context.Context, payload *ChatRequest) (*ChatCom
 	defer r.Body.Close()
 
 	if r.StatusCode != http.StatusOK {
-		return nil, statusError(r.StatusCode, r.Body)
+		return nil, statusError(r)
 	}
 	if payload.Stream {
 		return parseStreamingChatResponse(ctx, r, payload)

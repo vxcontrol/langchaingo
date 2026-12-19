@@ -7,14 +7,16 @@ import (
 	"testing/iotest"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/vxcontrol/langchaingo/llms"
 )
 
 func TestABodyThatFailsToReadKeepsTheStatus(t *testing.T) {
 	t.Parallel()
 
-	err := statusError(http.StatusRequestEntityTooLarge, iotest.ErrReader(errors.New("connection reset")))
+	err := statusError(answer(http.StatusRequestEntityTooLarge, iotest.ErrReader(errors.New("connection reset"))))
 
-	var statusErr *StatusError
+	var statusErr *llms.APIError
 	require.ErrorAs(t, err, &statusErr)
 	require.Equal(t, http.StatusRequestEntityTooLarge, statusErr.StatusCode)
 	require.EqualError(t, err, "API returned unexpected status code: 413")

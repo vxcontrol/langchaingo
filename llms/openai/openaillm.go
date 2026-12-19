@@ -759,7 +759,7 @@ func (o *LLM) toolsRule(model string) reasoning.EffortToolsRule {
 func (o *LLM) turnsThinkingOffBesideTools(
 	req *openaiclient.ChatRequest, opts llms.CallOptions, warn *llms.Warnings, err error,
 ) bool {
-	var refusal *openaiclient.StatusError
+	var refusal *llms.APIError
 	if req.ReasoningEffort != nil || req.Reasoning != nil || !errors.As(err, &refusal) ||
 		refusal.StatusCode != http.StatusBadRequest ||
 		!strings.Contains(refusal.Message, "Function tools with reasoning_effort are not supported") {

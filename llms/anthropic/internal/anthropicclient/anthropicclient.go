@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/vxcontrol/langchaingo/httputil"
+	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
@@ -270,27 +271,17 @@ type errorMessage struct {
 	Error struct {
 		Message string `json:"message"`
 		Type    string `json:"type"`
+		Details struct {
+			ErrorCode string `json:"error_code"`
+		} `json:"details"`
 	} `json:"error"`
 }
 
-type APIError struct {
-	StatusCode int
-	Message    string
-	text       string
-}
-
-func (e *APIError) Error() string { return e.text }
-
 func (c *Client) decodeError(resp *http.Response) error {
-	msg := fmt.Sprintf("API returned unexpected status code: %d", resp.StatusCode)
-
+	failure := &llms.APIError{StatusCode: resp.StatusCode, RetryAfter: llms.RetryAfter(resp.Header, time.Now())}
 	var errResp errorMessage
-	if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
-		return &APIError{StatusCode: resp.StatusCode, text: msg}
+	if err := json.NewDecoder(resp.Body).Decode(&errResp); err == nil {
+		failure.Message, failure.Type, failure.Code = errResp.Error.Message, errResp.Error.Type, errResp.Error.Details.ErrorCode
 	}
-	return &APIError{
-		StatusCode: resp.StatusCode,
-		Message:    errResp.Error.Message,
-		text:       fmt.Sprintf("%s: %s", msg, errResp.Error.Message),
-	}
+	return failure
 }

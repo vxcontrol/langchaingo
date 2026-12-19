@@ -116,7 +116,7 @@ func (c *Client) CreateTTS(ctx context.Context, payload *TTSRequest) ([]byte, er
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return nil, statusError(response.StatusCode, response.Body)
+		return nil, statusError(response)
 	}
 
 	responseData, err := io.ReadAll(response.Body)

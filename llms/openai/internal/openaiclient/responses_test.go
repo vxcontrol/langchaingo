@@ -199,7 +199,7 @@ func TestAnErrorStatusFromResponsesKeepsTheVendorMessage(t *testing.T) {
 
 	client, _, _ := responsesServer(t, http.StatusBadRequest, `{"error":{"message":"Unsupported parameter: 'stop'.","type":"invalid_request_error"}}`)
 	_, err := client.CreateResponse(t.Context(), &ResponsesRequest{Model: "gpt-6-luna"})
-	var status *StatusError
+	var status *llms.APIError
 	require.ErrorAs(t, err, &status)
 	require.Equal(t, http.StatusBadRequest, status.StatusCode)
 	require.Equal(t, "Unsupported parameter: 'stop'.", status.Message)

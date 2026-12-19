@@ -6,7 +6,6 @@ import (
 
 	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
-	"github.com/vxcontrol/langchaingo/llms/anthropic/internal/anthropicclient"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
@@ -90,7 +89,7 @@ type ErrAssistantPrefillUnsupported = reasoning.ErrAssistantPrefillUnsupported
 type ErrForcedToolUseWithThinking = reasoning.ErrForcedToolUseWithThinking
 
 func vendorRefusal(err error, origins []int) error {
-	var apiErr *anthropicclient.APIError
+	var apiErr *llms.APIError
 	if !errors.As(err, &apiErr) {
 		return err
 	}

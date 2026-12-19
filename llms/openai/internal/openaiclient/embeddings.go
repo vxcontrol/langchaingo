@@ -52,7 +52,7 @@ func (c *Client) createEmbedding(ctx context.Context, payload *embeddingPayload)
 	defer r.Body.Close()
 
 	if r.StatusCode != http.StatusOK {
-		return nil, statusError(r.StatusCode, r.Body)
+		return nil, statusError(r)
 	}
 
 	var response embeddingResponsePayload

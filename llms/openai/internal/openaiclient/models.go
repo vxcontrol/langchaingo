@@ -20,7 +20,7 @@ func (c *Client) GetJSON(ctx context.Context, suffix string, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return statusError(resp.StatusCode, resp.Body)
+		return statusError(resp)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }

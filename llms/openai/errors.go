@@ -6,7 +6,6 @@ import (
 
 	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
-	"github.com/vxcontrol/langchaingo/llms/openai/internal/openaiclient"
 )
 
 // errorMapping represents a mapping from error patterns to error codes.
@@ -83,7 +82,7 @@ func MapError(err error) error {
 }
 
 func vendorRefusal(err error) error {
-	var statusErr *openaiclient.StatusError
+	var statusErr *llms.APIError
 	if !errors.As(err, &statusErr) {
 		return err
 	}

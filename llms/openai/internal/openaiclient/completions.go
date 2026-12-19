@@ -4,8 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
+	"net/http"
+	"time"
 
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
@@ -54,23 +55,11 @@ type CompletionResponse struct {
 
 const maxErrorBodyBytes = 64 << 10
 
-type StatusError struct {
-	StatusCode int
-	Message    string
-}
-
-func (e *StatusError) Error() string {
-	msg := fmt.Sprintf("API returned unexpected status code: %d", e.StatusCode)
-	if e.Message == "" {
-		return msg
-	}
-	return msg + ": " + e.Message
-}
-
-func statusError(statusCode int, body io.Reader) error {
-	raw, err := io.ReadAll(io.LimitReader(body, maxErrorBodyBytes))
+func statusError(resp *http.Response) error {
+	failure := &llms.APIError{StatusCode: resp.StatusCode, RetryAfter: llms.RetryAfter(resp.Header, time.Now())}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 	if err != nil {
-		return &StatusError{StatusCode: statusCode}
+		return failure
 	}
 	raw = bytes.TrimSpace(raw)
 
@@ -78,9 +67,11 @@ func statusError(statusCode int, body io.Reader) error {
 		Error *providerError `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &errResp); err == nil && errResp.Error != nil && errResp.Error.Message != "" {
-		return &StatusError{StatusCode: statusCode, Message: errResp.Error.Message}
+		failure.Message, failure.Type, failure.Code = errResp.Error.Message, errResp.Error.Type, errResp.Error.code()
+		return failure
 	}
-	return &StatusError{StatusCode: statusCode, Message: string(raw)}
+	failure.Message = string(raw)
+	return failure
 }
 
 func (c *Client) setCompletionDefaults(payload *CompletionRequest) {
