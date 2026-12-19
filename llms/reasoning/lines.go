@@ -349,7 +349,7 @@ func (f *lineFamily) parse(name string) (parsedName, bool) {
 		case p.product != "" && f.compounds[token] == p.product:
 			p.product += "-" + token
 			core = append(core, token)
-		case f.sizes && parameterCount.MatchString(token):
+		case f.sizes && parameterCount.MatchString(token), slices.Contains(quantizations, token):
 		case p.qualifier == "" && slices.Contains(f.qualifiers, token):
 			p.qualifier = token
 			core = append(core, token)
@@ -429,7 +429,10 @@ func (g generation) member(qualifier string, sized bool) string {
 	return ""
 }
 
-var parameterCount = regexp.MustCompile(`^a?\d+(\.\d+)?[bt]$`)
+var (
+	parameterCount = regexp.MustCompile(`^[ae]?\d+(\.\d+)?[bt]$`)
+	quantizations  = []string{"fp8", "fp16", "bf16", "awq", "gptq", "int4", "int8", "gguf", "nvfp4"}
+)
 
 func parseVersion(token string) (major, minor int, ok bool) {
 	majorText, minorText, dotted := strings.Cut(token, ".")

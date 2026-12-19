@@ -12,58 +12,56 @@ const ownServerRoute = "hosted_vllm/"
 // chatTemplate is how the template of open weights takes their thinking on a server
 // that renders it (vLLM, SGLang): by an argument of chat_template_kwargs, and by the
 // levels it lists in reasoning_effort. Qwen3.8 and DeepSeek V4.1 refuse any other.
+// A row holds until the next one of its family; weights without an argument always think.
 type chatTemplate struct {
-	argument string
-	efforts  []string
-	releases []string
+	family       string
+	major, minor int
+	argument     string
+	efforts      []string
 }
 
 var chatTemplates = []chatTemplate{
-	{"enable_thinking", []string{"low", "high", "xhigh"}, []string{"qwen/qwen4"}},
-	{"enable_thinking", []string{"low", "medium", "xhigh"}, []string{"qwen/qwen3.8"}},
-	{"enable_thinking", []string{"high", "max"}, []string{"zai-org/glm-5.2"}},
-	{"enable_thinking", []string{"low", "high", "max"}, []string{"deepseek-ai/deepseek-v4.1", "deepseek-ai/deepseek-flash"}},
-	{"thinking", []string{"low", "high", "max"}, []string{"deepseek-ai/deepseek-v4"}},
-	{"thinking", nil, []string{"moonshotai/kimi-k2.5", "moonshotai/kimi-k2.6"}},
-	{"enable_thinking", nil, []string{
-		"qwen/qwen3", "qwen/qwen3.5", "qwen/qwen3.6", "google/gemma-4",
-		"zai-org/glm-4.5", "zai-org/glm-4.6", "zai-org/glm-4.7", "zai-org/glm-5", "zai-org/glm-5.1",
-	}},
+	{"qwen/qwen", 3, 0, "enable_thinking", nil},
+	{"qwen/qwen", 3, 8, "enable_thinking", []string{"low", "medium", "xhigh"}},
+	{"qwen/qwen", 4, 0, "enable_thinking", []string{"low", "high", "xhigh"}},
+	{"zai-org/glm-", 4, 5, "enable_thinking", nil},
+	{"zai-org/glm-", 5, 2, "enable_thinking", []string{"high", "max"}},
+	{"zai-org/glm-", 5, 3, "", nil},
+	{"deepseek-ai/deepseek-v", 4, 0, "thinking", []string{"low", "high", "max"}},
+	{"deepseek-ai/deepseek-v", 4, 1, "enable_thinking", []string{"low", "high", "max"}},
+	{"moonshotai/kimi-k", 2, 5, "thinking", nil},
+	{"moonshotai/kimi-k", 3, 0, "", nil},
+	{"google/gemma-", 4, 0, "enable_thinking", nil},
 }
 
 func chatTemplateOf(route string) (chatTemplate, bool) {
 	name, own := strings.CutPrefix(strings.ToLower(route), ownServerRoute)
-	maker, weights, _ := strings.Cut(name, "/")
-	if !own || withoutThinkingSwitch(weights) || maker == "qwen" && soldByAlibaba(weights) {
+	if !own || !takesThinkingSwitch(name) {
 		return chatTemplate{}, false
 	}
-	if template, ok := listedTemplate(name); ok {
-		return template, true
-	}
-	documented, inherited := InheritedModel(name)
-	if !inherited {
-		return chatTemplate{}, false
-	}
-	return listedTemplate(maker + "/" + documented)
-}
-
-func withoutThinkingSwitch(weights string) bool {
-	return strings.Contains(weights, "-thinking") || strings.Contains(weights, "-instruct") || strings.Contains(weights, "-coder")
-}
-
-func soldByAlibaba(weights string) bool {
-	return strings.Contains(weights, "-max") || strings.Contains(weights, "-plus") || strings.Contains(weights, "-flash")
-}
-
-func listedTemplate(name string) (chatTemplate, bool) {
+	var newest chatTemplate
 	for _, template := range chatTemplates {
-		for _, release := range template.releases {
-			if rest, ok := strings.CutPrefix(name, release); ok && (rest == "" || rest[0] == '-') {
-				return template, true
+		major, minor, ok := generationAfter(template.family, name)
+		if ok && (major > template.major || major == template.major && minor >= template.minor) {
+			newest = template
+		}
+	}
+	return newest, newest.argument != ""
+}
+
+func takesThinkingSwitch(name string) bool {
+	maker, weights, _ := strings.Cut(name, "/")
+	for _, part := range strings.Split(weights, "-") {
+		switch part {
+		case "thinking", "instruct", "coder", "code", "base", "embedding", "reranker":
+			return false
+		case "max", "plus", "flash", "turbo":
+			if maker == "qwen" {
+				return false
 			}
 		}
 	}
-	return chatTemplate{}, false
+	return maker != "google" || strings.Contains(weights, "-it")
 }
 
 // ChatTemplateSwitch returns the argument of chat_template_kwargs that turns the

@@ -52,8 +52,8 @@ func TestAReleaseNobodyListedTakesTheTemplateOfItsLine(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ baseURL, model, argument string }{
-		{"http://vllm.internal:8000/v1", "Qwen/Qwen4.1-35B-A3B", "enable_thinking"},
-		{"http://vllm.internal:8000/v1", "deepseek-ai/DeepSeek-V4.2-Flash", "enable_thinking"},
+		{"http://vllm.internal:8000/v1", "Qwen/Qwen4.1-35B-A3B-FP8", "enable_thinking"},
+		{"http://vllm.internal:8000/v1", "deepseek-ai/DeepSeek-V4.2-Flash-FP8", "enable_thinking"},
 		{"http://vllm.internal:8000/v1", "deepseek-ai/DeepSeek-V5", "enable_thinking"},
 		{"http://vllm.internal:8000/v1", "google/gemma-5-27b-it", "enable_thinking"},
 		{"http://vllm.internal:8000/v1", "moonshotai/Kimi-K2.9", "thinking"},

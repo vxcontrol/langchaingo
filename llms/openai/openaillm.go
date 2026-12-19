@@ -824,13 +824,17 @@ func (o *LLM) setDeferredReasoning(
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "adaptive", Display: "summarized"}
 		return string(opts.Reasoning.GetEffort(opts.GetMaxTokens()))
 	}
-	if argument := reasoning.ChatTemplateSwitch(reasoning.RouteOn(model, o.host)); delegated && argument != "" {
+	if !delegated {
+		return ""
+	}
+	route := reasoning.RouteOn(model, o.host)
+	if argument := reasoning.ChatTemplateSwitch(route); argument != "" {
 		req.ChatTemplateKwargs = map[string]any{argument: true}
 		return ""
 	}
-	if delegated && reasoning.ThinkingOptIn(model) {
+	if reasoning.ThinkingOptIn(model) {
 		reportDelegatedDepth(warn, model, delegated, "")
-	} else if delegated && !reasoning.IsReasoningModel(reasoning.RouteOn(model, o.host)) {
+	} else if !reasoning.IsReasoningModel(route) {
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: "WithAdaptiveReasoning", Model: model,
 			Asked: "adaptive", Reason: "the door sends no reasoning field on this model",
