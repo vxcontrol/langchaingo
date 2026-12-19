@@ -22,25 +22,34 @@ const (
 )
 
 var vendorHosts = map[string]Vendor{
-	"api.deepseek.com":                   VendorDeepSeek,
-	"api.z.ai":                           VendorZAI,
-	"open.bigmodel.cn":                   VendorZAI,
-	"api.moonshot.ai":                    VendorMoonshot,
-	"api.moonshot.cn":                    VendorMoonshot,
-	"api.x.ai":                           VendorXAI,
-	"us.api.x.ai":                        VendorXAI,
-	"api.grok.com":                       VendorXAI,
-	"us.api.grok.com":                    VendorXAI,
-	"api.mistral.ai":                     VendorMistral,
-	"codestral.mistral.ai":               VendorMistral,
-	"dashscope.aliyuncs.com":             VendorDashScope,
-	"dashscope-intl.aliyuncs.com":        VendorDashScope,
-	"dashscope-us.aliyuncs.com":          VendorDashScope,
-	"cn-hongkong.dashscope.aliyuncs.com": VendorDashScope,
-	"api.minimax.io":                     VendorMiniMax,
-	"api-us.minimax.io":                  VendorMiniMax,
-	"api.minimax.cn":                     VendorMiniMax,
-	"api.minimaxi.com":                   VendorMiniMax,
+	"api.deepseek.com":       VendorDeepSeek,
+	"api.z.ai":               VendorZAI,
+	"open.bigmodel.cn":       VendorZAI,
+	"api.moonshot.ai":        VendorMoonshot,
+	"api.moonshot.cn":        VendorMoonshot,
+	"api.x.ai":               VendorXAI,
+	"api.grok.com":           VendorXAI,
+	"api.mistral.ai":         VendorMistral,
+	"codestral.mistral.ai":   VendorMistral,
+	"maas.qwencloudapi.com":  VendorDashScope,
+	"dashscope.aliyuncs.com": VendorDashScope,
+	"api.minimax.io":         VendorMiniMax,
+	"api.minimax.cn":         VendorMiniMax,
+	"api.minimaxi.com":       VendorMiniMax,
+}
+
+var regionalHosts = []struct {
+	prefix, suffix string
+	vendor         Vendor
+}{
+	{"", ".api.x.ai", VendorXAI},
+	{"", ".api.grok.com", VendorXAI},
+	{"api.", ".mistral.ai", VendorMistral},
+	{"dashscope-", ".aliyuncs.com", VendorDashScope},
+	{"", ".dashscope.aliyuncs.com", VendorDashScope},
+	{"", ".maas.aliyuncs.com", VendorDashScope},
+	{"", ".maas.qwencloudapi.com", VendorDashScope},
+	{"api-", ".minimax.io", VendorMiniMax},
 }
 
 var litellmRoutes = map[string]Vendor{
@@ -80,10 +89,15 @@ func qwenCloudHost(host string) bool {
 }
 
 func vendorOfHost(host string) Vendor {
-	if strings.HasSuffix(host, ".maas.aliyuncs.com") || qwenCloudHost(host) {
-		return VendorDashScope
+	if vendor, ok := vendorHosts[host]; ok {
+		return vendor
 	}
-	return vendorHosts[host]
+	for _, region := range regionalHosts {
+		if strings.HasPrefix(host, region.prefix) && strings.HasSuffix(host, region.suffix) {
+			return region.vendor
+		}
+	}
+	return VendorUnknown
 }
 
 func cutOpenRouterRoute(model string) (string, bool) {
@@ -108,7 +122,7 @@ func reasonsOnOpenRouter(model string) bool {
 
 // RouteOn returns the name the tables read for a model sent to host.
 func RouteOn(model, host string) string {
-	if host != "openrouter.ai" {
+	if host != "openrouter.ai" && !strings.HasSuffix(host, ".openrouter.ai") {
 		return DashScopeRoute(model, host)
 	}
 	if OnOpenRouter(model) {
@@ -199,8 +213,7 @@ var publicProviderBaseURLs = []string{
 }
 
 // publicProviderHostSuffixes matches tenant-specific and regional hosts that
-// cannot be listed as a single static URL (Azure OpenAI / Azure AI Foundry)
-// and future OpenAI data-residency regions.
+// cannot be listed as a single static URL.
 var publicProviderHostSuffixes = []string{
 	".api.openai.com",
 	".openai.azure.com",
@@ -208,6 +221,7 @@ var publicProviderHostSuffixes = []string{
 	".services.ai.azure.com",
 	".openai.azure.us",
 	".openai.azure.cn",
+	".openrouter.ai",
 }
 
 var publicProviderHosts = func() map[string]bool {
