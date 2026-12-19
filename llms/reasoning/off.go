@@ -48,7 +48,7 @@ const (
 	// OffUnsupported: a known mandatory-thinking model that cannot be disabled
 	// (adaptive-only Claude, OpenAI o-series). The adapter returns a typed error.
 	OffUnsupported
-	// OffChatTemplate → chat_template_kwargs:{<ChatTemplateSwitch>:false}.
+	// OffChatTemplate → chat_template_kwargs:{<ChatTemplateOffSwitch>:false}.
 	OffChatTemplate
 )
 

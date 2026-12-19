@@ -824,6 +824,10 @@ func (o *LLM) setDeferredReasoning(
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "adaptive", Display: "summarized"}
 		return string(opts.Reasoning.GetEffort(opts.GetMaxTokens()))
 	}
+	if argument := reasoning.ChatTemplateSwitch(reasoning.RouteOn(model, o.host)); delegated && argument != "" {
+		req.ChatTemplateKwargs = map[string]any{argument: true}
+		return ""
+	}
 	if delegated && reasoning.ThinkingOptIn(model) {
 		reportDelegatedDepth(warn, model, delegated, "")
 	} else if delegated && !reasoning.IsReasoningModel(reasoning.RouteOn(model, o.host)) {
@@ -1053,7 +1057,7 @@ func (o *LLM) setReasoningOff(
 	case reasoning.OffDisableThinkingObject:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "disabled"}
 	case reasoning.OffChatTemplate:
-		req.ChatTemplateKwargs = map[string]any{reasoning.ChatTemplateSwitch(route): false}
+		req.ChatTemplateKwargs = map[string]any{reasoning.ChatTemplateOffSwitch(route): false}
 	case reasoning.OffBetweenToolsClaude:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "between_tools"}
 		warn.AddOffFloor(model, req.Thinking.Type)

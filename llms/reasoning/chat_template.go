@@ -22,7 +22,7 @@ var chatTemplates = []chatTemplate{
 	{"enable_thinking", []string{"low", "high", "xhigh"}, []string{"qwen/qwen4"}},
 	{"enable_thinking", []string{"low", "medium", "xhigh"}, []string{"qwen/qwen3.8"}},
 	{"enable_thinking", []string{"high", "max"}, []string{"zai-org/glm-5.2"}},
-	{"enable_thinking", []string{"low", "high", "max"}, []string{"deepseek-ai/deepseek-v4.1"}},
+	{"enable_thinking", []string{"low", "high", "max"}, []string{"deepseek-ai/deepseek-v4.1", "deepseek-ai/deepseek-flash"}},
 	{"thinking", []string{"low", "high", "max"}, []string{"deepseek-ai/deepseek-v4"}},
 	{"thinking", nil, []string{"moonshotai/kimi-k2.5", "moonshotai/kimi-k2.6"}},
 	{"enable_thinking", nil, []string{
@@ -33,9 +33,29 @@ var chatTemplates = []chatTemplate{
 
 func chatTemplateOf(route string) (chatTemplate, bool) {
 	name, own := strings.CutPrefix(strings.ToLower(route), ownServerRoute)
-	if !own || strings.Contains(name, "-thinking") || strings.Contains(name, "-instruct") || strings.Contains(name, "-coder") {
+	maker, weights, _ := strings.Cut(name, "/")
+	if !own || withoutThinkingSwitch(weights) || maker == "qwen" && soldByAlibaba(weights) {
 		return chatTemplate{}, false
 	}
+	if template, ok := listedTemplate(name); ok {
+		return template, true
+	}
+	documented, inherited := InheritedModel(name)
+	if !inherited {
+		return chatTemplate{}, false
+	}
+	return listedTemplate(maker + "/" + documented)
+}
+
+func withoutThinkingSwitch(weights string) bool {
+	return strings.Contains(weights, "-thinking") || strings.Contains(weights, "-instruct") || strings.Contains(weights, "-coder")
+}
+
+func soldByAlibaba(weights string) bool {
+	return strings.Contains(weights, "-max") || strings.Contains(weights, "-plus") || strings.Contains(weights, "-flash")
+}
+
+func listedTemplate(name string) (chatTemplate, bool) {
 	for _, template := range chatTemplates {
 		for _, release := range template.releases {
 			if rest, ok := strings.CutPrefix(name, release); ok && (rest == "" || rest[0] == '-') {
@@ -51,6 +71,17 @@ func chatTemplateOf(route string) (chatTemplate, bool) {
 func ChatTemplateSwitch(route string) string {
 	template, _ := chatTemplateOf(route)
 	return template.argument
+}
+
+// ChatTemplateOffSwitch returns the argument OffChatTemplate sets to false on a route:
+// its own, or that of the release InheritedOffWire took the wire from.
+func ChatTemplateOffSwitch(route string) string {
+	for _, release := range append([]string{route}, releasesBelow(route)...) {
+		if argument := ChatTemplateSwitch(release); argument != "" {
+			return argument
+		}
+	}
+	return ""
 }
 
 // ChatTemplateEffort raises an effort to the next level the template of a route

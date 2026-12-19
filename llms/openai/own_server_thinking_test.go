@@ -48,6 +48,32 @@ func TestOpenWeightsOnAServerOfOnesOwnTakeThinkingThroughTheirTemplate(t *testin
 	}
 }
 
+func TestAReleaseNobodyListedTakesTheTemplateOfItsLine(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ baseURL, model, argument string }{
+		{"http://vllm.internal:8000/v1", "Qwen/Qwen4.1-35B-A3B", "enable_thinking"},
+		{"http://vllm.internal:8000/v1", "deepseek-ai/DeepSeek-V4.2-Flash", "enable_thinking"},
+		{"http://vllm.internal:8000/v1", "deepseek-ai/DeepSeek-V5", "enable_thinking"},
+		{"http://vllm.internal:8000/v1", "google/gemma-5-27b-it", "enable_thinking"},
+		{"http://vllm.internal:8000/v1", "moonshotai/Kimi-K2.9", "thinking"},
+		{gatewayBaseURL, "hosted_vllm/zai-org/GLM-5.5", "enable_thinking"},
+	} {
+		body, warnings := hostCall(t, tc.baseURL, tc.model, llms.WithReasoningDisabled())
+		assert.Equal(t, map[string]any{tc.argument: false}, body["chat_template_kwargs"], tc.model)
+		assert.NotContains(t, body, "thinking", tc.model)
+		assert.NotContains(t, body, "reasoning_effort", tc.model)
+		assert.Equal(t, llms.WarningInherit, warnings["WithModel"].Kind, tc.model)
+	}
+}
+
+func TestThinkingWithoutALevelIsTurnedOnInTheTemplate(t *testing.T) {
+	t.Parallel()
+
+	body, _ := hostCall(t, "http://vllm.internal:8000/v1", "google/gemma-4-31B-it", llms.WithAdaptiveReasoning(""))
+	assert.Equal(t, map[string]any{"enable_thinking": true}, body["chat_template_kwargs"])
+}
+
 func TestTheTemplateArgumentsOfTheCallerStayBesideTheSwitch(t *testing.T) {
 	t.Parallel()
 
