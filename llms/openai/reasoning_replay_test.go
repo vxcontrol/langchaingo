@@ -247,3 +247,37 @@ func TestOtherVendorsGetBackOnlyTheReasoningOfToolTurns(t *testing.T) {
 		assert.Equal(t, []any{nil, "tool turn thought"}, replayedReasoning(t, model), model)
 	}
 }
+
+func TestGeminiThoughtKeptOnAToolCallGoesBackAsReadableReasoning(t *testing.T) {
+	t.Parallel()
+
+	call := func(id string, thought *reasoning.ContentReasoning) llms.ToolCall {
+		return llms.ToolCall{
+			ID: id, Type: "function", FunctionCall: &llms.FunctionCall{Name: "f", Arguments: "{}"}, Reasoning: thought,
+		}
+	}
+	history := []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "look both up"),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.TextPart("checking"),
+			call("c1", &reasoning.ContentReasoning{Content: "need both", Signature: []byte("gemini"), Model: "gemini-3.8-flash"}),
+			call("c2", nil),
+		}},
+		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "1"},
+			llms.ToolCallResponse{ToolCallID: "c2", Name: "f", Content: "2"},
+		}},
+	}
+
+	for _, model := range []string{"deepseek-v4-pro", "kimi-k3", "glm-5.4"} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
+
+			turns := assistantTurnsSentFor(t, model, history)
+			require.Len(t, turns, 1)
+			assert.Equal(t, "need both", turns[0]["reasoning_content"])
+			assert.Equal(t, "checking", turns[0]["content"])
+			assert.NotContains(t, turns[0], "signature")
+		})
+	}
+}

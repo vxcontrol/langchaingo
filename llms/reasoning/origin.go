@@ -46,6 +46,24 @@ func ForGemini(r *ContentReasoning, target string) *ContentReasoning {
 	return r
 }
 
+// ForConverse returns r to the Bedrock model that wrote it, and only its readable
+// text to any other: a signature and an encrypted block belong to their writer.
+func ForConverse(r *ContentReasoning, target string) *ContentReasoning {
+	if r == nil || r.Model == "" || bedrockModelWithoutRegion(r.Model) == bedrockModelWithoutRegion(target) {
+		return r
+	}
+	blocks := r.Sequence()
+	readable := make([]Block, 0, len(blocks))
+	for _, block := range blocks {
+		if block.Text == "" {
+			continue
+		}
+		block.Signature, block.Redacted = nil, nil
+		readable = append(readable, block)
+	}
+	return FromBlocks(readable).WrittenBy(r.Model)
+}
+
 func writtenByAnother(r *ContentReasoning, target string, sameFamily func(string) bool) bool {
 	return r != nil && r.Model != "" && r.Model != target && !sameFamily(r.Model)
 }

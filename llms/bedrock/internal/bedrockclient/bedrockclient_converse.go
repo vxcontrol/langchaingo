@@ -144,7 +144,9 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 	case reasoning.BedrockRejectsReasoningReplay(input.ModelID):
 		messages = withoutReasoning(messages)
 	case reasoning.IsClaude(input.ModelID):
-		messages = withReasoningFor(messages, input.ModelID)
+		messages = withReasoning(messages, input.ModelID, reasoning.ForClaude)
+	default:
+		messages = withReasoning(messages, input.ModelID, reasoning.ForConverse)
 	}
 	converseMessages, origins, systemPrompts, err := c.convertMessages(messages)
 	if err != nil {
@@ -822,10 +824,12 @@ func withoutReasoning(messages []Message) []Message {
 	return stripped
 }
 
-func withReasoningFor(messages []Message, claude string) []Message {
+func withReasoning(
+	messages []Message, model string, keep func(*reasoning.ContentReasoning, string) *reasoning.ContentReasoning,
+) []Message {
 	kept := slices.Clone(messages)
 	for i := range kept {
-		kept[i].Reasoning = reasoning.ForClaude(kept[i].Reasoning, claude)
+		kept[i].Reasoning = keep(kept[i].Reasoning, model)
 	}
 	return kept
 }

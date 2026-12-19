@@ -75,6 +75,28 @@ func TestAConverseModelThatIsNotClaudeGetsItsReasoningAsBefore(t *testing.T) {
 	require.Equal(t, []any{map[string]any{"reasoningText": map[string]any{"text": "plan"}}}, got)
 }
 
+func TestAnotherModelsSealsNeverReachAConverseModel(t *testing.T) {
+	t.Parallel()
+
+	signed := func(model string) *reasoning.ContentReasoning {
+		return (&reasoning.ContentReasoning{Content: "plan", Signature: []byte("sig")}).WrittenBy(model)
+	}
+	readable := []any{map[string]any{"reasoningText": map[string]any{"text": "plan"}}}
+	whole := []any{map[string]any{"reasoningText": map[string]any{"text": "plan", "signature": "sig"}}}
+
+	require.Equal(t, readable, converseReplayedReasoning(t, "us.amazon.nova-2-lite-v1:0", signed("claude-opus-5-5")))
+	require.Equal(t, readable, converseReplayedReasoning(t, "us.zai.glm-5.4", signed("gemini-3.8-flash")))
+	require.Equal(t, whole, converseReplayedReasoning(t, "us.xai.grok-4.7", signed("xai.grok-4.7")))
+	require.Equal(t, whole, converseReplayedReasoning(t, "us.xai.grok-4.7", signed("")))
+
+	sealed := &reasoning.ContentReasoning{Blocks: []reasoning.Block{
+		{ID: "rs_1", Text: "plan", Redacted: []byte("sealed")}, {ID: "rs_2", Redacted: []byte("sealed")},
+	}}
+	require.Equal(t, readable, converseReplayedReasoning(t, "us.xai.grok-4.7", sealed.WrittenBy("gpt-6-luna")))
+	onlySealed := &reasoning.ContentReasoning{Blocks: []reasoning.Block{{Redacted: []byte("sealed")}}}
+	require.Empty(t, converseReplayedReasoning(t, "us.openai.gpt-6.2-sol", onlySealed.WrittenBy("claude-opus-5-5")))
+}
+
 func TestAConverseAnswersReasoningNamesTheModelThatWroteIt(t *testing.T) {
 	t.Parallel()
 

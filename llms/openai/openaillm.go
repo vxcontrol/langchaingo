@@ -1469,14 +1469,19 @@ func signedThinkingBlocks(parts []llms.ContentPart, claude string) []openaiclien
 	return blocks
 }
 
-// extractReasoningContent extracts reasoning content from message parts.
-// It returns the first non-empty reasoning content found in TextContent parts.
+// extractReasoningContent returns the first readable reasoning of a turn; Gemini
+// keeps it on the tool call, the other vendors on the text.
 func extractReasoningContent(parts []llms.ContentPart) string {
 	for _, part := range parts {
-		if tc, ok := part.(llms.TextContent); ok {
-			if tc.Reasoning != nil && tc.Reasoning.Content != "" {
-				return tc.Reasoning.Content
-			}
+		var thought *reasoning.ContentReasoning
+		switch p := part.(type) {
+		case llms.TextContent:
+			thought = p.Reasoning
+		case llms.ToolCall:
+			thought = p.Reasoning
+		}
+		if thought != nil && thought.Content != "" {
+			return thought.Content
 		}
 	}
 	return ""

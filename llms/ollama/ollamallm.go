@@ -307,7 +307,6 @@ func (o *LLM) convertMessageContent(mc llms.MessageContent) ([]api.Message, erro
 	// Look at all the parts in mc; expect to find a single Text part and
 	// any number of binary parts.
 	var text, thinking string
-	foundText := false
 	var images []api.ImageData
 	var toolCalls []api.ToolCall
 	var results []api.Message
@@ -315,12 +314,10 @@ func (o *LLM) convertMessageContent(mc llms.MessageContent) ([]api.Message, erro
 	for _, p := range mc.Parts {
 		switch pt := p.(type) {
 		case llms.TextContent:
-			if foundText {
-				text += "\n\nnext part of text\n\n" + pt.Text
-			} else {
-				foundText = true
-				text = pt.Text
+			if text != "" && pt.Text != "" {
+				text += "\n\nnext part of text\n\n"
 			}
+			text += pt.Text
 			if thinking == "" && pt.Reasoning != nil {
 				thinking = pt.Reasoning.Content
 			}
@@ -332,6 +329,9 @@ func (o *LLM) convertMessageContent(mc llms.MessageContent) ([]api.Message, erro
 				return nil, err
 			}
 			toolCalls = append(toolCalls, tc)
+			if thinking == "" && pt.Reasoning != nil {
+				thinking = pt.Reasoning.Content
+			}
 		case llms.ToolCallResponse:
 			results = append(results, api.Message{Role: "tool", ToolName: pt.Name, Content: pt.Content})
 		default:
