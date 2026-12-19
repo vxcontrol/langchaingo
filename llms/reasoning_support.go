@@ -129,6 +129,10 @@ func tableReasoningSupport(model string, p reasoning.Provider) ReasoningSupport 
 		return ReasoningSupport{Known: true, DefaultOn: boolPtr(false)}
 	}
 
+	if p == reasoning.ProviderBedrock && strings.Contains(model, "moonshotai.kimi-k3") {
+		return ReasoningSupport{Supported: true, Known: true, CannotDisable: true, DefaultOn: boolPtr(true)}
+	}
+
 	if p == reasoning.ProviderBedrock && strings.Contains(model, "openai.") {
 		return ReasoningSupport{Supported: true, Known: true, DefaultOn: boolPtr(true)}
 	}

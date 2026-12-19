@@ -38,7 +38,8 @@ func catalogueRow(catalogue, model string) string {
 	if !ok {
 		provider = reasoning.ProviderOpenAI
 	}
-	support := ReasoningSupportFor(model, provider)
+	route := reasoning.RouteOn(model, catalogueHosts[catalogue])
+	support := ReasoningSupportFor(route, provider)
 	efforts := make([]string, 0, len(support.Efforts))
 	for _, effort := range support.Efforts {
 		efforts = append(efforts, string(effort))
@@ -47,15 +48,14 @@ func catalogueRow(catalogue, model string) string {
 	if support.DefaultOn != nil {
 		defaultOn = fmt.Sprint(*support.DefaultOn)
 	}
-	off := reasoning.ResolveOff(model, provider)
+	off := reasoning.ResolveOff(route, provider)
 	return strings.Join([]string{
 		catalogue, model,
 		fmt.Sprint(support.Supported), fmt.Sprint(support.Known), fmt.Sprint(support.CannotDisable),
 		fmt.Sprint(support.RejectsSampling), fmt.Sprint(int(support.Mechanism)),
 		strings.Join(efforts, ","), defaultOn, offWireNames[off],
-		fmt.Sprint(int(reasoning.EffortWithTools(model))),
-		fmt.Sprint(provider == reasoning.ProviderOpenAI &&
-			reasoning.TakesNoThinkingDepth(reasoning.DashScopeRoute(model, catalogueHosts[catalogue]))),
+		fmt.Sprint(int(reasoning.EffortWithTools(route))),
+		fmt.Sprint(provider == reasoning.ProviderOpenAI && reasoning.TakesNoThinkingDepth(route)),
 		cmp.Or(support.Inherited, "-"),
 	}, "\t")
 }

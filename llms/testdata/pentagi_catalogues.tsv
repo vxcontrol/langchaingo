@@ -141,8 +141,8 @@ openai	gpt-4o	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4o-mini	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4.1	false	false	false	false	0		-	omit	0	false	-
 openai	gpt-4.1-mini	false	false	false	false	0		-	omit	0	false	-
-qwen	qwen4-max	true	false	false	false	0		-	omit	0	false	-
-qwen	qwen4-35b-a3b	true	false	false	false	0		-	omit	0	false	-
+qwen	qwen4-max	true	true	false	false	3	low,high,xhigh	true	effort-none	0	false	-
+qwen	qwen4-35b-a3b	true	true	false	false	3	low,high,xhigh	true	effort-none	0	false	-
 qwen	qwen3.8-max	true	false	false	false	0		-	effort-none	0	false	-
 qwen	qwen3.8-max-0902	true	false	false	false	0		-	effort-none	0	false	-
 qwen	qwen3.8-flash	true	false	false	false	0		-	effort-none	0	false	-
@@ -170,18 +170,18 @@ qwen	qwen3-vl-plus	true	false	false	false	0		false	omit	0	false	-
 qwen	glm-5.4	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
 qwen	glm-5.3	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
 qwen	glm-5.3-prime	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
-qwen	glm-5.2-fast-preview	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	glm-5.2	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	deepseek-v4.1-flash	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	deepseek-v4.1-flash-1017	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	deepseek-v4.1-flash-1214	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	deepseek-v4-pro	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	deepseek-v4-pro-0813	true	false	false	false	0		-	disable-thinking-object	0	false	-
-qwen	kimi-k3.1-pro	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
-qwen	kimi-k3.1-pro-prime	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
-qwen	kimi-k3	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
+qwen	glm-5.2-fast-preview	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	glm-5.2	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	deepseek-v4.1-flash	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	deepseek-v4.1-flash-1017	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	deepseek-v4.1-flash-1214	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	deepseek-v4-pro	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	deepseek-v4-pro-0813	true	false	false	false	0		-	disable-dashscope	0	false	-
+qwen	kimi-k3.1-pro	true	true	false	false	1	low,medium,high,max	-	disable-dashscope	0	false	-
+qwen	kimi-k3.1-pro-prime	true	true	false	false	1	low,medium,high,max	-	disable-dashscope	0	false	-
+qwen	kimi-k3	true	true	false	false	1	low,high,max	-	disable-dashscope	0	false	-
 qwen	kimi-k2.7-code	true	false	true	false	0		-	unsupported	0	false	-
-qwen	deepseek-v4-flash-0731	true	false	false	false	0		-	disable-thinking-object	0	false	-
+qwen	deepseek-v4-flash-0731	true	false	false	false	0		-	disable-dashscope	0	false	-
 xai	grok-4.7	true	true	true	false	1	low,medium,high,xhigh	-	unsupported	0	false	-
 xai	grok-4.6	true	true	true	false	1	low,medium,high,xhigh	-	unsupported	0	false	-
 xai	grok-4.5	true	true	true	false	1	low,medium,high	-	unsupported	0	false	-
