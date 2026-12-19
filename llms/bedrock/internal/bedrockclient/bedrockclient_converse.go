@@ -899,18 +899,28 @@ func callWithWholeAnswer(ctx context.Context, callback streaming.Callback, resp 
 	defer streaming.CallWithDone(ctx, callback) //nolint:errcheck
 
 	for _, choice := range resp.Choices {
-		if err := streaming.CallWithReasoning(ctx, callback, choice.Reasoning); err != nil {
-			return err
-		}
-		if err := streaming.CallWithText(ctx, callback, choice.Content); err != nil {
-			return err
-		}
-		for _, call := range choice.ToolCalls {
-			chunk := streaming.NewToolCall(call.ID, call.FunctionCall.Name, call.FunctionCall.Arguments)
-			if err := streaming.CallWithToolCall(ctx, callback, chunk); err != nil {
+		for _, part := range choice.Message().Parts {
+			if err := callWithPart(ctx, callback, part); err != nil {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func callWithPart(ctx context.Context, callback streaming.Callback, part llms.ContentPart) error {
+	switch part := part.(type) {
+	case llms.TextContent:
+		if err := streaming.CallWithReasoning(ctx, callback, part.Reasoning); err != nil {
+			return err
+		}
+		return streaming.CallWithText(ctx, callback, part.Text)
+	case llms.ToolCall:
+		if err := streaming.CallWithReasoning(ctx, callback, part.Reasoning); err != nil {
+			return err
+		}
+		return streaming.CallWithToolCall(ctx, callback,
+			streaming.NewToolCall(part.ID, part.FunctionCall.Name, part.FunctionCall.Arguments))
 	}
 	return nil
 }

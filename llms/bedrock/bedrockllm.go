@@ -151,9 +151,11 @@ func (l *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	} else {
 		resp, err = l.generateContentWithLegacyAPI(ctx, messages, opts)
 	}
-	if resp != nil {
-		resp.Warnings = slices.Concat(resp.Warnings, turn.List(), unreadBedrockOptions(opts.GetModel(), l.useConverseAPI, opts))
+	changed := slices.Concat(turn.List(), unreadBedrockOptions(opts.GetModel(), l.useConverseAPI, opts))
+	if resp == nil && err != nil {
+		return nil, explain(err, changed)
 	}
+	resp.Warnings = slices.Concat(resp.Warnings, changed)
 	if err != nil {
 		return resp, err
 	}

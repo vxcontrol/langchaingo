@@ -17,6 +17,30 @@ import (
 	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
+func TestARefusedConverseCallNamesEveryChangeOfItsRequest(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("X-Amzn-Errortype", "ValidationException")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := bedrockLLMAgainst(t, srv, bedrock.WithModel("us.meta.llama3-3-70b-instruct-v1:0"), bedrock.WithConverseAPI()).
+		GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "what time is it?")},
+			llms.WithTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock"}}}),
+			llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil }),
+			llms.WithExtraBody(map[string]any{"seed": 1}))
+	require.Error(t, err)
+
+	changed := make([]string, 0, 2)
+	for _, warning := range llms.WarningsOf(err) {
+		changed = append(changed, warning.Option)
+	}
+	require.ElementsMatch(t, []string{"WithStreamingFunc", "WithExtraBody"}, changed)
+}
+
 func converseRefusal(t *testing.T, message string, streamed bool) error {
 	t.Helper()
 

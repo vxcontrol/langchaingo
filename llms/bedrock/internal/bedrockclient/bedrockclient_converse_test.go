@@ -114,6 +114,8 @@ func TestToolsGoWithoutAStreamWhereBedrockRefusesThemInOne(t *testing.T) {
 					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{
 						ToolUseId: ptr("t1"), Name: ptr("clock"), Input: document.NewLazyDocument(map[string]any{"city": "Paris"}),
 					}},
+					&types.ContentBlockMemberText{Value: "and again"},
+					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{ToolUseId: ptr("t2"), Name: ptr("clock")}},
 				}}},
 			}, nil)
 			client.On("ConverseStream", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseStreamOutput{}, streamRefused)
@@ -136,11 +138,64 @@ func TestToolsGoWithoutAStreamWhereBedrockRefusesThemInOne(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Len(t, resp.Choices[0].ToolCalls, 1)
-			assert.Equal(t, []string{"text looking", `tool_call clock{"city":"Paris"}`, "done "}, heard)
+			assert.Len(t, resp.Choices[0].ToolCalls, 2)
+			assert.Equal(t, []string{
+				"text looking", `tool_call clock{"city":"Paris"}`, "text and again", "tool_call clock{}", "done ",
+			}, heard)
 			assert.Equal(t, "a whole answer", converseWarningsByOption(resp.Warnings)["WithStreamingFunc"].Sent)
 		})
 	}
+}
+
+func TestAListenerThatRefusesPartOfAWholeAnswerEndsTheCall(t *testing.T) {
+	t.Parallel()
+
+	for _, refused := range []streaming.ChunkType{
+		streaming.ChunkTypeReasoning, streaming.ChunkTypeText, streaming.ChunkTypeToolCall,
+	} {
+		t.Run(string(refused), func(t *testing.T) {
+			t.Parallel()
+
+			client := &MockBedrockRuntimeClient{}
+			client.On("Converse", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseOutput{
+				Output: &types.ConverseOutputMemberMessage{Value: types.Message{Content: []types.ContentBlock{
+					&types.ContentBlockMemberReasoningContent{Value: &types.ReasoningContentBlockMemberReasoningText{
+						Value: types.ReasoningTextBlock{Text: ptr("the clock knows")},
+					}},
+					&types.ContentBlockMemberText{Value: "looking"},
+					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{ToolUseId: ptr("t1"), Name: ptr("clock")}},
+				}}},
+			}, nil)
+
+			stopped := errors.New("the listener left")
+			var heard []streaming.ChunkType
+			_, err := NewConverseClient(client).CreateCompletionConverse(t.Context(), &ConverseInput{
+				ModelID: "us.meta.llama3-3-70b-instruct-v1:0", Messages: humanTurn(),
+				Tools: []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock"}}},
+				StreamingFunc: func(_ context.Context, chunk streaming.Chunk) error {
+					heard = append(heard, chunk.Type)
+					if chunk.Type == refused {
+						return stopped
+					}
+					return nil
+				},
+			})
+			require.ErrorIs(t, err, stopped)
+			assert.Equal(t, []streaming.ChunkType{refused, streaming.ChunkTypeDone}, heard[len(heard)-2:])
+		})
+	}
+}
+
+func TestToolParametersJSONCannotHoldAreRefusedBeforeTheRequest(t *testing.T) {
+	t.Parallel()
+
+	client := &MockBedrockRuntimeClient{}
+	_, err := NewConverseClient(client).CreateCompletionConverse(t.Context(), &ConverseInput{
+		ModelID: "us.anthropic.claude-haiku-4-5-20251001-v1:0", Messages: humanTurn(),
+		Tools: []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock", Parameters: make(chan int)}}},
+	})
+	require.ErrorContains(t, err, `"clock"`)
+	client.AssertNotCalled(t, "Converse", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestConverseGivesACallWithoutArgumentsAnEmptyObject(t *testing.T) {

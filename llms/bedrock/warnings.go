@@ -1,6 +1,8 @@
 package bedrock
 
 import (
+	"slices"
+
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/bedrock/internal/bedrockclient"
 )
@@ -40,3 +42,11 @@ func unreadBedrockOptions(model string, converse bool, opts llms.CallOptions) []
 }
 
 const extraBodyUnread = "this door does not merge WithExtraBody into the request"
+
+func explain(err error, changed []llms.Warning) error {
+	refused := &llms.Warnings{}
+	for _, warning := range slices.Concat(llms.WarningsOf(err), changed) {
+		refused.Add(warning)
+	}
+	return refused.Explain(err)
+}

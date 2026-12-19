@@ -74,13 +74,7 @@ func reportConverseInput(warn *llms.Warnings, input *ConverseInput, built *bedro
 		if cfg != nil {
 			sent = len(cfg.StopSequences)
 		}
-		switch {
-		case sent == 0:
-			warn.Add(llms.Warning{
-				Kind: llms.WarningDrop, Option: "WithStopWords", Model: model,
-				Asked: strconv.Itoa(len(input.StopSequences)) + " words", Reason: omitted,
-			})
-		case sent < asked:
+		if sent < asked {
 			warn.Add(llms.Warning{
 				Kind: llms.WarningClamp, Option: "WithStopWords", Model: model,
 				Asked: strconv.Itoa(len(input.StopSequences)) + " words", Sent: strconv.Itoa(sent) + " words",
