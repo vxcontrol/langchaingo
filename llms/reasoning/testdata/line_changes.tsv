@@ -1,0 +1,158 @@
+release	followed	answer	where	before	after
+gemini-2.5-flash	gemini-2.0-flash	GeminiSupportsThinking		false	true
+gemini-2.5-flash	gemini-2.0-flash	IsReasoningModel		false	true
+gemini-2.5-flash	gemini-2.0-flash	LikelyReasoningModel		false	true
+gemini-2.5-flash	gemini-2.0-flash	ResolveOff	google	omit	zero-budget
+gemini-2.5-flash	gemini-2.0-flash	ResolveOff	openai	omit	effort-none
+gemini-3-flash-preview	gemini-2.5-flash	GeminiAcceptsMinimalLevel		false	true
+gemini-3-flash-preview	gemini-2.5-flash	GeminiUsesThinkingLevel		false	true
+gemini-3-flash-preview	gemini-2.5-flash	ResolveOff	google	zero-budget	minimal-level
+gemini-3.7-flash	gemini-3.6-flash	GeminiAcceptsMinimalLevel		true	false
+gemini-3.7-flash	gemini-3.6-flash	GeminiCanDisable		true	false
+gemini-3.7-flash	gemini-3.6-flash	ResolveOff	google	minimal-level	unsupported
+gemini-3.7-flash	gemini-3.6-flash	ResolveOff	openai	effort-none	unsupported
+gemini-3.1-flash-lite-preview	gemini-2.5-flash-lite	GeminiAcceptsMinimalLevel		false	true
+gemini-3.1-flash-lite-preview	gemini-2.5-flash-lite	GeminiUsesThinkingLevel		false	true
+gemini-3.1-flash-lite-preview	gemini-2.5-flash-lite	ResolveOff	google	zero-budget	minimal-level
+gemini-3-pro-preview	gemini-2.5-pro	GeminiThinkingLevels		[]	[low high]
+gemini-3-pro-preview	gemini-2.5-pro	GeminiUsesThinkingLevel		false	true
+gemini-3.1-pro-preview	gemini-3-pro-preview	GeminiThinkingLevels		[low high]	[]
+gemini-3.1-pro-preview-customtools	gemini-3-pro-preview	GeminiThinkingLevels		[low high]	[]
+gemma-4-26b-a4b-it	gemma-3-27b-it	GeminiSupportsThinking		false	true
+gemma-4-26b-a4b-it	gemma-3-27b-it	IsReasoningModel		false	true
+gemma-4-26b-a4b-it	gemma-3-27b-it	LikelyReasoningModel		false	true
+gemma-4-26b-a4b-it	gemma-3-27b-it	ResolveOff	google	omit	minimal-level
+gemma-4-26b-a4b-it	gemma-3-27b-it	ResolveOff	openai	omit	effort-none
+gpt-5.1	gpt-5	OpenAIReasoningCapsFor		{true false [minimal low medium high]}	{true true [low medium high]}
+gpt-5.1	gpt-5	OpenAIThinkingOptIn		false	true
+gpt-5.1	gpt-5	ResolveOff	openai	unsupported	effort-none
+gpt-5.1	gpt-5	ThinkingOptIn		false	true
+gpt-5.2	gpt-5.1	OpenAIReasoningCapsFor		{true true [low medium high]}	{true true [low medium high xhigh]}
+gpt-5.4	gpt-5.2	EffortWithTools		0	1
+gpt-5.4-mini	gpt-5.2	EffortWithTools		0	1
+gpt-5.4-nano	gpt-5.2	EffortWithTools		0	1
+gpt-5.5	gpt-5.4	OpenAIThinkingOptIn		true	false
+gpt-5.5	gpt-5.4	ThinkingOptIn		true	false
+gpt-5.6	gpt-5.5	EffortWithTools		1	2
+gpt-5.6	gpt-5.5	OpenAIReasoningCapsFor		{true true [low medium high xhigh]}	{true true [low medium high xhigh max]}
+gpt-6.1-sol	gpt-6-sol	ChatToolsUnsupported		false	true
+gpt-6.1-sol	gpt-6-sol	EffortWithTools		2	0
+gpt-6.1-sol	gpt-6-sol	OpenAIReasoningCapsFor		{true true [low medium high xhigh max]}	{true false [low medium high xhigh max]}
+gpt-6.1-sol	gpt-6-sol	ResolveOff	openai	effort-none	unsupported
+gpt-5.2-pro	gpt-5-pro	OpenAIReasoningCapsFor		{true false [high]}	{true false [medium high xhigh]}
+gpt-5.4-pro	gpt-5.2-pro	EffortWithTools		0	1
+gpt-6.1-terra	gpt-5.6-terra	ChatToolsUnsupported		false	true
+gpt-6.1-terra	gpt-5.6-terra	EffortWithTools		2	0
+glm-5.2	glm-5.1	AcceptsEffortWire		false	true
+glm-5.2	glm-5.1	TakesNoThinkingDepth		true	false
+glm-5.3	glm-5.2	OpenAIReasoningCapsFor		{false false []}	{true false [low high max]}
+glm-5.3	glm-5.2	ResolveOff	anthropic,bedrock	omit	unsupported
+glm-5.3	glm-5.2	ResolveOff	ollama	disable-think-bool	minimal-level
+glm-5.3	glm-5.2	ResolveOff	openai	disable-thinking-object	unsupported
+glm-5.3-flash	glm-5.2	OpenAIReasoningCapsFor		{false false []}	{true false [low high max]}
+glm-5.3-flash	glm-5.2	ResolveOff	anthropic,bedrock	omit	unsupported
+glm-5.3-flash	glm-5.2	ResolveOff	ollama	disable-think-bool	minimal-level
+glm-5.3-flash	glm-5.2	ResolveOff	openai	disable-thinking-object	unsupported
+glm-5.3-flashx	glm-5.2	OpenAIReasoningCapsFor		{false false []}	{true false [low high max]}
+glm-5.3-flashx	glm-5.2	ResolveOff	anthropic,bedrock	omit	unsupported
+glm-5.3-flashx	glm-5.2	ResolveOff	ollama	disable-think-bool	minimal-level
+glm-5.3-flashx	glm-5.2	ResolveOff	openai	disable-thinking-object	unsupported
+kimi-k2.5	kimi-k2	IsReasoningModel		false	true
+kimi-k2.5	kimi-k2	LikelyReasoningModel		false	true
+kimi-k2.5	kimi-k2	ResolveOff	openai	omit	disable-thinking-object
+kimi-k2.6	kimi-k2.5	FixesSampling	api.moonshot.ai	false	true
+kimi-k2.6	kimi-k2.5	RejectsRequiredToolChoice	api.moonshot.ai	false	true
+kimi-k3	kimi-k2.6	AcceptsEffortWire		false	true
+kimi-k3	kimi-k2.6	FixesSampling	dashscope-intl.aliyuncs.com	false	true
+kimi-k3	kimi-k2.6	OpenAIReasoningCapsFor		{false false []}	{true false [low high max]}
+kimi-k3	kimi-k2.6	RejectsRequiredToolChoice	api.moonshot.ai	true	false
+kimi-k3	kimi-k2.6	ResolveOff	anthropic,bedrock	omit	unsupported
+kimi-k3	kimi-k2.6	ResolveOff	openai	disable-thinking-object	unsupported
+kimi-k3	kimi-k2.6	TakesNoThinkingDepth		true	false
+deepseek-v4-flash	deepseek-v3.2	RejectsForcedToolChoiceWhileThinking	api.deepseek.com	false	true
+deepseek-v4-flash	deepseek-v3.2	ResolveOff	openai	effort-none	disable-thinking-object
+deepseek-v4-flash	deepseek-v3.2	ServedByDeepSeek	api.deepseek.com	false	true
+deepseek-v4-flash	deepseek-v3.2	ThinkingOptIn		true	false
+deepseek-v4-pro	deepseek-v3.2	RejectsForcedToolChoiceWhileThinking	api.deepseek.com	false	true
+deepseek-v4-pro	deepseek-v3.2	ResolveOff	openai	effort-none	disable-thinking-object
+deepseek-v4-pro	deepseek-v3.2	ServedByDeepSeek	api.deepseek.com	false	true
+deepseek-v4-pro	deepseek-v3.2	TakesNoJSONSchema	dashscope-intl.aliyuncs.com	true	false
+deepseek-v4-pro	deepseek-v3.2	ThinkingOptIn		true	false
+deepseek-v4.1-flash	deepseek-v4-flash	RejectsForcedToolChoiceWhileThinking	api.deepseek.com,dashscope-intl.aliyuncs.com	true	false
+deepseek-v4.1-flash	deepseek-v4-flash	ServedByDeepSeek	api.deepseek.com	true	false
+deepseek-v4.1-flash	deepseek-v4-flash	TakesNoJSONSchema	dashscope-intl.aliyuncs.com	true	false
+minimax-m2.7	minimax-m2.5	ResolveOff	ollama	disable-think-bool	minimal-level
+minimax-m3	minimax-m2.7	FixesSampling	api.minimax.io	false	true
+minimax-m3	minimax-m2.7	ReplaysReasoningOnEveryTurn		false	true
+minimax-m3	minimax-m2.7	ResolveOff	anthropic,bedrock	unsupported	omit
+minimax-m3	minimax-m2.7	ResolveOff	ollama	minimal-level	disable-think-bool
+minimax-m3	minimax-m2.7	ResolveOff	openai	unsupported	disable-thinking-object
+minimax-m4	minimax-m3	AcceptsEffortWire		false	true
+minimax-m4	minimax-m3	OpenAIReasoningCapsFor		{false false []}	{true false [low medium high xhigh max]}
+minimax-m4	minimax-m3	ResolveOff	anthropic,bedrock	omit	unsupported
+minimax-m4	minimax-m3	ResolveOff	openai	disable-thinking-object	unsupported
+minimax-m4	minimax-m3	TakesNoThinkingDepth		true	false
+qwen3.5-flash	qwen3-max	QwenThinkingEnabledByFlag		true	false
+qwen3.5-flash	qwen3-max	QwenThinkingOffByFlag		false	true
+qwen3.5-flash	qwen3-max	ResolveOff	openai	omit	disable-dashscope
+qwen3.5-flash	qwen3-max	ThinkingOptIn		true	false
+qwen3.5-plus	qwen3-max	QwenThinkingEnabledByFlag		true	false
+qwen3.5-plus	qwen3-max	QwenThinkingOffByFlag		false	true
+qwen3.5-plus	qwen3-max	ResolveOff	openai	omit	disable-dashscope
+qwen3.5-plus	qwen3-max	ThinkingOptIn		true	false
+qwen3.6-flash	qwen3.5-flash	AcceptsEffortWire		false	true
+qwen3.7-flash	qwen3.6-flash	AcceptsEffortWire		true	false
+qwen3.7-flash	qwen3.6-flash	TakesNoJSONSchema	dashscope-intl.aliyuncs.com	true	false
+qwen3.7-max	qwen3.6-max-preview	TakesNoJSONSchema	dashscope-intl.aliyuncs.com	true	false
+qwen3.7-plus	qwen3.6-plus	TakesNoJSONSchema	dashscope-intl.aliyuncs.com	true	false
+qwen3.8-flash	qwen3.7-flash	AcceptsEffortWire		false	true
+qwen3.8-flash	qwen3.7-flash	QwenThinkingOffByFlag		true	false
+qwen3.8-flash	qwen3.7-flash	ResolveOff	openai	disable-dashscope	effort-none
+qwen3.8-max	qwen3.7-max	AcceptsEffortWire		false	true
+qwen3.8-max	qwen3.7-max	QwenThinkingOffByFlag		true	false
+qwen3.8-max	qwen3.7-max	ResolveOff	openai	disable-dashscope	effort-none
+qwen4-max	qwen3.8-max	AcceptsEffortWire		true	false
+qwen4-max	qwen3.8-max	DashScopeTakesThinkingBudget		true	false
+qwen4-max	qwen3.8-max	IsReasoningModel		true	false
+qwen4-max	qwen3.8-max	ResolveOff	openai	effort-none	omit
+grok-4.5	grok-4.3	OpenAIReasoningCapsFor		{true true [low medium high]}	{true false [low medium high]}
+grok-4.5	grok-4.3	ResolveOff	anthropic,bedrock	omit	unsupported
+grok-4.5	grok-4.3	ResolveOff	openai	effort-none	unsupported
+grok-4.6	grok-4.5	OpenAIReasoningCapsFor		{true false [low medium high]}	{true false [low medium high xhigh]}
+claude-fable-5-1	claude-fable-5	ClaudeRejectsForcedToolUse		false	true
+claude-haiku-5-5	claude-haiku-4-5	ClaudeEffortsFor	anthropic,bedrock,google,ollama,openai	[]	[low medium high xhigh max]
+claude-haiku-5-5	claude-haiku-4-5	ClaudeReasoningKindFor		3	1
+claude-haiku-5-5	claude-haiku-4-5	ClaudeRejectsAssistantPrefill		false	true
+claude-haiku-5-5	claude-haiku-4-5	ClaudeRejectsSampling		false	true
+claude-haiku-5-5	claude-haiku-4-5	ClaudeThinkingDefaultsOn		false	true
+claude-haiku-5-5	claude-haiku-4-5	ResolveOff	anthropic,bedrock,google,ollama	omit	disable-claude
+claude-haiku-5-5	claude-haiku-4-5	ResolveOff	openai	omit	disable-thinking-object
+claude-mythos-5-1	claude-mythos-5	ClaudeRejectsForcedToolUse		false	true
+claude-opus-4-5	claude-opus-4-1	ClaudeEffortsFor	anthropic,google,ollama,openai	[]	[low medium high]
+claude-opus-4-6	claude-opus-4-5	ClaudeEffortsFor	anthropic,google,ollama,openai	[low medium high]	[low medium high max]
+claude-opus-4-6	claude-opus-4-5	ClaudeEffortsFor	bedrock	[]	[low medium high max]
+claude-opus-4-6	claude-opus-4-5	ClaudeReasoningKindFor		3	2
+claude-opus-4-6	claude-opus-4-5	ClaudeRejectsAssistantPrefill		false	true
+claude-opus-4-7	claude-opus-4-6	ClaudeEffortsFor	anthropic,bedrock,google,ollama,openai	[low medium high max]	[low medium high xhigh max]
+claude-opus-4-7	claude-opus-4-6	ClaudeReasoningKindFor		2	1
+claude-opus-4-7	claude-opus-4-6	ClaudeRejectsSampling		false	true
+claude-opus-5	claude-opus-4-8	ClaudeThinkingDefaultsOn		false	true
+claude-opus-5	claude-opus-4-8	ResolveOff	anthropic,bedrock,google,ollama	omit	disable-claude
+claude-opus-5	claude-opus-4-8	ResolveOff	openai	omit	disable-thinking-object
+claude-opus-5-5	claude-opus-5	ClaudeRejectsForcedToolUse		false	true
+claude-opus-5-5	claude-opus-5	ClaudeThinkingAlwaysOn		false	true
+claude-opus-5-5	claude-opus-5	ResolveOff	anthropic,bedrock,google,ollama	disable-claude	unsupported
+claude-opus-5-5	claude-opus-5	ResolveOff	openai	disable-thinking-object	unsupported
+claude-sonnet-4-6	claude-sonnet-4-5	ClaudeEffortsFor	anthropic,bedrock,google,ollama,openai	[]	[low medium high max]
+claude-sonnet-4-6	claude-sonnet-4-5	ClaudeReasoningKindFor		3	2
+claude-sonnet-4-6	claude-sonnet-4-5	ClaudeRejectsAssistantPrefill		false	true
+claude-sonnet-5	claude-sonnet-4-6	ClaudeEffortsFor	anthropic,bedrock,google,ollama,openai	[low medium high max]	[low medium high xhigh max]
+claude-sonnet-5	claude-sonnet-4-6	ClaudeReasoningKindFor		2	1
+claude-sonnet-5	claude-sonnet-4-6	ClaudeRejectsSampling		false	true
+claude-sonnet-5	claude-sonnet-4-6	ClaudeThinkingDefaultsOn		false	true
+claude-sonnet-5	claude-sonnet-4-6	ResolveOff	anthropic,bedrock,google,ollama	omit	disable-claude
+claude-sonnet-5	claude-sonnet-4-6	ResolveOff	openai	omit	disable-thinking-object
+claude-sonnet-5-5	claude-sonnet-5	ClaudeRejectsForcedToolUse		false	true
+claude-sonnet-5-5	claude-sonnet-5	ClaudeTurnsOffBetweenTools		false	true
+claude-sonnet-5-5	claude-sonnet-5	ResolveOff	anthropic,bedrock,google,ollama	disable-claude	between-tools-claude
+claude-sonnet-5-5	claude-sonnet-5	ResolveOff	openai	disable-thinking-object	between-tools-claude
