@@ -1,7 +1,6 @@
 package vendorcontracts
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"sort"
@@ -218,10 +217,6 @@ func checkTools(f *findings, c *contract, a ask, o outcome, sent exchange) {
 	}
 	if !toolsOnWire(sent.body) && !o.warned("WithTools") {
 		f.add(option, "the tools "+lost, "neither")
-	}
-	if need := c.withTools; need != nil && o.streamed && !matches(sent.body, *need) {
-		f.add(option, need.path+"="+need.value+" beside the tools: the vendor returns no tool call without it", "%s",
-			cmp.Or(textAt(sent.body, need.path), "nothing"))
 	}
 	if a.force == "" {
 		return

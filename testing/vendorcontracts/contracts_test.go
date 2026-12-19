@@ -33,7 +33,7 @@ func lookupTool() []llms.Tool {
 }
 
 func (a ask) options(streamed bool) []llms.CallOption {
-	var opts []llms.CallOption
+	opts := []llms.CallOption{llms.WithN(1)}
 	switch {
 	case a.off:
 		opts = append(opts, llms.WithReasoningDisabled())

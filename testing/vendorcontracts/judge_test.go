@@ -192,7 +192,7 @@ func (c *contract) takes(a ask, streamed bool) verdict {
 			worst = max(worst, unknown)
 		}
 	}
-	c.seeThinking(a, streamed, see)
+	c.seeThinking(a, see)
 	if a.temperature > 0 || a.topP > 0 {
 		temperature, topP := c.spans(a)
 		see(temperature.verdict(a.temperature))
@@ -224,7 +224,7 @@ func (c *contract) takes(a ask, streamed bool) verdict {
 	return worst
 }
 
-func (c *contract) seeThinking(a ask, streamed bool, see func(string)) {
+func (c *contract) seeThinking(a ask, see func(string)) {
 	if a.off {
 		switch {
 		case c.off == nil:
@@ -253,9 +253,6 @@ func (c *contract) seeThinking(a ask, streamed bool, see func(string)) {
 		default:
 			see(silent)
 		}
-	}
-	if !streamed && c.mode(a) != "off" && slices.Contains(c.never, "unstreamed-thinking") {
-		see(no)
 	}
 }
 
@@ -308,9 +305,6 @@ func judge(s *subject, a ask, o outcome) (*contract, []problem) {
 	checkFormat(&f, c, a, o, sent)
 	checkLimit(&f, c, a, o, sent)
 	checkNever(&f, c, a, sent)
-	if mode := c.mode(a); slices.Contains(c.never, "unstreamed-thinking") && !o.streamed && mode != "off" && mode != "" {
-		f.add("thinking without streaming", "a typed error and no request: the vendor serves it only streamed", "a request")
-	}
 	return c, f.items
 }
 

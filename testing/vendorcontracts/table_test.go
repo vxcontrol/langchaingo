@@ -34,7 +34,6 @@ type contract struct {
 	jsonObject string
 	jsonSchema string
 	limit      limitRule
-	withTools  *offForm
 	replay     string
 	never      []string
 	card       []string
@@ -135,9 +134,6 @@ func parseContract(cell map[string]string) (*contract, error) {
 	}
 	if row.source == "" || row.source == "-" {
 		return nil, fmt.Errorf("%s on %s names no source", row.model, row.host)
-	}
-	if path, value, ok := strings.Cut(cell["with_tools"], "="); ok {
-		row.withTools = &offForm{kind: "wire", path: path, value: value}
 	}
 	var err error
 	if row.off, err = parseOff(cell["off"]); err != nil {
