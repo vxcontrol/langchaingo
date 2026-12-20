@@ -97,6 +97,9 @@ func ReasoningSupportFor(model string, p reasoning.Provider) ReasoningSupport {
 	if p == reasoning.ProviderOpenAI && reasoning.OnOpenRouter(model) {
 		s.CannotDisable = reasoning.ResolveOff(model, p) == reasoning.OffUnsupported
 	}
+	if p == reasoning.ProviderBedrock && reasoning.ResolveMechanism(model, false, false, true) == reasoning.MechanismNone {
+		s.Efforts, s.Mechanism = nil, ReasoningMechanismUnknown
+	}
 	return s
 }
 

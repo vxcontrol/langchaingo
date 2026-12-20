@@ -322,7 +322,6 @@ func TestOpenAIHintSurvivesTheTransportLabel(t *testing.T) {
 	labels := []reasoning.Provider{
 		reasoning.ProviderUnknown,
 		reasoning.ProviderGoogleAI,
-		reasoning.ProviderBedrock,
 		reasoning.ProviderAnthropic,
 	}
 
@@ -550,6 +549,12 @@ func TestTheBedrockHintOffersOnlyTheLevelsTheConverseDoorSends(t *testing.T) {
 		{"nvidia.nemotron-super-3-120b", nil, ReasoningMechanismUnknown},
 		{"us.openai.gpt-6.3-astra", nil, ReasoningMechanismUnknown},
 		{"us.openai.gpt-6.1-terra", nil, ReasoningMechanismUnknown},
+		{"moonshotai.kimi-k3", nil, ReasoningMechanismUnknown},
+		{"us.moonshotai.kimi-k4", nil, ReasoningMechanismUnknown},
+		{"mistral.mistral-5-flash", nil, ReasoningMechanismUnknown},
+		{"mistral.mistral-6-flash", nil, ReasoningMechanismUnknown},
+		{"mistral.mistral-large-4", nil, ReasoningMechanismUnknown},
+		{"minimax.minimax-m4", nil, ReasoningMechanismUnknown},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			t.Parallel()
