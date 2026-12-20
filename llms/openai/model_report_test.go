@@ -449,6 +449,19 @@ func TestAnUnlistedMistralModelTakesTheEffortsItsCardLists(t *testing.T) {
 	assert.Equal(t, "none", body["reasoning_effort"])
 	assert.NotContains(t, warnings, "WithReasoningDisabled", "the card lists none")
 
+	api = card("mistral-6-flash", "none", "high")
+	llm = api.llm(t, mistralHostURL, "mistral-6-flash")
+	body, warnings = api.ask(t, llm, llms.WithReasoning(llms.ReasoningLow, 0))
+	assert.Equal(t, "high", body["reasoning_effort"], "the card decides before the release the name follows")
+	assert.Equal(t, llms.WarningClamp, warnings["WithReasoning"].Kind)
+	body, _ = api.ask(t, llm, llms.WithReasoningDisabled())
+	assert.Equal(t, "none", body["reasoning_effort"])
+
+	api = &vendorModelAPI{}
+	body, _ = api.ask(t, api.llm(t, mistralHostURL, "mistral-6-flash"), llms.WithReasoning(llms.ReasoningMax, 0), llms.WithTemperature(0.5))
+	assert.Equal(t, "max", body["reasoning_effort"], "without a card the name follows mistral-5-flash")
+	assert.NotContains(t, body, "temperature")
+
 	const tuned = "ft:mistral-small-2610:hotel-desk:20261012"
 	api = card(tuned, "none", "high")
 	body, _ = api.ask(t, api.llm(t, mistralHostURL, tuned), llms.WithReasoning(llms.ReasoningHigh, 0))

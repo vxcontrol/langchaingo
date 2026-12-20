@@ -56,6 +56,9 @@ func DocumentedOn(model string, vendor Vendor) bool {
 	case VendorMoonshot:
 		return !inherited && (listedRelease(model) || IsReasoningModel(model))
 	case VendorMistral:
+		if inherited {
+			return false
+		}
 		for _, form := range modelSpellings(model) {
 			if mistralWithoutReasoning(form) {
 				return false

@@ -186,6 +186,8 @@ func TestAnUnlistedVersionAnswersEveryTableLikeTheReleaseItFollows(t *testing.T)
 		"minimax-m5": "minimax-m4", "MiniMax-M5": "MiniMax-M4",
 		"qwen3.9-max": "qwen3.8-max", "qwen4.1-max": "qwen4-max", "dashscope/qwen3.9-max": "dashscope/qwen3.8-max",
 		"grok-4.8": "grok-4.7", "grok-5": "grok-4.7",
+		"mistral-6-flash": "mistral-5-flash", "mistral/mistral-6-nano": "mistral/mistral-5-nano",
+		"mistral-large-5": "mistral-large-4", "mistral-large-4-0": "mistral-large-4",
 		"claude-opus-6": "claude-opus-5-5", "claude-opus-4-10": "claude-opus-4-8", "claude-opus-6[1m]": "claude-opus-5-5",
 		"gemini-4-pro": "gemini-3.1-pro-preview", "gemini-4-flash": "gemini-3.8-flash",
 		"models/gemini-4-pro": "gemini-3.1-pro-preview", "gemini-pro-latest": "gemini-3.1-pro-preview",
@@ -289,6 +291,7 @@ func TestAVersionIsReadTheWayItsVendorWritesIt(t *testing.T) {
 		"kimi-k4:free": "kimi-k3", "moonshotai/kimi-k4:free": "kimi-k3", "kimi-k4:cloud": "kimi-k3",
 		"anthropic/claude-sonnet-6:nitro": "claude-sonnet-5-5", "anthropic/claude-opus-4.9:online": "claude-opus-4-8",
 		"gemini-4-flash-preview-05-20": "gemini-3.8-flash", "gemini-4-flash-001": "gemini-3.8-flash",
+		"mistral-5-1-flash": "mistral-5-flash", "mistral-large-4-1": "mistral-large-4", "mistral-large-5-2703": "mistral-large-4",
 	} {
 		documented, inherited := InheritedModel(name)
 		assert.True(t, inherited, name)
@@ -299,6 +302,7 @@ func TestAVersionIsReadTheWayItsVendorWritesIt(t *testing.T) {
 		"qwen3:32b", "deepseek-v3.1:671b-cloud", "qwen3:30b-a3b", "qwen3:8b-q4_K_M", "qwen3.5:397b-a17b",
 		"qwen3", "qwen3.5", "qwen3:latest", "qwen3.9",
 		"glm-5.4", "zai-glm-5-4", "minimax-m4", "MiniMax-M4", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed",
+		"mistral-large-2512", "mistral-large-2703", "mistral-5-flash-2612",
 	} {
 		documented, inherited := InheritedModel(own)
 		assert.False(t, inherited, "%s reads as %s", own, documented)
@@ -366,6 +370,8 @@ func TestEveryWordALineReadsChangesWhatTheNameFollows(t *testing.T) {
 		"qwen3.9-flash":                      "qwen3.8-flash",
 		"qwen3.9-turbo":                      "qwen3.8-max",
 		"qwen3.9-max-preview":                "qwen3.8-max",
+		"mistral-5.1-flash":                  "mistral-5-flash",
+		"mistral-5.1-nano":                   "mistral-5-nano",
 	} {
 		documented, inherited := InheritedModel(name)
 		assert.True(t, inherited, name)

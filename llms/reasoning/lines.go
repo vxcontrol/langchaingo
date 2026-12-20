@@ -313,6 +313,20 @@ var lineFamilies = []lineFamily{
 		sizes:      true,
 	},
 	{
+		prefix: "mistral-",
+		lines: map[string][]generation{
+			"flash": {only(5, 0, "mistral-5-flash")},
+			"nano":  {only(5, 0, "mistral-5-nano")},
+		},
+		products:  []string{"flash", "nano"},
+		dashMinor: true,
+	},
+	{
+		prefix:    "mistral-large-",
+		lines:     map[string][]generation{"": {only(4, 0, "mistral-large-4")}},
+		dashMinor: true,
+	},
+	{
 		prefix: "grok-",
 		lines: map[string][]generation{"": {
 			only(4, 30, "grok-4.3"), only(4, 50, "grok-4.5"), only(4, 60, "grok-4.6"), only(4, 70, "grok-4.7"),
@@ -445,7 +459,7 @@ var (
 
 func parseVersion(token string) (major, minor int, ok bool) {
 	majorText, minorText, dotted := strings.Cut(token, ".")
-	if !isDigits(majorText) || dotted && !isDigits(minorText) {
+	if len(majorText) > 2 || !isDigits(majorText) || dotted && !isDigits(minorText) {
 		return 0, 0, false
 	}
 	major, _ = strconv.Atoi(majorText)
