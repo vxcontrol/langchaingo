@@ -21,12 +21,10 @@ import (
 type amazonTextGenerationConfigInput struct {
 	// The maximum number of tokens to generate per result. Optional, default = 512
 	MaxTokens int `json:"maxTokenCount,omitempty"`
-	// Use a lower value to ignore less probable options and decrease the diversity of responses. Optional, default = 1
-	TopP float64 `json:"topP,omitempty"`
-	// Use a lower value to decrease randomness in responses. Optional, default = 0.0
-	Temperature float64 `json:"temperature,omitempty"`
+	// Use a lower value to ignore less probable options and decrease the diversity of responses. Optional
+	TopP        float64  `json:"topP,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
 	// Specify a character sequence to indicate where the model should stop.
-	// Currently only supports: ["|", "User:"]
 	StopSequences []string `json:"stopSequences,omitempty"`
 }
 
@@ -49,7 +47,6 @@ type amazonTextGenerationOutput struct {
 		// The generated text
 		OutputText string `json:"outputText"`
 		// The reason for the completion of the generation
-		// One of: FINISH, LENGTH, CONTENT_FILTERED
 		CompletionReason string `json:"completionReason"`
 	} `json:"results"`
 }
@@ -72,7 +69,7 @@ const (
 )
 
 func createAmazonCompletion(ctx context.Context,
-	client *bedrockruntime.Client,
+	client legacyRuntime,
 	modelID string,
 	messages []Message,
 	options llms.CallOptions,
@@ -85,7 +82,7 @@ func createAmazonCompletion(ctx context.Context,
 		TextGenerationConfig: amazonTextGenerationConfigInput{
 			MaxTokens:     maxTokensOnTheWire(warn, modelID, options, 512),
 			TopP:          options.GetTopP(),
-			Temperature:   options.GetTemperature(),
+			Temperature:   options.Temperature,
 			StopSequences: options.StopWords,
 		},
 	}
@@ -134,8 +131,8 @@ func createAmazonCompletion(ctx context.Context,
 			StopReason: result.CompletionReason,
 			Truncated:  llms.IsTruncated(result.CompletionReason),
 			GenerationInfo: map[string]any{
-				"input_tokens":  output.InputTextTokenCount,
-				"output_tokens": result.TokenCount,
+				"input_tokens":  int(output.InputTextTokenCount),
+				"output_tokens": int(result.TokenCount),
 				// Standardized field names for cross-provider compatibility
 				"PromptTokens":     int(output.InputTextTokenCount),
 				"CompletionTokens": int(result.TokenCount),
@@ -149,7 +146,7 @@ func createAmazonCompletion(ctx context.Context,
 	}, nil
 }
 
-func parseAmazonStreamingResponse(ctx context.Context, client *bedrockruntime.Client, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
+func parseAmazonStreamingResponse(ctx context.Context, client legacyRuntime, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
 	output, err := client.InvokeModelWithResponseStream(ctx, modelInput)
 	if err != nil {
 		return nil, err
@@ -167,10 +164,6 @@ func parseAmazonStreamingResponse(ctx context.Context, client *bedrockruntime.Cl
 
 DoStream:
 	for e := range stream.Events() {
-		if err = stream.Err(); err != nil {
-			streamErr = err
-			break DoStream
-		}
 
 		if v, ok := e.(*types.ResponseStreamMemberChunk); ok {
 			var resp amazonStreamingResponseChunk
@@ -197,11 +190,11 @@ DoStream:
 
 			// Set token counts
 			if resp.InputTextTokenCount > 0 {
-				contentchoices[0].GenerationInfo["input_tokens"] = resp.InputTextTokenCount
+				contentchoices[0].GenerationInfo["input_tokens"] = int(resp.InputTextTokenCount)
 				contentchoices[0].GenerationInfo["PromptTokens"] = int(resp.InputTextTokenCount)
 			}
 			if resp.OutputTextTokenCount > 0 {
-				contentchoices[0].GenerationInfo["output_tokens"] = resp.OutputTextTokenCount
+				contentchoices[0].GenerationInfo["output_tokens"] = int(resp.OutputTextTokenCount)
 				contentchoices[0].GenerationInfo["CompletionTokens"] = int(resp.OutputTextTokenCount)
 			}
 			if resp.InputTextTokenCount > 0 || resp.OutputTextTokenCount > 0 {
@@ -209,8 +202,8 @@ DoStream:
 			}
 		}
 	}
-	if err = stream.Err(); err != nil {
-		streamErr = err
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, contentchoices[0].StopReason != "", stream.Err())
 	}
 
 	contentchoices[0].Content = streamedContent.String()

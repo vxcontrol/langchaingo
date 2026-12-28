@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -22,12 +21,13 @@ func TestTurningOffClaudeIsRefusedWhereTheHostDocumentsNoThinkingObject(t *testi
 	}{
 		"the gateway's deepinfra route":  {gatewayBaseURL, "deepinfra/anthropic/claude-opus-5", nil},
 		"the gateway's perplexity route": {gatewayBaseURL, "perplexity/anthropic/claude-sonnet-5", nil},
-		"the gateway's openrouter route": {gatewayBaseURL, "openrouter/anthropic/claude-sonnet-5", nil},
 		"DeepInfra":                      {"http://api.deepinfra.com/v1/openai", "anthropic/claude-opus-5", nil},
 		"Perplexity":                     {"http://api.perplexity.ai", "anthropic/claude-sonnet-5", nil},
-		"OpenRouter":                     {"http://openrouter.ai/api/v1", "anthropic/claude-sonnet-5", nil},
 		"ZenMux":                         {"http://zenmux.ai/api/v1", "anthropic/claude-opus-5", nil},
 		"Vercel AI Gateway":              {"http://ai-gateway.vercel.sh/v1", "anthropic/claude-sonnet-5", nil},
+		"the gateway's openrouter route to Sonnet 5.5":     {gatewayBaseURL, "openrouter/anthropic/claude-sonnet-5-5", nil},
+		"OpenRouter to Sonnet 5.5":                         {"http://openrouter.ai/api/v1", "anthropic/claude-sonnet-5-5", nil},
+		"Anthropic's compatibility endpoint to Sonnet 5.5": {"http://api.anthropic.com/v1", "claude-sonnet-5-5", nil},
 		"the reasoning object format": {
 			gatewayBaseURL, "anthropic/claude-sonnet-5", []Option{WithModernReasoningFormat()},
 		},
@@ -61,15 +61,8 @@ func sendOffToHost(t *testing.T, baseURL, model string, clientOpts []Option) (bo
 	}))
 	t.Cleanup(srv.Close)
 
-	addr := srv.Listener.Addr().String()
-	transport := &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
-	}}
-	t.Cleanup(transport.CloseIdleConnections)
-
 	opts := append([]Option{
-		WithBaseURL(baseURL), WithToken("token"), WithModel(model),
-		WithHTTPClient(&http.Client{Transport: transport}),
+		WithBaseURL(baseURL), WithToken("token"), WithModel(model), WithHTTPClient(clientDialing(t, srv)),
 	}, clientOpts...)
 	llm, err := New(opts...)
 	if err != nil {

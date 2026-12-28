@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
@@ -74,6 +75,9 @@ func (cc CacheControl) isPart() {}
 type TextContent struct {
 	Text      string                      `json:"text,omitempty"`
 	Reasoning *reasoning.ContentReasoning `json:"reasoning,omitempty"`
+	// Phase is the label the vendor gave an assistant text within its turn
+	// (OpenAI's commentary or final_answer); the door sends it back unchanged.
+	Phase string `json:"phase,omitempty"`
 }
 
 func (tc TextContent) String() string {
@@ -126,7 +130,8 @@ type ToolCall struct {
 	// FunctionCall is the function call to be executed.
 	FunctionCall *FunctionCall `json:"function,omitempty"`
 
-	// Reasoning is the reasoning content of the tool call used for Anthropic and Google AI providers.
+	// Reasoning is the thinking a vendor ties to this very call: Gemini's signature on the first
+	// call of a turn. The other doors leave it nil and fill ContentChoice.Reasoning.
 	Reasoning *reasoning.ContentReasoning `json:"reasoning,omitempty"`
 }
 
@@ -151,7 +156,8 @@ func (ToolCallResponse) isPart() {}
 type ContentResponse struct {
 	Choices []*ContentChoice
 
-	// Warnings lists the caller options this request lost, clamped or replaced.
+	// Warnings lists the caller options this request lost, clamped or replaced,
+	// and the token usage a cut stream did not deliver (Option "usage").
 	// An empty list is not a promise that every option reached the vendor.
 	Warnings []Warning
 }
@@ -172,17 +178,37 @@ type ContentChoice struct {
 	// GenerationInfo is arbitrary information the model adds to the response.
 	GenerationInfo map[string]any
 
-	// FuncCall is non-nil when the model asks to invoke a function/tool.
-	// If a model invokes more than one function/tool, this field will only
-	// contain the first one.
+	// FuncCall is the first of ToolCalls and is filled by the openai and mistral doors only.
 	FuncCall *FunctionCall
 
-	// ToolCalls is a list of tool calls the model asks to invoke.
+	// ToolCalls is a list of tool calls the model asks to invoke. Look at Truncated first: an
+	// answer that ended at the output limit ended inside its last call, and some vendors close
+	// the JSON of such a call, so half a command parses as a whole one.
 	ToolCalls []ToolCall
 
-	// This field is only used with reasoning models and represents the reasoning contents of the assistant message in completion mode.
-	// If the model response has tool calls, this field will be nil and the reasoning contents will be dedicated to each tool call.
+	// Reasoning is the thinking of the turn, beside tool calls too; Gemini's goes to the first
+	// of ToolCalls when there are any.
 	Reasoning *reasoning.ContentReasoning
+
+	// Parts is the answer in the order the vendor returned it, each text block
+	// separate; set only by doors that receive the answer as blocks.
+	Parts []ContentPart
+}
+
+// Message is the model's turn as the history needs it: what the model wrote, its tool calls
+// and the thinking the vendor wants back.
+func (c *ContentChoice) Message() MessageContent {
+	if len(c.Parts) > 0 {
+		return MessageContent{Role: ChatMessageTypeAI, Parts: slices.Clone(c.Parts)}
+	}
+	msg := MessageContent{Role: ChatMessageTypeAI}
+	if c.Content != "" || !c.Reasoning.IsEmpty() {
+		msg.Parts = append(msg.Parts, TextContent{Text: c.Content, Reasoning: c.Reasoning})
+	}
+	for _, call := range c.ToolCalls {
+		msg.Parts = append(msg.Parts, call)
+	}
+	return msg
 }
 
 // TextParts is a helper function to create a MessageContent with a role and a

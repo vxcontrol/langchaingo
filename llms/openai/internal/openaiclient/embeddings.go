@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 const (
@@ -34,10 +36,6 @@ type embeddingResponsePayload struct {
 
 // nolint:lll
 func (c *Client) createEmbedding(ctx context.Context, payload *embeddingPayload) (*embeddingResponsePayload, error) {
-	if c.baseURL == "" {
-		c.baseURL = defaultBaseURL
-	}
-
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal payload: %w", err)
@@ -45,7 +43,7 @@ func (c *Client) createEmbedding(ctx context.Context, payload *embeddingPayload)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.buildURL("/embeddings", c.EmbeddingModel), bytes.NewReader(payloadBytes))
 	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
+		return nil, fmt.Errorf("create request: %w", vendorerr.Unsent(err))
 	}
 	c.setHeaders(req)
 
@@ -56,7 +54,7 @@ func (c *Client) createEmbedding(ctx context.Context, payload *embeddingPayload)
 	defer r.Body.Close()
 
 	if r.StatusCode != http.StatusOK {
-		return nil, statusError(r.StatusCode, r.Body)
+		return nil, statusError(r)
 	}
 
 	var response embeddingResponsePayload

@@ -40,7 +40,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 		llm := newUnitLLM(t, WithModel("gpt-4o-2024-08-06"))
 		var opts llms.CallOptions
 		llms.WithJSONMode()(&opts)
-		req, err := llm.createChatRequest(nil, opts, nil)
+		req, err := llm.createChatRequest(nil, opts, nil, false, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,7 +54,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 		llm := newUnitLLM(t, WithModel("gpt-4o-2024-08-06"))
 		var opts llms.CallOptions
 		llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Description: "d", Schema: objectSchema()})(&opts)
-		req, err := llm.createChatRequest(nil, opts, nil)
+		req, err := llm.createChatRequest(nil, opts, nil, false, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 			WithResponseFormat(&ResponseFormat{Type: "json_object"}))
 		var opts llms.CallOptions
 		llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()})(&opts)
-		_, err := llm.createChatRequest(nil, opts, nil)
+		_, err := llm.createChatRequest(nil, opts, nil, false, nil)
 		var conflict *llms.ErrStructuredOutputConflict
 		if !errors.As(err, &conflict) {
 			t.Fatalf("want ErrStructuredOutputConflict, got %v", err)
@@ -102,7 +102,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 		llm := newUnitLLM(t, WithModel("gpt-4o-2024-08-06"))
 		var opts llms.CallOptions
 		llms.WithStructuredOutput(llms.StructuredOutputConfig{Schema: objectSchema()})(&opts)
-		_, err := llm.createChatRequest(nil, opts, nil)
+		_, err := llm.createChatRequest(nil, opts, nil, false, nil)
 		if !errors.Is(err, llms.ErrStructuredOutputConfig) {
 			t.Fatalf("want ErrStructuredOutputConfig, got %v", err)
 		}
@@ -114,7 +114,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 			llm := newUnitLLM(t, WithModel(model))
 			var opts llms.CallOptions
 			llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()})(&opts)
-			_, err := llm.createChatRequest(nil, opts, nil)
+			_, err := llm.createChatRequest(nil, opts, nil, false, nil)
 			var unsup *llms.ErrStructuredOutputUnsupported
 			if !errors.As(err, &unsup) {
 				t.Fatalf("%s: want ErrStructuredOutputUnsupported, got %v", model, err)
@@ -124,14 +124,15 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 
 	t.Run("a vendor without json_schema is refused before the request", func(t *testing.T) {
 		t.Parallel()
-		for _, model := range []string{
-			"deepseek-flash", "deepseek-v4-pro", "deepseek/deepseek-v4-pro", "glm-4.5-air", "zai/glm-5.3",
-			"glm-5.2", "zai.glm-4.7", "glm-5-turbo",
+		const deepSeek, zai, gateway = "https://api.deepseek.com", "https://api.z.ai/api/paas/v4", "http://litellm.internal/v1"
+		for model, baseURL := range map[string]string{
+			"deepseek-flash": deepSeek, "deepseek-v4-pro": deepSeek, "deepseek/deepseek-v4-pro": gateway,
+			"glm-4.5-air": zai, "zai/glm-5.3": gateway, "glm-5.2": zai, "glm-5-turbo": zai,
 		} {
-			llm := newUnitLLM(t, WithModel(model))
+			llm := newUnitLLM(t, WithModel(model), WithBaseURL(baseURL))
 			var opts llms.CallOptions
 			llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()})(&opts)
-			_, err := llm.createChatRequest(nil, opts, nil)
+			_, err := llm.createChatRequest(nil, opts, nil, false, nil)
 			var unsup *llms.ErrStructuredOutputUnsupported
 			if !errors.As(err, &unsup) {
 				t.Fatalf("%s: want ErrStructuredOutputUnsupported, got %v", model, err)
@@ -139,7 +140,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 
 			var jsonMode llms.CallOptions
 			llms.WithJSONMode()(&jsonMode)
-			req, err := llm.createChatRequest(nil, jsonMode, nil)
+			req, err := llm.createChatRequest(nil, jsonMode, nil, false, nil)
 			if err != nil || req.ResponseFormat == nil || req.ResponseFormat.FormatType() != "json_object" {
 				t.Fatalf("%s: JSON mode is documented and must still reach the wire, got %+v, %v", model, req, err)
 			}
@@ -148,11 +149,14 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 
 	t.Run("GLM served by Mistral keeps the schema Mistral documents for it", func(t *testing.T) {
 		t.Parallel()
-		for _, model := range []string{"glm-5-2", "zai-glm-5-2", "mistral/zai-glm-5-2"} {
-			llm := newUnitLLM(t, WithModel(model))
+		for model, baseURL := range map[string]string{
+			"glm-5-2": "https://api.mistral.ai/v1", "zai-glm-5-2": "https://api.mistral.ai/v1",
+			"mistral/zai-glm-5-2": "http://litellm.internal/v1",
+		} {
+			llm := newUnitLLM(t, WithModel(model), WithBaseURL(baseURL))
 			var opts llms.CallOptions
 			llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()})(&opts)
-			req, err := llm.createChatRequest(nil, opts, nil)
+			req, err := llm.createChatRequest(nil, opts, nil, false, nil)
 			if err != nil || req.ResponseFormat.FormatType() != "json_schema" {
 				t.Fatalf("%s: want json_schema, got %+v, %v", model, req, err)
 			}
@@ -161,11 +165,14 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 
 	t.Run("MiniMax outside its own M-series API keeps the schema", func(t *testing.T) {
 		t.Parallel()
-		for _, model := range []string{"MiniMax-Text-01", "openrouter/minimax/minimax-m3"} {
-			llm := newUnitLLM(t, WithModel(model))
+		for model, baseURL := range map[string]string{
+			"MiniMax-Text-01": "", "openrouter/minimax/minimax-m3": "", "minimax/minimax-m3": "https://openrouter.ai/api/v1",
+			"MiniMax-M2.5": "http://vllm.internal:8000/v1", "MiniMax-M2.7": "https://api.hcnsec.cn/v1",
+		} {
+			llm := newUnitLLM(t, WithModel(model), WithBaseURL(baseURL))
 			var opts llms.CallOptions
 			llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()})(&opts)
-			req, err := llm.createChatRequest(nil, opts, nil)
+			req, err := llm.createChatRequest(nil, opts, nil, false, nil)
 			if err != nil || req.ResponseFormat.FormatType() != "json_schema" {
 				t.Fatalf("%s: want json_schema, got %+v, %v", model, req, err)
 			}
@@ -177,7 +184,7 @@ func TestCreateChatRequest_ResponseFormatModes(t *testing.T) { //nolint:funlen /
 		llm := newUnitLLM(t, WithModel("gpt-6-ultra-preview"))
 		var opts llms.CallOptions
 		llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()})(&opts)
-		req, err := llm.createChatRequest(nil, opts, nil)
+		req, err := llm.createChatRequest(nil, opts, nil, false, nil)
 		if err != nil {
 			t.Fatalf("unknown model must pass through, got %v", err)
 		}
@@ -465,7 +472,10 @@ func TestStructuredOutputValidationFailureFiresSingleErrorCallback(t *testing.T)
 func TestMiniMaxJSONSchemaIsRefusedWithoutARequest(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"MiniMax-M3", "minimax/MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"} {
+	for model, baseURL := range map[string]string{
+		"MiniMax-M3": miniMaxHostURL, "minimax/MiniMax-M3": gatewayBaseURL, "MiniMax-M2.7": miniMaxHostURL,
+		"MiniMax-M2.7-highspeed": "http://api.minimaxi.com/v1", "MiniMax-M2.5": "http://api.minimax.cn/v1",
+	} {
 		var calls atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			calls.Add(1)
@@ -477,7 +487,7 @@ func TestMiniMaxJSONSchemaIsRefusedWithoutARequest(t *testing.T) {
 		}))
 		t.Cleanup(srv.Close)
 
-		llm := newUnitLLM(t, WithBaseURL(srv.URL), WithModel(model))
+		llm := newUnitLLM(t, WithBaseURL(baseURL), WithModel(model), WithHTTPClient(clientDialing(t, srv)))
 		_, err := llm.GenerateContent(context.Background(),
 			[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
 			llms.WithStructuredOutput(llms.StructuredOutputConfig{Name: "s", Schema: objectSchema()}))
@@ -495,12 +505,15 @@ func TestMiniMaxJSONSchemaIsRefusedWithoutARequest(t *testing.T) {
 func TestMiniMaxJSONModeLeavesOutTheResponseFormatItsAPILacks(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"MiniMax-M3", "minimax/MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"} {
-		if body := sendForWire(t, model, llms.WithJSONMode()); strings.Contains(body, "response_format") {
-			t.Errorf("%s: MiniMax's chat completions API documents no response_format, got body: %s", model, body)
+	for model, baseURL := range map[string]string{
+		"MiniMax-M3": miniMaxHostURL, "minimax/MiniMax-M3": gatewayBaseURL, "MiniMax-M2.7": miniMaxHostURL,
+		"MiniMax-M2.7-highspeed": "http://api.minimaxi.com/v1",
+	} {
+		body, resp := sendToHost(t, baseURL, model, llms.WithJSONMode())
+		if _, sent := body["response_format"]; sent {
+			t.Errorf("%s: MiniMax's chat completions API documents no response_format, got body: %v", model, body)
 		}
-
-		w := warningFor(t, sendForWarnings(t, model, llms.WithJSONMode()), "WithJSONMode")
+		w := warningFor(t, resp, "WithJSONMode")
 		if w.Kind != llms.WarningDrop || w.Asked != "true" || !strings.Contains(w.Reason, "response_format") {
 			t.Errorf("%s: JSON mode warning = %+v", model, w)
 		}

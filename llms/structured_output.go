@@ -83,9 +83,10 @@ func (e *ErrStructuredOutputConflict) Error() string {
 }
 
 // ErrStructuredOutputValidation is returned when a normal-final response is not a
-// single JSON value valid against the requested schema. It carries the provider,
-// model, choice index and stop reason for diagnostics and unwraps to the concrete
-// cause; it deliberately does not embed the whole model output in its message.
+// single JSON value valid against the requested schema, or when the vendor itself
+// says the answer missed it. It carries the provider, model, choice index and stop
+// reason for diagnostics and unwraps to the concrete cause; it deliberately does
+// not embed the whole model output in its message.
 type ErrStructuredOutputValidation struct {
 	Provider   string
 	Model      string

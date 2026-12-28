@@ -24,20 +24,25 @@
 //			fmt.Print(chunk.Content)
 //		case streaming.ChunkTypeReasoning:
 //			// Process reasoning/thinking content
-//			fmt.Print(chunk.ReasoningContent)
+//			fmt.Print(chunk.Reasoning.Content)
 //		case streaming.ChunkTypeToolCall:
-//			// Process tool call
-//			fmt.Printf("Tool call: %s\n", chunk.ToolCall.String())
+//			// A piece of a tool call: calls maps an ID to the call collected so far
+//			call := calls[chunk.ToolCall.ID]
+//			streaming.AppendToolCall(chunk.ToolCall, &call)
+//			calls[chunk.ToolCall.ID] = call
 //		case streaming.ChunkTypeDone:
-//			// Streaming is done - this signals the end of the stream
-//			// and can be used to finalize processing
+//			// No more chunks come, after a whole answer and after a broken one
 //			fmt.Println("Streaming is done")
 //		}
 //		return nil
 //	}
 //
 // The callback function can be passed to LLM implementations that support streaming.
-// When the LLM finishes generating all content, it should call the streaming.CallWithDone
-// function to signal the end of the streaming session, allowing consumers to perform
-// any necessary cleanup or finalization.
+//
+// A tool call comes in pieces from some vendors (Claude, DeepSeek, Qwen) and whole from others
+// (GPT, Gemini); every piece carries the ID and the name, and the arguments parse only when all
+// of them arrived. GPT sends no text of its thinking unless the request asks for a summary.
+//
+// The done chunk ends every stream, one that failed or was cancelled too: whether the answer is
+// whole says the error GenerateContent returns, not the chunk.
 package streaming

@@ -300,6 +300,10 @@ func TestWithMetadata(t *testing.T) {
 	if !reflect.DeepEqual(opts.Metadata, metadata) {
 		t.Errorf("Metadata = %v, want %v", opts.Metadata, metadata)
 	}
+	opts.Metadata["added by a door"] = true
+	if len(metadata) != 4 {
+		t.Errorf("the caller's map took what was set for one call: %v", metadata)
+	}
 }
 
 func TestWithTools(t *testing.T) {
@@ -1221,5 +1225,44 @@ func TestValidateStructuredOutputDoesNotReadTheFilesystem(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no URLLoader registered") {
 		t.Errorf("want the reference refused before any filesystem access, got %v", err)
+	}
+}
+
+func TestAnUnknownHostReadsEveryThinkingKey(t *testing.T) {
+	t.Parallel()
+
+	toggle := map[string]any{"enable_thinking": true}
+	if on, _ := llms.ExtraBodyThinking("gpt-5.4", "", toggle); !on {
+		t.Error("a caller that names no host gets every key read")
+	}
+	if on, _ := llms.ExtraBodyThinking("gpt-5.4", "api.openai.com", toggle); on {
+		t.Error("OpenAI's own API takes no enable_thinking")
+	}
+
+	for _, argument := range []string{"enable_thinking", "thinking"} {
+		for _, enabled := range []bool{true, false} {
+			extra := map[string]any{"chat_template_kwargs": map[string]any{argument: enabled}}
+			if on, off := llms.ExtraBodyThinking("Qwen/Qwen3.6-27B-FP8", "vllm.internal", extra); on != enabled || off == enabled {
+				t.Errorf("chat_template_kwargs.%s=%t reads as on=%t, off=%t", argument, enabled, on, off)
+			}
+		}
+	}
+	for level, enabled := range map[string]bool{"high": true, "off": false, "none": false} {
+		extra := map[string]any{"chat_template_kwargs": map[string]any{"reasoning_effort": level}}
+		if on, off := llms.ExtraBodyThinking("Qwen/Qwen4-35B-A3B-FP8", "vllm.internal", extra); on != enabled || off == enabled {
+			t.Errorf("chat_template_kwargs.reasoning_effort=%s reads as on=%t, off=%t", level, on, off)
+		}
+	}
+}
+
+func TestTwoCallsFromOneSetOfOptionsShareNoMetadata(t *testing.T) {
+	shared := llms.CallOptions{Metadata: map[string]any{"run": "1"}}
+	for _, name := range []string{"first", "second"} {
+		var opts llms.CallOptions
+		llms.WithOptions(shared)(&opts)
+		if len(opts.Metadata) != 1 {
+			t.Fatalf("the %s call starts with %v", name, opts.Metadata)
+		}
+		opts.Metadata["cache"] = name
 	}
 }

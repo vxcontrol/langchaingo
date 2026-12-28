@@ -287,7 +287,7 @@ func TestLegacyAnthropic_StructuredOutput_FormatAndEffort(t *testing.T) {
 	input := anthropicTextGenerationInput{
 		OutputConfig: &anthropicOutputConfig{Effort: "high"},
 	}
-	require.NoError(t, applyAnthropicStructuredOutput(&input, "anthropic.claude-sonnet-4-5-v1:0", soConfig()))
+	require.NoError(t, applyAnthropicStructuredOutput(&input, "anthropic.claude-sonnet-4-5-v1:0", soConfig(), nil))
 
 	got := marshalAnthropicInput(t, input)
 	oc, _ := got["output_config"].(map[string]any)
@@ -304,21 +304,23 @@ func TestLegacyAnthropic_StructuredOutput_FormatAndEffort(t *testing.T) {
 func TestLegacyAnthropic_StructuredOutput_UnsupportedModel(t *testing.T) {
 	t.Parallel()
 	input := anthropicTextGenerationInput{}
-	err := applyAnthropicStructuredOutput(&input, "anthropic.claude-3-sonnet-20240229-v1:0", soConfig())
+	err := applyAnthropicStructuredOutput(&input, "anthropic.claude-3-sonnet-20240229-v1:0", soConfig(), nil)
 	var unsup *llms.ErrStructuredOutputUnsupported
 	require.True(t, errors.As(err, &unsup), "legacy 3.x must be unsupported, got %v", err)
 }
 
 var (
 	claudeWithoutStructuredOutputOnBedrock = []string{
-		"us.anthropic.claude-opus-4-7", "us.anthropic.claude-opus-4-8", "us.anthropic.claude-opus-5",
-		"us.anthropic.claude-sonnet-5", "us.anthropic.claude-fable-5", "us.anthropic.claude-fable-5-1",
+		"anthropic.claude-opus-4-1-20250805-v1:0", "us.anthropic.claude-sonnet-4-20250514-v1:0",
 		"anthropic.claude-3-sonnet-20240229-v1:0",
 	}
 	claudeWithStructuredOutputOnBedrock = []string{
 		"us.anthropic.claude-opus-4-6-v1", "us.anthropic.claude-sonnet-4-6", "global.anthropic.claude-sonnet-4-6",
 		"anthropic.claude-sonnet-4-6", "anthropic.claude-sonnet-4-5-20250929-v1:0",
 		"us.anthropic.claude-opus-4-5-20251101-v1:0", "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+		"us.anthropic.claude-opus-4-7", "us.anthropic.claude-opus-4-8", "us.anthropic.claude-opus-5",
+		"us.anthropic.claude-opus-5-5", "us.anthropic.claude-sonnet-5", "us.anthropic.claude-sonnet-5-5",
+		"us.anthropic.claude-haiku-5-5", "us.anthropic.claude-fable-5", "us.anthropic.claude-fable-5-1",
 	}
 )
 
@@ -395,13 +397,50 @@ func TestLegacyAnthropic_StructuredOutput_FollowsBedrocksClaudeList(t *testing.T
 	t.Parallel()
 
 	for _, model := range claudeWithoutStructuredOutputOnBedrock {
-		err := applyAnthropicStructuredOutput(&anthropicTextGenerationInput{}, model, soConfig())
+		err := applyAnthropicStructuredOutput(&anthropicTextGenerationInput{}, model, soConfig(), nil)
 		var unsup *llms.ErrStructuredOutputUnsupported
 		require.ErrorAs(t, err, &unsup, model)
 	}
 	for _, model := range claudeWithStructuredOutputOnBedrock {
 		input := anthropicTextGenerationInput{}
-		require.NoError(t, applyAnthropicStructuredOutput(&input, model, soConfig()), model)
+		require.NoError(t, applyAnthropicStructuredOutput(&input, model, soConfig(), nil), model)
 		require.NotNil(t, input.OutputConfig, model)
+	}
+}
+
+func TestConverse_StructuredOutput_ReadsTheModelBehindAnARN(t *testing.T) {
+	send := func(model string) (*bedrockruntime.ConverseInput, error) {
+		mockClient := &MockBedrockRuntimeClient{}
+		var captured *bedrockruntime.ConverseInput
+		mockClient.On("Converse", mock.Anything, mock.MatchedBy(func(in *bedrockruntime.ConverseInput) bool {
+			captured = in
+			return true
+		}), mock.Anything).Return(textOutput(`{"answer":"ok"}`, types.StopReasonEndTurn), nil)
+		_, err := NewConverseClient(mockClient).CreateCompletionConverse(t.Context(), &ConverseInput{
+			ModelID:          model,
+			Messages:         []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
+			StructuredOutput: soConfig(),
+		})
+		return captured, err
+	}
+
+	for _, model := range []string{
+		"arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/a1b2c3d4e5f6",
+		"arn:aws:bedrock:us-east-1:123456789012:provisioned-model/a1b2c3d4e5f6",
+		"arn:aws:bedrock:us-east-1::foundation-model/zai.glm-5",
+		"arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+	} {
+		captured, err := send(model)
+		require.NoError(t, err, "%s: Bedrock decides for a model the id does not name, or names as listed", model)
+		require.NotNil(t, captured.OutputConfig, model)
+	}
+
+	for _, model := range []string{
+		"arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0",
+		"arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.amazon.nova-pro-v1:0",
+	} {
+		_, err := send(model)
+		var unsup *llms.ErrStructuredOutputUnsupported
+		require.ErrorAs(t, err, &unsup, "%s: a named model the cards do not list is still refused", model)
 	}
 }

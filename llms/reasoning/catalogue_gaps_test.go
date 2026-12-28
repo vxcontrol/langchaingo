@@ -1,6 +1,9 @@
 package reasoning
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestModelsThatReasonAreInTheCatalogue(t *testing.T) {
 	t.Parallel()
@@ -63,6 +66,22 @@ func TestQwen3HybridsAreInTheCatalogueNowThatOffIsExpressible(t *testing.T) {
 		if !LikelyReasoningModel(model) {
 			t.Errorf("LikelyReasoningModel(%q) = false, want true — the hint should stay optimistic", model)
 		}
+	}
+}
+
+func TestGemini3ImageModelsThinkWhileTheOlderImageModelDoesNot(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{
+		"gemini-3.1-flash-image", "gemini-3.1-flash-image-preview",
+		"gemini-3-pro-image", "gemini-3-pro-image-preview", "gemini-3.1-flash-lite-image",
+	} {
+		if !GeminiSupportsThinking(model) {
+			t.Errorf("GeminiSupportsThinking(%q) = false, but the vendor documents thinking for it", model)
+		}
+	}
+	if GeminiSupportsThinking("gemini-2.5-flash-image") {
+		t.Error(`GeminiSupportsThinking("gemini-2.5-flash-image") = true, but an effort makes the vendor refuse it`)
 	}
 }
 
@@ -368,10 +387,16 @@ func TestMistralAliasesOfTheSameModelAgree(t *testing.T) {
 	}
 
 	for _, model := range []string{
-		"mistral-medium-2505", "mistral-medium-2508", "mistral-large-latest", "mistral-large-2512",
+		"mistral-medium-2505", "mistral-medium-2508", "mistral-large-2512", "mistral-large-3",
 	} {
 		if IsReasoningModel(model) {
 			t.Errorf("IsReasoningModel(%q) = true, but the vendor answers 400 reasoning_effort is not enabled", model)
+		}
+	}
+
+	for _, model := range []string{"mistral-large-4", "mistral-5-flash", "mistral/mistral-5-0-nano"} {
+		if ThinkingOptIn(model) {
+			t.Errorf("ThinkingOptIn(%s) = true, but the vendor reasons on a call that names no effort", model)
 		}
 	}
 }
@@ -411,6 +436,27 @@ func TestOllamaTagSpellingResolvesLikeTheHyphenOne(t *testing.T) {
 		}
 		if got := ResolveOff(model, ProviderOpenAI); got != OffUnsupported {
 			t.Errorf("ResolveOff(%q) = %v, want OffUnsupported like the hyphen spelling", model, got)
+		}
+	}
+}
+
+func TestAnOllamaGemmaTagAnswersAsItsRelease(t *testing.T) {
+	t.Parallel()
+
+	if !IsReasoningModel("gemma4:31b") || IsReasoningModel("gemma3:27b") {
+		t.Errorf("IsReasoningModel: gemma4:31b = %v, gemma3:27b = %v; only Gemma 4 thinks",
+			IsReasoningModel("gemma4:31b"), IsReasoningModel("gemma3:27b"))
+	}
+}
+
+func TestQwenCloudStreamsItsLargestOpenModelInEveryRegion(t *testing.T) {
+	t.Parallel()
+
+	for host, want := range map[string]bool{
+		"maas.qwencloudapi.com": true, "ap-southeast-1.maas.qwencloudapi.com": true, "dashscope-intl.aliyuncs.com": false,
+	} {
+		if got := DashScopeStreamsOnly("qwen3.8-2.4t-a95b", host); got != want {
+			t.Errorf("DashScopeStreamsOnly on %s = %v, want %v", host, got, want)
 		}
 	}
 }
@@ -569,5 +615,31 @@ func TestAliasNamesTheVendorListingsCarry(t *testing.T) {
 	if got := ResolveOff("glm-flash-latest", ProviderOpenAI); got != OffUnsupported {
 		t.Errorf("ResolveOff(glm-flash-latest) = %v, want unsupported: its target answers "+
 			"an explicit disable with 159 characters of reasoning", got)
+	}
+}
+
+func TestGeminiThinkingLevelsFollowTheVendorTable(t *testing.T) {
+	t.Parallel()
+
+	for model, want := range map[string][]string{
+		"gemini-3.1-flash-image":         {"minimal", "high"},
+		"gemini-3.1-flash-image-preview": {"minimal", "high"},
+		"gemini-3.1-flash-lite-image":    {"minimal", "high"},
+		"gemini-3-pro-image-preview":     {},
+		"gemini-3-pro-preview":           {"low", "high"},
+		"gemini-3.1-pro-preview":         nil,
+		"gemini-3-flash-preview":         nil,
+		"gemini-2.5-flash":               nil,
+		"gemini-4-carbon":                {"low", "medium", "high"},
+		"gemini-4-argon":                 {"low", "medium", "high"},
+		"gemini-4-argon:free":            {"low", "medium", "high"},
+		"gemini-4-hydrogen":              {"low", "medium", "high", "xhigh"},
+		"gemini-4-neon":                  {"low", "medium", "high", "xhigh"},
+		"gemini-4-helium":                {"minimal", "low", "medium", "high", "xhigh"},
+		"gemini-helium":                  {"minimal", "low", "medium", "high", "xhigh"},
+	} {
+		if got := GeminiThinkingLevels(model); !slices.Equal(got, want) || (got == nil) != (want == nil) {
+			t.Errorf("GeminiThinkingLevels(%q) = %#v, want %#v", model, got, want)
+		}
 	}
 }

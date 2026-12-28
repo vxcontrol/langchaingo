@@ -15,6 +15,7 @@ var (
 	ErrMissingAzureEmbeddingModel = errors.New("embeddings model needs to be provided when using Azure API")
 
 	ErrUnexpectedResponseLength = errors.New("unexpected length of response")
+	ErrUnsupportedContentType   = errors.New("openai: unsupported content type")
 )
 
 // newClient creates an instance of the internal client.
@@ -49,6 +50,9 @@ func newClient(opts ...Option) (*options, *openaiclient.Client, error) {
 	var clientOptions []openaiclient.Option
 	if options.embeddingDimensions != 0 {
 		clientOptions = append(clientOptions, openaiclient.WithEmbeddingDimensions(options.embeddingDimensions))
+	}
+	if options.thinkingBlocks {
+		clientOptions = append(clientOptions, openaiclient.WithThinkingBlocks())
 	}
 	cli, err := openaiclient.New(options.token, options.model, options.baseURL, options.organization,
 		openaiclient.APIType(options.apiType), options.apiVersion, options.httpClient, options.embeddingModel,

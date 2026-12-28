@@ -86,17 +86,3 @@ func TestABudgetRequestWithToolsReachesTheVendor(t *testing.T) {
 	assert.NotContains(t, reasoningField, "effort",
 		"the effort the vendor refuses next to tools stays off the wire")
 }
-
-func TestAnEffortRequestWithToolsIsStillRefusedBeforeTheNetwork(t *testing.T) {
-	t.Parallel()
-
-	tool := llms.Tool{Type: "function", Function: &llms.FunctionDefinition{
-		Name:       "lookup",
-		Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
-	}}
-
-	_, err := wireBodyOf(t, "gpt-5.6", nil,
-		llms.WithTools([]llms.Tool{tool}), llms.WithReasoning(llms.ReasoningHigh, 0))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "rejects reasoning effort")
-}

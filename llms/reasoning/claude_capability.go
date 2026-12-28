@@ -1,8 +1,8 @@
 package reasoning
 
 import (
+	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -13,14 +13,12 @@ import (
 type ClaudeReasoningKind int
 
 const (
-	// ClaudeReasoningUnknown is any model not explicitly classified below — a
-	// non-Claude model, a Claude model without extended thinking, or a Claude
-	// generation newer than this table. It is handled as literal pass-through
-	// (the caller's requested mechanism is sent unchanged), preserving prior
-	// behavior so an unclassified model never regresses.
+	// ClaudeReasoningUnknown is a non-Claude model or a Claude model without
+	// extended thinking; an unlisted version of a listed tier answers as the
+	// release it follows. It is handled as literal pass-through (the caller's
+	// requested mechanism is sent unchanged).
 	ClaudeReasoningUnknown ClaudeReasoningKind = iota
-	// ClaudeReasoningAdaptiveOnly is the newest generation (Opus 4.7/4.8/5,
-	// Sonnet 5, Fable 5, Mythos 5): it is sent thinking.type=adaptive and never
+	// ClaudeReasoningAdaptiveOnly is sent thinking.type=adaptive and never
 	// budget_tokens.
 	ClaudeReasoningAdaptiveOnly
 	// ClaudeReasoningAdaptiveAndBudget accepts both adaptive and budget thinking
@@ -32,23 +30,27 @@ const (
 	ClaudeReasoningBudgetOnly
 )
 
+// ClaudeDefaultTopP is what a Claude that takes no sampling runs at: its API refuses 1.
+const ClaudeDefaultTopP = 0.99
+
 // adaptiveOnlyClaude, dualClaude, and budgetOnlyClaude are the explicit model
 // sets. Substrings match both the first-party IDs (claude-opus-4-7) and the
-// Bedrock IDs (us.anthropic.claude-opus-4-7). Add a new model to exactly one
-// set when it launches; anything absent is treated as ClaudeReasoningUnknown.
+// Bedrock IDs (us.anthropic.claude-opus-4-7). Add a new release to exactly one
+// set once claudeReleases in lines.go lists it; until then it answers as the
+// release it follows.
 var (
 	adaptiveOnlyClaude = []string{
 		"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5",
 		"claude-sonnet-5", "claude-fable-5", "claude-mythos-5",
-		"claude-opus-latest", "claude-sonnet-latest", "claude-fable-latest",
+		"claude-haiku-5-5",
 	}
 	dualClaude = []string{
 		"claude-opus-4-6", "claude-sonnet-4-6", "claude-mythos-preview",
 	}
 	budgetOnlyClaude = []string{
-		"claude-opus-4-5", "claude-opus-4-1", "claude-opus-4-0", "claude-opus-4-2025",
-		"claude-sonnet-4-5", "claude-sonnet-4-0", "claude-sonnet-4-2025",
-		"claude-haiku-4-5", "claude-haiku-latest",
+		"claude-opus-4-5", "claude-opus-4-1", "claude-opus-4-0",
+		"claude-sonnet-4-5", "claude-sonnet-4-0",
+		"claude-haiku-4-5",
 		"claude-3-7",
 	}
 )
@@ -86,13 +88,13 @@ func ClaudeSupportsThinking(model string) bool {
 // because this SDK never sends effort alongside a disable request).
 var (
 	alwaysOnClaude = []string{
-		"claude-fable-5", "claude-mythos-5", "claude-mythos-preview",
-		"claude-fable-latest",
+		"claude-fable-5", "claude-mythos-5", "claude-mythos-preview", "claude-opus-5-5",
+		"claude-opus-5-6", "claude-sonnet-5-6",
 	}
-	defaultOnClaude = []string{
-		"claude-opus-5", "claude-sonnet-5",
+	betweenToolsOffClaude = []string{"claude-sonnet-5-5"}
+	defaultOnClaude       = []string{
+		"claude-opus-5", "claude-sonnet-5", "claude-haiku-5-5",
 		"claude-fable-5", "claude-mythos-5", "claude-mythos-preview",
-		"claude-opus-latest", "claude-sonnet-latest", "claude-fable-latest",
 	}
 )
 
@@ -100,6 +102,10 @@ var (
 // so an explicit disable has to be refused rather than sent.
 func ClaudeThinkingAlwaysOn(model string) bool {
 	return containsAny(canonicalClaude(model), alwaysOnClaude)
+}
+
+func ClaudeTurnsOffBetweenTools(model string) bool {
+	return containsAny(canonicalClaude(model), betweenToolsOffClaude)
 }
 
 // ClaudeThinkingDefaultsOn reports whether the model thinks when thinking is
@@ -115,7 +121,7 @@ var claudeThinkingObjectRoutes = []string{"anthropic", "bedrock", "vertex_ai"}
 // object on to a vendor that documents it.
 func ClaudeThinkingObjectRoute(model string) bool {
 	route, _, prefixed := strings.Cut(model, "/")
-	return !prefixed || slices.Contains(claudeThinkingObjectRoutes, route)
+	return !prefixed || slices.Contains(claudeThinkingObjectRoutes, strings.ToLower(route))
 }
 
 // claudeEffortsByKind lists the effort levels each generation accepts.
@@ -126,8 +132,18 @@ var claudeEffortsByKind = map[ClaudeReasoningKind][]string{
 }
 
 var bedrockTopEfforts = map[string][]string{
-	"xhigh": {"claude-opus-5"},
-	"max":   {"claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-5"},
+	"xhigh": {
+		"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-opus-5-6",
+		"claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5",
+		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+		"claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
+	},
+	"max": {
+		"claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
+		"claude-opus-5-6", "claude-sonnet-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5",
+		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
+		"claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
+	},
 }
 
 func claudeEffortsOn(model string, p Provider) []string {
@@ -137,12 +153,21 @@ func claudeEffortsOn(model string, p Provider) []string {
 	}
 	served := make([]string, 0, len(accepted))
 	for _, level := range accepted {
-		if families, gated := bedrockTopEfforts[level]; gated && !claudeNamedIn(model, families) {
+		if releases, gated := bedrockTopEfforts[level]; gated && !claudeReleaseIn(model, releases) {
 			continue
 		}
 		served = append(served, level)
 	}
 	return served
+}
+
+func claudeReleaseIn(model string, releases []string) bool {
+	_, id, ok := claudeID(claudeName(model))
+	if !ok {
+		return false
+	}
+	release, ok := documentedClaude(id)
+	return ok && slices.Contains(releases, release)
 }
 
 func claudeNamedIn(model string, families []string) bool {
@@ -174,11 +199,14 @@ var claudeEffortRank = map[string]int{"minimal": 1, "low": 2, "medium": 3, "high
 // to the lowest accepted level when every one of them is higher. An
 // unclassified model and an unknown level pass through unchanged.
 func ClaudeClampEffort(model, effort string, p Provider) string {
+	return ClampEffortTo(effort, claudeEffortsOn(model, p))
+}
+
+func ClampEffortTo(effort string, accepted []string) string {
 	want, ok := claudeEffortRank[effort]
 	if !ok {
 		return effort
 	}
-	accepted := claudeEffortsOn(model, p)
 	if len(accepted) == 0 || slices.Contains(accepted, effort) {
 		return effort
 	}
@@ -238,24 +266,15 @@ func ClaudeMaxTokensForBudget(budget, maxTokens int) int {
 	return budget * 2
 }
 
-var budgetInterleavingClaude = []string{"claude-opus-4-5", "claude-sonnet-4-5", "claude-sonnet-4-6", "claude-opus-4-1"}
+var budgetInterleavingClaude = []string{
+	"claude-opus-4-0", "claude-opus-4-1", "claude-opus-4-5", "claude-sonnet-4-0", "claude-sonnet-4-5", "claude-sonnet-4-6",
+	"claude-haiku-4-5",
+}
 
 // ClaudeInterleavesOnBudget reports whether budget thinking on the model
 // interleaves with tool calls once the interleaved-thinking beta is on.
 func ClaudeInterleavesOnBudget(model string) bool {
-	if claudeNamedIn(model, budgetInterleavingClaude) {
-		return true
-	}
-	for _, form := range modelSpellings(model) {
-		name := canonicalClaude(form)
-		for _, first := range []string{"claude-opus-4", "claude-sonnet-4"} {
-			rest, ok := strings.CutPrefix(name, first)
-			if ok && (rest == "" || strings.HasPrefix(rest, "-0") || strings.HasPrefix(rest, "-2025")) {
-				return true
-			}
-		}
-	}
-	return false
+	return claudeNamedIn(model, budgetInterleavingClaude)
 }
 
 // budgetEffortClaude are budget-thinking models that also accept an effort
@@ -279,22 +298,46 @@ func ClaudeSupportsEffortWithBudget(model string, p Provider) bool {
 	return p != ProviderBedrock || !containsAny(m, bedrockRejectsBudgetEffortClaude)
 }
 
-var noPrefillClaude = []string{
-	"claude-opus-4-6", "claude-sonnet-4-6", "claude-mythos-preview",
-	"claude-opus-4-7", "claude-opus-4-8",
-	"claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-mythos-5",
+var noPrefillClaude = []string{"claude-mythos-preview"}
+
+var noForcedToolClaude = []string{
+	"claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6",
+	"claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5-2", "claude-mythos-5-2",
+}
+
+// ClaudeRejectsForcedToolUse reports whether the model answers a forced tool
+// choice (any or a named tool) with a 400, whatever the thinking settings.
+func ClaudeRejectsForcedToolUse(model string) bool {
+	return containsAny(canonicalClaude(model), noForcedToolClaude)
 }
 
 // ClaudeRejectsAssistantPrefill reports whether the model rejects a prefilled
-// assistant response outright, so the request must not be sent.
+// assistant response outright, so the request must not be sent: every Claude the
+// name asks for at 4.6 or later, whatever release the tables answer it with.
 func ClaudeRejectsAssistantPrefill(model string) bool {
-	return containsAny(canonicalClaude(model), noPrefillClaude)
+	return ClaudeFrom(model, 4, 6) || containsAny(claudeName(model), noPrefillClaude)
+}
+
+// ClaudeFrom reports whether the name asks for a Claude of this version or a later one.
+func ClaudeFrom(model string, major, minor int) bool {
+	_, id, ok := claudeID(claudeName(model))
+	if !ok {
+		return false
+	}
+	tier, askedMajor, askedMinor, ok := claudeVersion(id)
+	return ok && isClaudeTier(tier) && (askedMajor > major || askedMajor == major && askedMinor >= minor)
+}
+
+// ClaudeGrammarHoldsSchema reports whether a grammar keeps the model's structured
+// output on the schema: on no Claude after 5.5, whatever its tier.
+func ClaudeGrammarHoldsSchema(model string) bool {
+	return !ClaudeFrom(model, 5, 6)
 }
 
 // mutuallyExclusiveSamplingClaude models reject temperature and top_p set
 // together (only one may be provided).
 var mutuallyExclusiveSamplingClaude = []string{
-	"claude-haiku-4-5", "claude-sonnet-4-5", "claude-opus-4-5",
+	"claude-opus-4-1", "claude-haiku-4-5", "claude-sonnet-4-5", "claude-opus-4-5",
 	"claude-sonnet-4-6", "claude-opus-4-6",
 }
 
@@ -311,8 +354,8 @@ var legacyNoStructuredClaude = []string{
 	"claude-2", "claude-v2", "claude-instant",
 	"claude-3-",
 	"claude-opus-4-1",
-	"claude-opus-4-0", "claude-opus-4-20",
-	"claude-sonnet-4-0", "claude-sonnet-4-20",
+	"claude-opus-4-0",
+	"claude-sonnet-4-0",
 }
 
 // ClaudeSupportsStructuredOutput reports whether the model can be asked for schema
@@ -325,6 +368,8 @@ func ClaudeSupportsStructuredOutput(model string) bool {
 
 var bedrockStructuredClaude = []string{
 	"claude-opus-4-5", "claude-opus-4-6", "claude-sonnet-4-5", "claude-sonnet-4-6", "claude-haiku-4-5",
+	"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5",
+	"claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2", "claude-mythos-5-1", "claude-mythos-5-2",
 }
 
 // ClaudeSupportsStructuredOutputOnBedrock reports whether Amazon Bedrock serves
@@ -370,7 +415,6 @@ var preAdaptiveClaude = []string{
 	"claude-instant",
 	"claude-3", // claude-3, claude-3-5, claude-3-7 all predate adaptive
 	"claude-opus-4-0", "claude-opus-4-1", "claude-sonnet-4-0",
-	"claude-opus-4-20", "claude-sonnet-4-20",
 }
 
 // ClaudePredatesAdaptive reports whether the model is a known pre-adaptive Claude
@@ -385,7 +429,7 @@ func ClaudePredatesAdaptive(model string) bool {
 var rejectsSamplingClaude = []string{
 	"claude-fable-5", "claude-mythos-5", "claude-mythos-preview",
 	"claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5",
-	"claude-opus-latest", "claude-sonnet-latest", "claude-fable-latest",
+	"claude-haiku-5-5",
 }
 
 // ClaudeThinkingTopPFloor is the lowest top_p Anthropic accepts while the model
@@ -400,6 +444,13 @@ func ClaudeKeepsTopPWhileThinking(model string, topP float64) bool {
 		topP >= ClaudeThinkingTopPFloor
 }
 
+func ClaudeClampTemperature(model string, temperature float64) float64 {
+	if !isClaudeModel(model) {
+		return temperature
+	}
+	return min(max(temperature, 0), 1)
+}
+
 // ClaudeRejectsSampling reports whether the model rejects temperature/top_p
 // outright, so sampling params must be dropped even when no thinking is
 // requested.
@@ -407,10 +458,25 @@ func ClaudeRejectsSampling(model string) bool {
 	return containsAny(canonicalClaude(model), rejectsSamplingClaude)
 }
 
-// canonicalClaude reduces a Claude identifier to the dashed form every table in
-// this file is keyed on. A dotted entry added to one of them never matches.
 func canonicalClaude(model string) string {
+	m := claudeName(model)
+	if head, id, ok := claudeID(m); ok {
+		if documented, ok := documentedClaude(id); ok {
+			return head + documented
+		}
+	}
+	return m
+}
+
+// trainedOnClaude matches what no Claude id has and open weights named after their
+// teacher do (Qwen3.5-27B-Claude-4.6-Opus-Reasoning-Distilled-GGUF).
+var trainedOnClaude = regexp.MustCompile(`(?:^|[^a-z0-9])e?\d+(?:\.\d+)?b(?:[^a-z0-9]|$)|distil|gguf`)
+
+func claudeName(model string) string {
 	m := strings.ToLower(model)
+	if trainedOnClaude.MatchString(m) {
+		return ""
+	}
 	m = strings.ReplaceAll(m, "@", "-")
 	var b strings.Builder
 	b.Grow(len(m))
@@ -421,29 +487,22 @@ func canonicalClaude(model string) string {
 		}
 		b.WriteByte(m[i])
 	}
-	return claudeTierFirst(b.String())
+	return b.String()
 }
 
-func claudeTierFirst(m string) string {
-	idx := strings.Index(m, "claude-")
+func claudeID(m string) (head, id string, ok bool) {
+	segment := m[strings.LastIndex(m, "/")+1:]
+	idx := strings.Index(segment, "claude-")
 	if idx == -1 {
-		return m
+		return "", "", false
 	}
-	head, rest := m[:idx+len("claude-")], m[idx+len("claude-"):]
-	parts := strings.Split(rest, "-")
-	if len(parts) < 2 || !isClaudeTier(parts[1]) {
-		return m
-	}
-	generation, err := strconv.Atoi(parts[0])
-	if err != nil || generation < 4 {
-		return m
-	}
-	reordered := append([]string{parts[1], parts[0]}, parts[2:]...)
-	return head + strings.Join(reordered, "-")
+	cut := len(m) - len(segment) + idx
+	return m[:cut], m[cut:], true
 }
 
 func isClaudeTier(s string) bool {
-	return s == "opus" || s == "sonnet" || s == "haiku"
+	_, listed := claudeReleases[s]
+	return listed
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }

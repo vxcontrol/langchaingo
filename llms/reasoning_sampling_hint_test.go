@@ -22,12 +22,24 @@ func TestTheHintReportsTheSamplingTheWireRefuses(t *testing.T) {
 	}
 }
 
+func TestTheHintKnowsTheGeminiAskedWithoutSampling(t *testing.T) {
+	t.Parallel()
+
+	for model, dropped := range map[string]bool{
+		"gemini/gemini-3.8-flash": true, "google/gemini-3.5-flash": true, "gemini-4-hydrogen": true,
+		"gemini/gemini-3.1-flash-lite": false, "gemini-2.5-flash": false,
+	} {
+		support := llms.ReasoningSupportFor(model, reasoning.ProviderOpenAI)
+		assert.True(t, support.Supported, model)
+		assert.Equal(t, dropped, support.RejectsSampling, model)
+	}
+}
+
 func TestAForeignVendorOnTheOpenAIDoorKeepsItsSampling(t *testing.T) {
 	t.Parallel()
 
 	for _, model := range []string{"deepseek-v3.1", "qwen3-max"} {
 		support := llms.ReasoningSupportFor(model, reasoning.ProviderOpenAI)
-		assert.Equal(t, reasoning.RejectsSamplingWhileThinking(model), support.RejectsSampling,
-			"%s: the hint and the wire disagree about sampling", model)
+		assert.False(t, support.RejectsSampling, "%s keeps temperature and top_p on this door", model)
 	}
 }

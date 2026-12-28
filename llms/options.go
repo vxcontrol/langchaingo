@@ -1,8 +1,11 @@
 package llms
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
 
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
@@ -116,15 +119,6 @@ func (r *ReasoningConfig) IsDisabled() bool {
 	return r.ResolveMode() == ReasoningOff
 }
 
-// GetEffort returns enum value of the effort based on kept values inside.
-// A non-positive maxTokens is replaced with DefaultMaxTokens.
-// If neither are set, it will return ReasoningNone.
-// If effort is set, it will return the set effort.
-// If tokens are set, it will return the effort that is the closest to the set tokens.
-//   - (0, maxTokens/4) -> ReasoningLow
-//   - [maxTokens/4, maxTokens/3) -> ReasoningMedium
-//   - [maxTokens/3, inf) -> ReasoningHigh
-//
 // HasExplicitTokens reports whether the caller set a token budget of its own,
 // rather than leaving the budget to be derived from an effort.
 func (r *ReasoningConfig) HasExplicitTokens() bool {
@@ -138,6 +132,14 @@ func (r *ReasoningConfig) DelegatesDepth() bool {
 		r.Adaptive && r.Effort == ReasoningNone && !r.HasExplicitTokens()
 }
 
+// GetEffort returns enum value of the effort based on kept values inside.
+// A non-positive maxTokens is replaced with DefaultMaxTokens.
+// If neither are set, it will return ReasoningNone.
+// If effort is set, it will return the set effort.
+// If tokens are set, it will return the effort that is the closest to the set tokens.
+//   - (0, maxTokens/4) -> ReasoningLow
+//   - [maxTokens/4, maxTokens/3) -> ReasoningMedium
+//   - [maxTokens/3, inf) -> ReasoningHigh
 func (r *ReasoningConfig) GetEffort(maxTokens int) ReasoningEffort {
 	if r == nil {
 		return ReasoningNone
@@ -175,10 +177,19 @@ func (r *ReasoningConfig) GetEffort(maxTokens int) ReasoningEffort {
 	return ReasoningNone
 }
 
-// ValidateReasoning reports an effort no door accepts.
+// ValidateReasoning reports an effort no door accepts. The OpenAI effort
+// "none" is read as reasoning off, or as no effort beside a token budget.
 func (o *CallOptions) ValidateReasoning() error {
 	if o == nil || o.Reasoning == nil {
 		return nil
+	}
+	if o.Reasoning.Effort == ReasoningEffort(reasoning.OpenAIDisableEffort) {
+		r := *o.Reasoning
+		r.Effort = ReasoningNone
+		if r.Mode == ReasoningDefault && !r.HasExplicitTokens() {
+			r.Mode, r.Adaptive = ReasoningOff, false
+		}
+		o.Reasoning = &r
 	}
 	switch o.Reasoning.Effort {
 	case ReasoningNone, ReasoningMinimal, ReasoningLow,
@@ -291,7 +302,7 @@ type CallOptions struct {
 	// Verbosity asks the model for a shorter or longer answer.
 	Verbosity *string `json:"verbosity,omitempty"`
 	// InferenceSpeed picks the inference configuration. Not to be confused with
-	// Speed above, which is the voice rate of speech synthesis.
+	// Speed, which is the voice rate of speech synthesis.
 	InferenceSpeed *string `json:"inference_speed,omitempty"`
 	// LogProbs asks for the log probability of each returned token.
 	LogProbs *bool `json:"logprobs,omitempty"`
@@ -300,6 +311,11 @@ type CallOptions struct {
 
 	// Reasoning is the configuration for thinking of the model.
 	Reasoning *ReasoningConfig `json:"reasoning,omitempty"`
+
+	// CacheLayout is how the door places the vendor's prompt cache markers.
+	CacheLayout CacheLayout `json:"cache_layout,omitempty"`
+
+	PromptCacheKey string `json:"prompt_cache_key,omitempty"`
 
 	// JSONMode is a flag to enable JSON mode.
 	JSONMode bool `json:"json"`
@@ -639,7 +655,8 @@ func WithModel(model string) CallOption {
 	}
 }
 
-// WithMaxTokens specifies the max number of tokens to generate.
+// WithMaxTokens specifies the max number of tokens to generate. Most vendors count the
+// thinking in; DashScope's Qwen bounds the answer alone.
 func WithMaxTokens(maxTokens int) CallOption {
 	return func(o *CallOptions) {
 		o.MaxTokens = &maxTokens
@@ -675,6 +692,7 @@ func WithOptions(options CallOptions) CallOption {
 	return func(o *CallOptions) {
 		(*o) = options
 		o.StructuredOutput = options.StructuredOutput.Clone()
+		o.Metadata = maps.Clone(options.Metadata)
 	}
 }
 
@@ -790,6 +808,8 @@ func WithPresencePenalty(presencePenalty float64) CallOption {
 // default leaves thinking on. Use WithReasoningDisabled to force it off.
 // Note: Most LLM providers expect only one of these options to be set at a time.
 // Internally, the options may be converted between each other according to predefined rules.
+// An effort is a level of the vendor's own scale: one a model does not have goes out as a level
+// it has (ContentResponse.Warnings says which) and can think less than the model's default.
 func WithReasoning(effort ReasoningEffort, tokens int) CallOption {
 	return func(o *CallOptions) {
 		o.Reasoning = &ReasoningConfig{
@@ -801,8 +821,8 @@ func WithReasoning(effort ReasoningEffort, tokens int) CallOption {
 
 // WithAdaptiveReasoning enables adaptive thinking (Claude 4.6+ models): the model
 // decides how much to think and effort sets the level (low/medium/high/xhigh/max).
-// Unlike WithReasoning there is no token budget, and the provider always omits
-// sampling params (temperature/top_p) — Opus 4.7+ generations reject them.
+// Unlike WithReasoning there is no token budget. The sampling a thinking model
+// refuses does not go out, and ContentResponse.Warnings names it.
 func WithAdaptiveReasoning(effort ReasoningEffort) CallOption {
 	return func(o *CallOptions) {
 		o.Reasoning = &ReasoningConfig{
@@ -815,8 +835,12 @@ func WithAdaptiveReasoning(effort ReasoningEffort) CallOption {
 // WithReasoningDisabled explicitly turns thinking off. Unlike omitting reasoning
 // (which defers to the model default), this forces the provider's disable wire on
 // models that support disabling — needed for models that think by default (e.g.
-// Gemini 2.5, Claude 4.6). Models that cannot be disabled (adaptive-only Claude
-// such as Fable 5, and OpenAI o-series) return a typed error from the provider.
+// Gemini 2.5, Claude 4.6). A model with no off switch but a lowest thinking level
+// (Claude Sonnet 5.5) gets that level and a WarningSubstitute. Models that cannot be
+// disabled (adaptive-only Claude such as Fable 5, and OpenAI o-series) return a
+// typed error from the provider. On a server of your own, a model whose switch the
+// tables do not hold gets the effort "none" and the argument of its chat template; on
+// a public host that serves many vendors' models it gets no field and a WarningDrop.
 func WithReasoningDisabled() CallOption {
 	return func(o *CallOptions) {
 		o.Reasoning = &ReasoningConfig{Mode: ReasoningOff}
@@ -891,7 +915,7 @@ func WithStructuredOutput(config StructuredOutputConfig) CallOption {
 // The meaning of this field is specific to the backend in use.
 func WithMetadata(metadata map[string]interface{}) CallOption {
 	return func(o *CallOptions) {
-		o.Metadata = metadata
+		o.Metadata = maps.Clone(metadata)
 	}
 }
 
@@ -949,4 +973,109 @@ func WithExtraBody(extraBody map[string]any) CallOption {
 // ExtraBody returns the fields WithExtraBody attached, or nil.
 func ExtraBody(opts CallOptions) map[string]any {
 	return opts.ExtraBody
+}
+
+func ExtraBodyTools(extra map[string]any) int {
+	tools, _ := jsonValues(extra)["tools"].([]any)
+	return len(tools)
+}
+
+// ExtraBodyThinking reports whether an extra body switches thinking on or off
+// for model on host. On OpenAI, DeepSeek and DashScope (Model Studio and
+// QwenCloud) it reads only the keys their chat APIs take; on any other host, an
+// empty one included, it reads every key it knows.
+func ExtraBodyThinking(model, host string, extra map[string]any) (on, off bool) {
+	values := jsonValues(extra)
+	if reasoning.OpenAIHost(host) {
+		return effortSwitch(values["reasoning_effort"])
+	}
+	switch reasoning.ServedBy(model, host) { //nolint:exhaustive // the other hosts read every key
+	case reasoning.VendorDashScope:
+		return modelStudioThinkingSwitch(reasoning.DashScopeRoute(model, host), values)
+	case reasoning.VendorDeepSeek:
+		on, off = thinkingObjectSwitch(values["thinking"])
+		effortOn, effortOff := effortSwitch(values["reasoning_effort"])
+		return on || effortOn, off || effortOff
+	}
+	return anyThinkingSwitch(values)
+}
+
+func modelStudioThinkingSwitch(route string, values map[string]any) (on, off bool) {
+	add := func(switchesOn, switchesOff bool) { on, off = on || switchesOn, off || switchesOff }
+	if reasoning.DashScopeTakesEnableThinking(route) {
+		add(flagSwitch(values["enable_thinking"]))
+	}
+	switch reasoning.ResolveOff(route, reasoning.ProviderOpenAI) { //nolint:exhaustive // the other wires have no key of their own
+	case reasoning.OffEffortNone:
+		add(effortSwitch(values["reasoning_effort"]))
+	case reasoning.OffDisableDashScope:
+		_, none := effortSwitch(values["reasoning_effort"])
+		add(false, none && reasoning.AcceptsEffortWire(route))
+	case reasoning.OffDisableThinkingObject:
+		add(thinkingObjectSwitch(values["thinking"]))
+	}
+	return on, off
+}
+
+func flagSwitch(value any) (on, off bool) {
+	enabled, set := value.(bool)
+	return set && enabled, set && !enabled
+}
+
+func anyThinkingSwitch(values map[string]any) (on, off bool) {
+	add := func(switchesOn, switchesOff bool) { on, off = on || switchesOn, off || switchesOff }
+	add(flagSwitch(values["enable_thinking"]))
+	add(thinkingObjectSwitch(values["thinking"]))
+	add(effortSwitch(values["reasoning_effort"]))
+	if nested, ok := values["reasoning"].(map[string]any); ok {
+		add(effortSwitch(nested["effort"]))
+		add(flagSwitch(nested["enabled"]))
+		if budget, _ := nested["max_tokens"].(float64); budget > 0 {
+			add(true, false)
+		}
+	}
+	if template, ok := values["chat_template_kwargs"].(map[string]any); ok {
+		add(flagSwitch(template["enable_thinking"]))
+		add(flagSwitch(template["thinking"]))
+		if level := template["reasoning_effort"]; level == "off" {
+			add(false, true)
+		} else {
+			add(effortSwitch(level))
+		}
+	}
+	return on, off
+}
+
+func thinkingObjectSwitch(value any) (on, off bool) {
+	thinking, _ := value.(map[string]any)
+	kind, _ := thinking["type"].(string)
+	switch kind {
+	case "":
+		return false, false
+	case "disabled":
+		return false, true
+	}
+	return true, false
+}
+
+func effortSwitch(value any) (on, off bool) {
+	switch level, _ := value.(string); level {
+	case "":
+		return false, false
+	case reasoning.OpenAIDisableEffort:
+		return false, true
+	}
+	return true, false
+}
+
+func jsonValues(extra map[string]any) map[string]any {
+	raw, err := json.Marshal(extra)
+	if err != nil {
+		return extra
+	}
+	var values map[string]any
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return extra
+	}
+	return values
 }

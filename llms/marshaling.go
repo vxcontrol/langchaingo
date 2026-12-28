@@ -4,29 +4,19 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
 func (mc MessageContent) MarshalJSON() ([]byte, error) {
-	hasSingleTextPart := false
-	hasReasoning := false
 	if len(mc.Parts) == 1 {
-		tp, ok := mc.Parts[0].(TextContent)
-		if ok {
-			hasSingleTextPart = true
-			if tp.Reasoning != nil && !tp.Reasoning.IsEmpty() {
-				hasReasoning = true
-			}
+		if tp, ok := mc.Parts[0].(TextContent); ok && tp.Reasoning.IsEmpty() && tp.Phase == "" {
+			return json.Marshal(struct {
+				Role ChatMessageType `json:"role"`
+				Text string          `json:"text"`
+			}{Role: mc.Role, Text: tp.Text})
 		}
-	}
-	// Use simple format only if it's a single text part without reasoning
-	if hasSingleTextPart && !hasReasoning {
-		tp, _ := mc.Parts[0].(TextContent)
-		return json.Marshal(struct {
-			Role ChatMessageType `json:"role"`
-			Text string          `json:"text"`
-		}{Role: mc.Role, Text: tp.Text})
 	}
 
 	return json.Marshal(struct {
@@ -41,11 +31,12 @@ func (mc MessageContent) MarshalJSON() ([]byte, error) {
 func (mc *MessageContent) UnmarshalJSON(data []byte) error {
 	var m struct {
 		Role  ChatMessageType `json:"role"`
-		Text  string          `json:"text"`
+		Text  *string         `json:"text"`
 		Parts []struct {
 			Type      string                      `json:"type"`
 			Text      string                      `json:"text,omitempty"`
 			Reasoning *reasoning.ContentReasoning `json:"reasoning,omitempty"`
+			Phase     string                      `json:"phase,omitempty"`
 			ImageURL  struct {
 				URL    string `json:"url"`
 				Detail string `json:"detail,omitempty"`
@@ -54,6 +45,8 @@ func (mc *MessageContent) UnmarshalJSON(data []byte) error {
 				Data     string `json:"data"`
 				MIMEType string `json:"mime_type"`
 			} `json:"binary,omitempty"`
+			CacheControl *CacheControl `json:"cache_control,omitempty"`
+
 			ID       string `json:"id"`
 			ToolCall struct {
 				ID           string                      `json:"id"`
@@ -71,7 +64,7 @@ func (mc *MessageContent) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return err
 	}
-	mc.Role = m.Role
+	mc.Role, mc.Parts = m.Role, nil
 
 	for _, part := range m.Parts {
 		switch part.Type {
@@ -79,6 +72,7 @@ func (mc *MessageContent) UnmarshalJSON(data []byte) error {
 			mc.Parts = append(mc.Parts, TextContent{
 				Text:      part.Text,
 				Reasoning: part.Reasoning,
+				Phase:     part.Phase,
 			})
 		case "image_url":
 			mc.Parts = append(mc.Parts, ImageURLContent{
@@ -107,11 +101,34 @@ func (mc *MessageContent) UnmarshalJSON(data []byte) error {
 		default:
 			return fmt.Errorf("unknown content type: '%s'", part.Type)
 		}
+		if last := len(mc.Parts) - 1; part.CacheControl != nil {
+			mc.Parts[last] = CachedContent{ContentPart: mc.Parts[last], CacheControl: part.CacheControl}
+		}
 	}
 	// Special case: handle single text part directly:
-	if len(mc.Parts) == 0 && m.Text != "" {
-		mc.Parts = []ContentPart{TextContent{Text: m.Text}}
+	if len(mc.Parts) == 0 && m.Text != nil {
+		mc.Parts = []ContentPart{TextContent{Text: *m.Text}}
 	}
+	return nil
+}
+
+// UnmarshalJSON reads the kinds of Parts the way MessageContent does.
+func (c *ContentChoice) UnmarshalJSON(data []byte) error {
+	type plain ContentChoice
+	var turn MessageContent
+	saved := struct {
+		*plain
+		Parts json.RawMessage
+	}{plain: (*plain)(c)}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	if len(saved.Parts) > 0 {
+		if err := json.Unmarshal(slices.Concat([]byte(`{"parts":`), saved.Parts, []byte(`}`)), &turn); err != nil {
+			return err
+		}
+	}
+	c.Parts = turn.Parts
 	return nil
 }
 
@@ -122,6 +139,9 @@ func (tc TextContent) MarshalJSON() ([]byte, error) {
 	}
 	if tc.Reasoning != nil && !tc.Reasoning.IsEmpty() {
 		m["reasoning"] = tc.Reasoning
+	}
+	if tc.Phase != "" {
+		m["phase"] = tc.Phase
 	}
 	return json.Marshal(m)
 }
@@ -140,6 +160,7 @@ func (tc *TextContent) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("invalid text field in TextContent")
 	}
 	tc.Text = text
+	tc.Phase, _ = m["phase"].(string)
 
 	if reasoningData, ok := m["reasoning"]; ok && reasoningData != nil {
 		reasoningBytes, err := json.Marshal(reasoningData)

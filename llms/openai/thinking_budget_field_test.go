@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
@@ -26,7 +27,7 @@ func TestABudgetNoFieldCarriesIsRefusedBeforeTheNetwork(t *testing.T) {
 		{"modern format alone", []Option{WithModernReasoningFormat()}},
 		{"reasoning max tokens alone", []Option{WithUsingReasoningMaxTokens()}},
 	}
-	for _, model := range []string{"zai/glm-5.1", "glm-4.7", "moonshot/kimi-k2.6", "minimax/MiniMax-M3"} {
+	for _, model := range []string{"zai/glm-5.1", "glm-4.7", "moonshot/kimi-k2.6", "minimax/MiniMax-M3", "dashscope/MiniMax-M2.5"} {
 		for _, client := range clients {
 			t.Run(model+"/"+client.name, func(t *testing.T) {
 				t.Parallel()
@@ -63,6 +64,21 @@ func TestABudgetNoFieldCarriesIsRefusedBeforeTheNetwork(t *testing.T) {
 	}
 }
 
+func TestABudgetIsLeftOutWithAWarningWhereTheThinkingHasNoDepthToSet(t *testing.T) {
+	t.Parallel()
+
+	for _, at := range []struct{ baseURL, model string }{
+		{"https://api.x.ai/v1", "grok-4.20-0309-reasoning"}, {"https://api.x.ai/v1", "grok-code-fast-1"},
+		{modelStudioBaseURL, "qwq-plus"}, {"http://vllm.internal:8000/v1", "Qwen/Qwen3-32B"},
+	} {
+		body, warnings := hostCall(t, at.baseURL, at.model, llms.WithReasoning(llms.ReasoningNone, 4096), llms.WithMaxTokens(16000))
+		for _, field := range []string{"reasoning", "reasoning_effort", "thinking", "thinking_budget"} {
+			assert.NotContains(t, body, field, at.model)
+		}
+		assert.Equal(t, llms.WarningDrop, warnings["WithReasoning"].Kind, "%s: %+v", at.model, warnings)
+	}
+}
+
 func TestABudgetOnAnEffortOnlyModelTravelsAsAnEffortLikeAdaptiveClaude(t *testing.T) {
 	t.Parallel()
 
@@ -84,8 +100,8 @@ func TestABudgetOnAnEffortOnlyModelTravelsAsAnEffortLikeAdaptiveClaude(t *testin
 			}
 
 			w := warningFor(t, sendForWarnings(t, model, budget...), "WithReasoning")
-			if w.Kind != llms.WarningDrop || w.Asked != "1024 tokens" || w.Sent != "" {
-				t.Errorf("the caller must learn the budget itself did not travel, got %+v", w)
+			if w.Kind != llms.WarningSubstitute || w.Asked != "1024 tokens" || w.Sent != "low" {
+				t.Errorf("the caller must learn what travelled instead of the budget, got %+v", w)
 			}
 		})
 	}

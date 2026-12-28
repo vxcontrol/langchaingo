@@ -53,7 +53,7 @@ func TestChunkContentSplitter_SimpleTests(t *testing.T) {
 	// Text with thinking tag
 	splitter = NewChunkContentSplitter()
 	text, reasoning = splitter.Split("Hello <thinking>This is a reasoning step</thinking> world!")
-	assert.Equal(t, "Hello   world!", text)
+	assert.Equal(t, "Hello  world!", text)
 	assert.Equal(t, "This is a reasoning step", reasoning)
 	assert.Equal(t, ChunkContentSplitterStateText, splitter.GetState())
 
@@ -108,7 +108,7 @@ func TestBasicMultipleChunks(t *testing.T) {
 
 	// First segment
 	text1, reason1 = splitter.Split("Start <thinking>First</thinking> middle")
-	assert.Equal(t, "Start   middle", text1)
+	assert.Equal(t, "Start  middle", text1)
 	assert.Equal(t, "First", reason1)
 	assert.Equal(t, ChunkContentSplitterStateText, splitter.GetState())
 }
@@ -367,7 +367,7 @@ func TestStatefulChunkContentSplitting(t *testing.T) {
 
 	// 4. Send text with full tag in one chunk -> should process it and stay in Text
 	text, reasoning = splitter.Split("More text <thinking>Quick thought</thinking> and more")
-	assert.Equal(t, "More text   and more", text)
+	assert.Equal(t, "More text  and more", text)
 	assert.Equal(t, "Quick thought", reasoning)
 	assert.Equal(t, ChunkContentSplitterStateText, splitter.GetState())
 }
@@ -726,6 +726,14 @@ func TestIsReasoningModel(t *testing.T) { //nolint:funlen
 		{"qwen3-vl-235b-a22b-thinking", true},
 		{"qwq-32b", true},
 		{"qwen/qwq-32b", true},
+		{"qwq:32b", true},
+		{"qwq", true},
+		{"qvq-max", true},
+		{"qvq:72b", true},
+		{"Qwen/QVQ-72B-Preview", true},
+		{"qwen-qwq-32b", true},
+		{"groq/qwen-qwq-32b", true},
+		{"qwen_qwq-32b-q4_k_m.gguf", true},
 
 		// Minimax reasoning models
 		{"minimax-m1", true},
@@ -813,6 +821,10 @@ func TestIsReasoningModel(t *testing.T) { //nolint:funlen
 		{"muse-spark-1.1", true},
 		{"mistral-medium-3-5", true},
 		{"mistral-small-2603", true},
+		{"mistral-large-4", true},
+		{"mistral-large-latest", true},
+		{"mistral-large", false},
+		{"mistral-large:123b", false},
 		{"nex-n2-mini", true},
 		{"perceptron-mk1", true},
 		{"laguna-m.1", true},
@@ -848,7 +860,8 @@ func TestIsReasoningModel(t *testing.T) { //nolint:funlen
 		{"gemini-1.5-pro", false},
 		{"gemini-1.5-flash", false},
 		{"gemini-pro", false},
-		{"mistral-large", false},
+		{"mistral-large-2512", false},
+		{"mistral-large-3", false},
 		{"deepseek-coder", false},
 		{"qwen-72b", false},
 		{"grok-1", false},
@@ -862,5 +875,51 @@ func TestIsReasoningModel(t *testing.T) { //nolint:funlen
 				t.Errorf("IsReasoningModel(%q) = %v, want %v", tt.model, result, tt.expected)
 			}
 		})
+	}
+}
+
+func TestAStreamSplitsTheSameWhereverItsChunksAreCut(t *testing.T) {
+	t.Parallel()
+
+	for source, want := range map[string][3]string{
+		"<think>plan</think>Paris":                         {"Paris", "plan", ""},
+		"Sure. <thinking>a < b, a <b</thinking>1 <2 <thin": {"Sure. 1 <2 <thin", "a < b, a <b", ""},
+		"<think>one</think>A<think>two</think>B":           {"AB", "onetwo", ""},
+		"<think>never closed </thin":                       {"", "never closed </thin", ""},
+		"no tags, only <the> text<":                        {"no tags, only <the> text<", "", ""},
+		"Use <think> to plan, not </thin":                  {"Use ", " to plan, not </thin", "<think> to plan, not </thin"},
+		"<think>one</think> \n<think>two":                  {" \n", "onetwo", ""},
+		"A<think>one</think><thinking>two":                 {"A", "onetwo", "<thinking>two"},
+	} {
+		for size := 1; size <= len(source); size++ {
+			splitter := NewChunkContentSplitter()
+			var got [3]string
+			for rest := source; rest != ""; {
+				chunk := rest[:min(size, len(rest))]
+				rest = rest[len(chunk):]
+				text, thought := splitter.Split(chunk)
+				got[0], got[1] = got[0]+text, got[1]+thought
+			}
+			text, thought := splitter.Flush()
+			got[0], got[1], got[2] = got[0]+text, got[1]+thought, splitter.Quoted()
+			assert.Equal(t, want, got, "%q by %d bytes", source, size)
+
+			text, thought = splitter.Flush()
+			assert.Empty(t, text+thought+splitter.Quoted(), "a second flush has nothing left")
+		}
+	}
+}
+
+func TestAnAnswerCutByTheLimitLosesOnlyTheThinkingItOpenedWith(t *testing.T) {
+	t.Parallel()
+
+	for content, want := range map[string][2]string{
+		"\n<think>\nFirst I look and": {"First I look and", ""},
+		"<think>plan</think>Use <th":  {"plan", "Use <th"},
+		"Put the plan in <think> and": {"", "Put the plan in <think> and"},
+		"No tag at":                   {"", "No tag at"},
+	} {
+		thought, text := SplitCutContent(content)
+		assert.Equal(t, want, [2]string{thought, text}, "%q", content)
 	}
 }

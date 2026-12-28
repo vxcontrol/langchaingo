@@ -10,8 +10,16 @@ func TestResolveOff(t *testing.T) {
 		want  OffWire
 	}{
 		{"claude-fable-5", ProviderAnthropic, OffUnsupported},
+		{"claude-opus-5-5", ProviderAnthropic, OffUnsupported},
+		{"us.anthropic.claude-opus-5-5", ProviderBedrock, OffUnsupported},
+		{"anthropic/claude-opus-5-5", ProviderOpenAI, OffUnsupported},
 		{"us.anthropic.claude-mythos-5", ProviderBedrock, OffUnsupported},
 		{"claude-sonnet-5", ProviderAnthropic, OffDisableClaude},
+		{"claude-sonnet-5-5", ProviderAnthropic, OffBetweenToolsClaude},
+		{"us.anthropic.claude-sonnet-5-5", ProviderBedrock, OffBetweenToolsClaude},
+		{"anthropic/claude-sonnet-5-5", ProviderOpenAI, OffBetweenToolsClaude},
+		{"openrouter/anthropic/claude-sonnet-5-5", ProviderOpenAI, OffUnsupported},
+		{"OPENROUTER/anthropic/claude-sonnet-5", ProviderOpenAI, OffEffortNone},
 		{"us.anthropic.claude-sonnet-5", ProviderBedrock, OffDisableClaude},
 		{"anthropic/claude-sonnet-5", ProviderOpenAI, OffDisableThinkingObject},
 		{"anthropic/claude-opus-5", ProviderOpenAI, OffDisableThinkingObject},
@@ -20,7 +28,7 @@ func TestResolveOff(t *testing.T) {
 		{"vertex_ai/claude-opus-5", ProviderOpenAI, OffDisableThinkingObject},
 		{"deepinfra/anthropic/claude-opus-5", ProviderOpenAI, OffUnsupported},
 		{"perplexity/anthropic/claude-sonnet-5", ProviderOpenAI, OffUnsupported},
-		{"openrouter/anthropic/claude-sonnet-5", ProviderOpenAI, OffUnsupported},
+		{"openrouter/anthropic/claude-sonnet-5", ProviderOpenAI, OffEffortNone},
 		{"azure_ai/claude-opus-5", ProviderOpenAI, OffUnsupported},
 		{"anthropic/claude-fable-5", ProviderOpenAI, OffUnsupported},
 		{"anthropic/claude-opus-4-8", ProviderOpenAI, OffOmit},
@@ -45,6 +53,12 @@ func TestResolveOff(t *testing.T) {
 		{"gemini-3.7-flash", ProviderGoogleAI, OffUnsupported},
 		{"gemini-3.8-flash", ProviderGoogleAI, OffUnsupported},
 		{"gemini-3.5-pro", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-carbon", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-argon", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-hydrogen", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-neon", ProviderGoogleAI, OffUnsupported},
+		{"gemini-4-helium", ProviderGoogleAI, OffMinimalLevel},
+		{"gemini-helium", ProviderGoogleAI, OffMinimalLevel},
 		{"gemma-4-31b-it", ProviderGoogleAI, OffMinimalLevel},
 		{"gemma-4-26b-a4b-it", ProviderGoogleAI, OffMinimalLevel},
 		// Pre-thinking Gemini/Gemma never think: omit rather than send budget:0.
@@ -57,6 +71,14 @@ func TestResolveOff(t *testing.T) {
 		{"gpt-5-pro", ProviderOpenAI, OffUnsupported},          // accepts only high, cannot disable
 		{"gpt-4.1", ProviderOpenAI, OffOmit},                   // non-reasoning
 		{"some-random-model", ProviderGoogleAI, OffZeroBudget}, // optimistic google
+
+		{"mistral-large-4", ProviderOpenAI, OffUnsupported},
+		{"mistral-5-flash", ProviderOpenAI, OffUnsupported},
+		{"mistral/mistral-5-0-nano", ProviderUnknown, OffUnsupported},
+		{"mistral/mistral-large-latest", ProviderOpenAI, OffUnsupported},
+		{"mistral-large", ProviderUnknown, OffOmit},
+		{"mistral-large-2512", ProviderOpenAI, OffOmit},
+		{"mistral-large-3", ProviderUnknown, OffOmit},
 	}
 	for _, tc := range cases {
 		if got := ResolveOff(tc.model, tc.p); got != tc.want {
@@ -98,6 +120,7 @@ func TestDashScopeGuestsSpellOffWithTheDashScopeFlag(t *testing.T) {
 		"dashscope/glm-5.2", "dashscope/glm-5.1", "dashscope/glm-5", "dashscope/glm-4.7",
 		"dashscope/glm-4.6", "dashscope/glm-4.5",
 		"dashscope/deepseek-v4-pro", "dashscope/deepseek-v4-flash", "dashscope/deepseek-v4-flash-0731",
+		"dashscope/deepseek-v3.2", "dashscope/deepseek-v3.2-exp", "dashscope/deepseek-v3.1",
 		"dashscope/kimi-k2.6", "dashscope/kimi-k2.5",
 	} {
 		if got := ResolveOff(model, ProviderOpenAI); got != OffDisableDashScope {
@@ -147,7 +170,8 @@ func TestAlwaysThinkingFamiliesAreRefusedOnBedrockToo(t *testing.T) {
 		{"us.xai.grok-4.6", OffUnsupported},
 		{"glm-5.3", OffUnsupported},
 		{"us.amazon.nova-2-lite-v1:0", OffOmit},
-		{"xai.grok-4.3", OffOmit},
+		{"xai.grok-4.3", OffEffortNone},
+		{"us.openai.gpt-5.4", OffOmit},
 	} {
 		if got := ResolveOff(tc.model, ProviderBedrock); got != tc.want {
 			t.Errorf("ResolveOff(%q, ProviderBedrock) = %v, want %v", tc.model, got, tc.want)

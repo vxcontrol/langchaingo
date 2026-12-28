@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -11,6 +12,60 @@ import (
 type warnCtx struct {
 	model string
 	sink  *llms.Warnings
+}
+
+type samplingLimit struct {
+	maxTemperature, minTopP   float64
+	temperatureRule, topPRule string
+}
+
+const aboveZero = math.SmallestNonzeroFloat64
+
+var samplingLimits = map[reasoning.Vendor]samplingLimit{
+	reasoning.VendorZAI: {
+		1, 0.01,
+		"Z.ai takes a temperature from 0 to 1", "Z.ai takes a top_p from 0.01 to 1",
+	},
+	reasoning.VendorMistral: {
+		1.5, aboveZero,
+		"Mistral takes a temperature from 0 to 1.5", "Mistral takes a top_p above 0 and up to 1",
+	},
+	reasoning.VendorDashScope: {
+		1.99, aboveZero,
+		"Alibaba Cloud takes a temperature from 0 and below 2", "Alibaba Cloud takes a top_p above 0 and up to 1",
+	},
+	reasoning.VendorDeepSeek: {
+		2, aboveZero,
+		"DeepSeek takes a temperature from 0 to 2", "DeepSeek takes a top_p above 0 and up to 1",
+	},
+	reasoning.VendorXAI: {
+		2, aboveZero,
+		"xAI takes a temperature from 0 to 2", "xAI takes a top_p above 0 and up to 1",
+	},
+}
+
+var openAIChatSampling = samplingLimit{
+	2, aboveZero,
+	"OpenAI takes a temperature from 0 to 2", "Chat Completions takes a top_p above 0 and up to 1 for this model",
+}
+
+func (o *LLM) samplingLimitOf(model string, opts llms.CallOptions, thinks func() bool) (samplingLimit, bool) {
+	if reasoning.FixesSampling(model, o.host) {
+		return samplingLimit{}, false
+	}
+	if onResponses := o.takesResponses(model, opts); o.servedByOpenAI() && (onResponses || reasoning.IsReasoningModel(model)) {
+		limit := openAIChatSampling
+		if onResponses {
+			limit.minTopP, limit.topPRule = 0, "OpenAI takes a top_p from 0 to 1"
+		}
+		return limit, !refusesSamplingWhileThinking(model, thinks)
+	}
+	vendor := reasoning.ServedBy(model, o.host)
+	if vendor == reasoning.VendorUnknown && o.reachesMistral(model) && reasoning.ServedByMistral(model) {
+		vendor = reasoning.VendorMistral
+	}
+	limit, ok := samplingLimits[vendor]
+	return limit, ok
 }
 
 type samplingSnapshot struct {
@@ -24,7 +79,7 @@ type samplingSnapshot struct {
 	topLogProbs      int
 }
 
-func takeSamplingSnapshot(req *openaiclient.ChatRequest) samplingSnapshot {
+func takeSamplingSnapshot(req *openaiclient.ChatRequest, opts llms.CallOptions) samplingSnapshot {
 	return samplingSnapshot{
 		temperature:      req.Temperature,
 		topP:             req.TopP,
@@ -32,15 +87,17 @@ func takeSamplingSnapshot(req *openaiclient.ChatRequest) samplingSnapshot {
 		minP:             req.MinP,
 		frequencyPenalty: req.FrequencyPenalty,
 		presencePenalty:  req.PresencePenalty,
-		logProbs:         req.LogProbs,
+		logProbs:         req.LogProbs && opts.LogProbs != nil && *opts.LogProbs,
 		topLogProbs:      req.TopLogProbs,
 	}
 }
 
-func (s samplingSnapshot) report(req *openaiclient.ChatRequest, model, reason string, warn *llms.Warnings) {
-	warn.AddFloatChange("WithTemperature", model, reason, s.temperature, req.Temperature)
-	warn.AddFloatChange("WithTopP", model, reason, s.topP, req.TopP)
-	addNonZeroIntChange(warn, "WithTopK", model, reason, s.topK, req.TopK)
+func (s samplingSnapshot) report(
+	req *openaiclient.ChatRequest, model, reason string, runsAtTemperature, runsAtTopP float64, warn *llms.Warnings,
+) {
+	warn.AddSamplingChange("WithTemperature", model, reason, s.temperature, req.Temperature, runsAtTemperature)
+	warn.AddSamplingChange("WithTopP", model, reason, s.topP, req.TopP, runsAtTopP)
+	addTopKChange(warn, model, reason, s.topK, req.TopK)
 	addNonZeroChange(warn, "WithMinP", model, "the model rejects min_p", s.minP, req.MinP)
 	addNonZeroChange(warn, "WithFrequencyPenalty", model, reason, s.frequencyPenalty, req.FrequencyPenalty)
 	addNonZeroChange(warn, "WithPresencePenalty", model, reason, s.presencePenalty, req.PresencePenalty)
@@ -59,7 +116,6 @@ func (s samplingSnapshot) report(req *openaiclient.ChatRequest, model, reason st
 	}
 }
 
-// addNonZeroChange is for options whose zero asks for nothing — unlike temperature.
 const refusedByEndpoint = "the endpoint refuses the whole request when this field is present"
 
 func addNonZeroChange(warn *llms.Warnings, option, model, reason string, before, after *float64) {
@@ -69,11 +125,11 @@ func addNonZeroChange(warn *llms.Warnings, option, model, reason string, before,
 	warn.AddFloatChange(option, model, reason, before, after)
 }
 
-func addNonZeroIntChange(warn *llms.Warnings, option, model, reason string, before, after *int) {
+func addTopKChange(warn *llms.Warnings, model, reason string, before, after *int) {
 	if before == nil || *before == 0 {
 		return
 	}
-	warn.AddIntChange(option, model, reason, before, after)
+	warn.AddIntChange("WithTopK", model, reason, before, after)
 }
 
 func reportOpenAIUnread(warn *llms.Warnings, model string, opts llms.CallOptions) {
@@ -82,18 +138,22 @@ func reportOpenAIUnread(warn *llms.Warnings, model string, opts llms.CallOptions
 	warn.AddUnreadOptions(model, opts, unread,
 		"WithMinP", "WithRepetitionPenalty", "WithFrequencyPenalty", "WithPresencePenalty",
 		"WithTopK", "WithN", "WithTopLogProbs", "WithSeed", "WithVerbosity",
-		"WithLogProbs", "WithJSONMode")
+		"WithLogProbs", "WithJSONMode", "WithFunctions", "WithMetadata", "WithWebSearch")
 }
 
-func samplingReason(model, host string, opts llms.CallOptions, wireEffort string) string {
+func samplingReason(model, host string, thinks func() bool) string {
 	switch {
 	case reasoning.ClaudeRejectsSampling(model):
 		return "the model rejects sampling parameters"
-	case reasoning.FixesSampling(model):
-		return "the model runs on fixed sampling and refuses any value for it"
-	case refusesSamplingWhileThinking(model, opts, wireEffort):
+	case reasoning.GeminiIgnoresSampling(model):
+		return "the model ignores sampling parameters"
+	case reasoning.FixesSampling(model, host):
+		return "the model runs on fixed sampling"
+	case refusesSamplingWhileThinking(model, thinks):
 		return "the model refuses sampling while thinking"
-	case reasoning.ServedByDeepSeek(model, host) && deepSeekThinks(model, opts, wireEffort):
+	case reasoning.ServedByDeepSeek(model, host) && thinks() && !reasoning.DeepSeekTakesTopPWhileThinking(model):
+		return "the model ignores temperature and top_p while thinking"
+	case reasoning.ServedByDeepSeek(model, host) && thinks():
 		return "the model ignores temperature while thinking"
 	case reasoning.ServedByDeepSeek(model, host):
 		return "the model ignores top_p when not thinking"
@@ -102,7 +162,9 @@ func samplingReason(model, host string, opts llms.CallOptions, wireEffort string
 	}
 }
 
-func reportOpenAIReasoning(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, req *openaiclient.ChatRequest) {
+func reportOpenAIReasoning(
+	warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, req *openaiclient.ChatRequest, reported bool,
+) {
 	if cfg == nil {
 		return
 	}
@@ -124,45 +186,30 @@ func reportOpenAIReasoning(warn *llms.Warnings, model string, cfg *llms.Reasonin
 			budget = req.Reasoning.MaxTokens
 		}
 	}
-	reportOpenAIEffort(warn, model, cfg, effort)
-	reportOpenAIBudget(warn, model, cfg, budget)
+	reportOpenAIEffort(warn, model, cfg, effort, reported)
+	warn.AddBudget(model, cfg, budget, effort)
 }
 
-func reportOpenAIEffort(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent string) {
+func reportOpenAIEffort(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent string, reported bool) {
 	asked := string(cfg.Effort)
+	dropped, clamped := "the door sends no effort field on this model",
+		"the door sends only the efforts it records this model as accepting"
+	if reported {
+		dropped, clamped = "the API reports no effort values for the model",
+			"the door sends only the efforts the API reports the model as accepting"
+	}
 	switch {
 	case asked == "" || asked == string(llms.ReasoningNone):
 		return
 	case sent == "" || sent == reasoning.OpenAIDisableEffort:
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
-			Asked: asked, Reason: "the door sends no effort field on this model",
+			Asked: asked, Reason: dropped,
 		})
 	case asked != sent:
 		warn.Add(llms.Warning{
 			Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
-			Asked: asked, Sent: sent,
-			Reason: "the door sends only the efforts it records this model as accepting",
-		})
-	}
-}
-
-func reportOpenAIBudget(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent int) {
-	if !cfg.HasExplicitTokens() || sent == cfg.Tokens {
-		return
-	}
-	switch {
-	case sent <= 0:
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
-			Asked:  strconv.Itoa(cfg.Tokens) + " tokens",
-			Reason: "the door sends no thinking budget on this model",
-		})
-	default:
-		warn.Add(llms.Warning{
-			Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
-			Asked: strconv.Itoa(cfg.Tokens) + " tokens", Sent: strconv.Itoa(sent) + " tokens",
-			Reason: "the thinking budget is capped by the answer limit and by what the model records",
+			Asked: asked, Sent: sent, Reason: clamped,
 		})
 	}
 }

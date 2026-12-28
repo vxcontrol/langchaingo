@@ -71,14 +71,10 @@ type novaReasoningConfigInput struct {
 
 // novaInferenceConfigInput is the input for the text generation configuration for Amazon Nova Models.
 type novaInferenceConfigInput struct {
-	// The maximum number of tokens to generate per result. Optional, default = 512
-	MaxTokens int `json:"maxTokens,omitempty"`
-	// Use a lower value to ignore less probable options and decrease the diversity of responses. Optional, default = 1
-	TopP float64 `json:"topP,omitempty"`
-	// Use a lower value to decrease randomness in responses. Optional, default = 0.0
-	Temperature float64 `json:"temperature,omitempty"`
-	// Specify a character sequence to indicate where the model should stop.
-	// Currently only supports: ["|", "User:"]
+	MaxTokens       int                       `json:"maxTokens,omitempty"`
+	TopP            float64                   `json:"topP,omitempty"`
+	Temperature     *float64                  `json:"temperature,omitempty"`
+	TopK            *int                      `json:"topK,omitempty"`
 	StopSequences   []string                  `json:"stopSequences,omitempty"`
 	ReasoningConfig *novaReasoningConfigInput `json:"reasoningConfig,omitempty"`
 }
@@ -171,22 +167,54 @@ func novaInputToJSON(inputContents []*novaTextGenerationInputMessage, systemProm
 	options llms.CallOptions, warn *llms.Warnings,
 ) ([]byte, error) {
 	inferenceConfig := novaInferenceConfigInput{
-		MaxTokens:     options.GetMaxTokens(),
-		Temperature:   options.GetTemperature(),
-		TopP:          options.GetTopP(),
+		MaxTokens:     answerLimit(modelID, options, 0),
 		StopSequences: options.StopWords,
 	}
-	if options.Reasoning.ResolveMode() == llms.ReasoningOn && reasoning.IsNovaReasoningModel(modelID) {
+	if options.TopP != nil {
+		inferenceConfig.TopP = reasoning.NovaClampTopP(modelID, *options.TopP)
+	}
+	if options.TopK != nil {
+		topK := novaTopK(*options.TopK)
+		inferenceConfig.TopK = &topK
+	}
+	if options.Temperature != nil {
+		temperature := clampTemperature(modelID, *options.Temperature)
+		inferenceConfig.Temperature = &temperature
+	}
+	cleared := false
+	if options.Reasoning.DelegatesDepth() && reasoning.IsNovaReasoningModel(modelID) {
+		inferenceConfig.ReasoningConfig = &novaReasoningConfigInput{
+			Type: "enabled", MaxReasoningEffort: reasoning.NovaDelegatedEffort,
+		}
+		if options.MaxTokens == nil {
+			inferenceConfig.MaxTokens = 0
+		}
+		reportDelegatedEffort(warn, modelID, reasoning.NovaDelegatedEffort)
+	} else if options.Reasoning.ResolveMode() == llms.ReasoningOn && reasoning.IsNovaReasoningModel(modelID) {
 		effort := reasoning.NovaEffort(string(options.Reasoning.GetEffort(options.GetMaxTokens())))
 		inferenceConfig.ReasoningConfig = &novaReasoningConfigInput{Type: "enabled", MaxReasoningEffort: effort}
 		if reasoning.NovaClearsInferenceConfigAt(effort) {
 			inferenceConfig.MaxTokens = 0
-			inferenceConfig.Temperature = 0
+			inferenceConfig.Temperature = nil
 			inferenceConfig.TopP = 0
+			inferenceConfig.TopK = nil
+			cleared = true
 		}
 		reportNovaReasoning(warn, modelID, options, effort)
 	} else if options.Reasoning.ResolveMode() == llms.ReasoningOn {
 		reportThinkingUnsupported(warn, modelID, options.Reasoning)
+	}
+	if !cleared {
+		reportAnswerLimit(warn, modelID, options, inferenceConfig.MaxTokens)
+	}
+	if inferenceConfig.Temperature != nil {
+		reportTemperatureClamp(warn, modelID, *options.Temperature)
+	}
+	if inferenceConfig.TopP != 0 {
+		reportNovaClamp(warn, "WithTopP", "topP", modelID, *options.TopP, inferenceConfig.TopP)
+	}
+	if inferenceConfig.TopK != nil {
+		reportTopKClamp(warn, modelID, *options.TopK, *inferenceConfig.TopK)
 	}
 
 	input := novaTextGenerationInput{
@@ -222,7 +250,7 @@ func parseNovaResponseBody(body []byte) (*novaTextGenerationOutput, error) {
 }
 
 func createNovaCompletion(ctx context.Context,
-	client *bedrockruntime.Client,
+	client legacyRuntime,
 	modelID string,
 	messages []Message,
 	options llms.CallOptions,
@@ -271,7 +299,7 @@ func createNovaCompletion(ctx context.Context,
 		stopReason != NovaCompletionReasonStopSequence &&
 		stopReason != NovaCompletionReasonMaxTokens &&
 		stopReason != NovaCompletionReasonContentFiltered {
-		return nil, errors.New("completed due to " + stopReason + ". Maybe try increasing max tokens")
+		return nil, fmt.Errorf("nova returned stop reason %q, which this door does not handle", stopReason)
 	}
 	if len(content) == 0 {
 		content = []novaOutputContent{{}}
@@ -284,8 +312,8 @@ func createNovaCompletion(ctx context.Context,
 			StopReason: output.StopReason,
 			Truncated:  llms.IsTruncated(output.StopReason),
 			GenerationInfo: map[string]any{
-				"input_tokens":  output.Usage.InputTokens,
-				"output_tokens": output.Usage.OutputTokens,
+				"input_tokens":  int(output.Usage.InputTokens),
+				"output_tokens": int(output.Usage.OutputTokens),
 				// Standardized field names for cross-provider compatibility
 				"PromptTokens":     int(output.Usage.InputTokens),
 				"CompletionTokens": int(output.Usage.OutputTokens),
@@ -412,7 +440,7 @@ func mimeTypeToFormat(mimeType string) string {
 	}
 }
 
-func parseNovaStreamingResponse(ctx context.Context, client *bedrockruntime.Client, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
+func parseNovaStreamingResponse(ctx context.Context, client legacyRuntime, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
 	output, err := client.InvokeModelWithResponseStream(ctx, modelInput)
 	if err != nil {
 		return nil, err
@@ -431,10 +459,6 @@ func parseNovaStreamingResponse(ctx context.Context, client *bedrockruntime.Clie
 
 DoStream:
 	for e := range stream.Events() {
-		if err = stream.Err(); err != nil {
-			streamErr = err
-			break DoStream
-		}
 
 		if v, ok := e.(*types.ResponseStreamMemberChunk); ok {
 			var resp novaStreamingResponseChunk
@@ -470,11 +494,11 @@ DoStream:
 				contentchoices[0].Truncated = llms.IsTruncated(resp.MessageStop.StopReason)
 			}
 			if resp.Metadata.Usage.InputTokens > 0 {
-				contentchoices[0].GenerationInfo["input_tokens"] = resp.Metadata.Usage.InputTokens
+				contentchoices[0].GenerationInfo["input_tokens"] = int(resp.Metadata.Usage.InputTokens)
 				contentchoices[0].GenerationInfo["PromptTokens"] = int(resp.Metadata.Usage.InputTokens)
 			}
 			if resp.Metadata.Usage.OutputTokens > 0 {
-				contentchoices[0].GenerationInfo["output_tokens"] = resp.Metadata.Usage.OutputTokens
+				contentchoices[0].GenerationInfo["output_tokens"] = int(resp.Metadata.Usage.OutputTokens)
 				contentchoices[0].GenerationInfo["CompletionTokens"] = int(resp.Metadata.Usage.OutputTokens)
 			}
 			prompt, _ := contentchoices[0].GenerationInfo["PromptTokens"].(int)
@@ -484,8 +508,8 @@ DoStream:
 			}
 		}
 	}
-	if err = stream.Err(); err != nil {
-		streamErr = err
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, contentchoices[0].StopReason != "", stream.Err())
 	}
 
 	contentchoices[0].Content = streamedContent.String()

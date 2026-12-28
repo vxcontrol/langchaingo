@@ -42,6 +42,7 @@ func TestALoneBlockThatIsEncryptedOrPlacedStaysABlock(t *testing.T) {
 		"encrypted":            {Redacted: []byte("opaque")},
 		"after a tool call":    {Text: "update", Signature: []byte("s"), AfterToolCalls: 1},
 		"encrypted and placed": {Redacted: []byte("opaque"), AfterToolCalls: 2},
+		"an item by its id":    {ID: "rs_1", Text: "summary"},
 	} {
 		got := FromBlocks([]Block{block})
 		require.NotNil(t, got, name)
@@ -137,6 +138,11 @@ func TestStoredReasoningReadsInEveryShapeItWasWrittenIn(t *testing.T) {
 			want:   []Block{{Text: "step", Signature: []byte("sig")}, {Redacted: []byte("red")}},
 		},
 		{
+			name:   "one encrypted block under the key update.2 wrote",
+			stored: `{"content":"step","signature":"c2ln","redacted_content":"cmVk"}`,
+			want:   []Block{{Text: "step", Signature: []byte("sig")}, {Redacted: []byte("red")}},
+		},
+		{
 			name:   "encrypted blocks as an array",
 			stored: `{"redacted":["cjE=","cjI="]}`,
 			want:   []Block{{Redacted: []byte("r1")}, {Redacted: []byte("r2")}},
@@ -165,6 +171,8 @@ func TestBlocksSurviveARoundTrip(t *testing.T) {
 		{Text: "a", Signature: []byte("s1")},
 		{Redacted: []byte("opaque")},
 		{Signature: []byte("s2"), AfterToolCalls: 1},
+		{ID: "rs_1", Text: "plan", Redacted: []byte("enc"), AfterToolCalls: 1},
+		{Signature: []byte("s3"), AfterToolCalls: 1, AfterTexts: 2},
 	})
 
 	data, err := json.Marshal(sent)
@@ -174,4 +182,14 @@ func TestBlocksSurviveARoundTrip(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &got))
 	assert.Equal(t, sent.Sequence(), got.Sequence())
 	assert.Equal(t, sent.Content, got.Content)
+}
+
+func TestAThoughtBetweenTwoTextsStaysBetweenThem(t *testing.T) {
+	t.Parallel()
+
+	plan, doubt := Block{Text: "plan"}, Block{Text: "doubt", AfterTexts: 1}
+	placed := Place([]Block{plan, doubt})
+	assert.Equal(t, []Block{plan}, placed.BeforeText())
+	assert.Equal(t, []Block{doubt}, placed.BeforeText())
+	assert.Empty(t, placed.Rest())
 }

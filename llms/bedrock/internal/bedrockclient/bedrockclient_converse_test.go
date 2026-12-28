@@ -3,7 +3,9 @@ package bedrockclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
+	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
 // Note: BedrockRuntimeClientInterface is defined in bedrockclient_conversion.go
@@ -38,7 +41,7 @@ func TestNewConverseClient(t *testing.T) {
 	client := NewConverseClient(mockClient)
 
 	assert.NotNil(t, client)
-	assert.Equal(t, mockClient, client.client)
+	assert.Equal(t, converseReadOnlyBodies{mockClient}, client.client)
 }
 
 func TestConverseClient_BasicTextCompletion(t *testing.T) {
@@ -85,6 +88,129 @@ func TestConverseClient_BasicTextCompletion(t *testing.T) {
 	assert.Equal(t, "Hello! How can I help you today?", response.Choices[0].Content)
 
 	mockClient.AssertExpectations(t)
+}
+
+func TestToolsGoWithoutAStreamWhereBedrockRefusesThemInOne(t *testing.T) {
+	t.Parallel()
+
+	streamRefused := errors.New("the stream was asked")
+	for model, whole := range map[string]bool{
+		"us.meta.llama3-1-8b-instruct-v1:0":              true,
+		"us.meta.llama3-3-70b-instruct-v1:0":             true,
+		"us.meta.llama4-maverick-17b-instruct-v1:0":      true,
+		"mistral.mistral-large-2402-v1:0":                true,
+		"mistral.mistral-large-3-675b-instruct":          false,
+		"us.anthropic.claude-haiku-4-5-20251001-v1:0":    false,
+		"us.meta.llama4-scout-17b-instruct-v1:0 no tool": false,
+	} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
+
+			id, _, bare := strings.Cut(model, " ")
+			client := &MockBedrockRuntimeClient{}
+			client.On("Converse", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseOutput{
+				Output: &types.ConverseOutputMemberMessage{Value: types.Message{Content: []types.ContentBlock{
+					&types.ContentBlockMemberText{Value: "looking"},
+					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{
+						ToolUseId: ptr("t1"), Name: ptr("clock"), Input: document.NewLazyDocument(map[string]any{"city": "Paris"}),
+					}},
+					&types.ContentBlockMemberText{Value: "and again"},
+					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{ToolUseId: ptr("t2"), Name: ptr("clock")}},
+				}}},
+			}, nil)
+			client.On("ConverseStream", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseStreamOutput{}, streamRefused)
+
+			var heard []string
+			input := &ConverseInput{
+				ModelID: id, Messages: humanTurn(),
+				StreamingFunc: func(_ context.Context, chunk streaming.Chunk) error {
+					heard = append(heard, string(chunk.Type)+" "+chunk.Content+chunk.ToolCall.Name+chunk.ToolCall.Arguments)
+					return nil
+				},
+			}
+			if !bare {
+				input.Tools = []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock"}}}
+			}
+			resp, err := NewConverseClient(client).CreateCompletionConverse(t.Context(), input)
+
+			if !whole {
+				require.ErrorIs(t, err, streamRefused)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, resp.Choices[0].ToolCalls, 2)
+			assert.Equal(t, []string{
+				"text looking", `tool_call clock{"city":"Paris"}`, "text and again", "tool_call clock{}", "done ",
+			}, heard)
+			assert.Equal(t, "a whole answer", converseWarningsByOption(resp.Warnings)["WithStreamingFunc"].Sent)
+		})
+	}
+}
+
+func TestAListenerThatRefusesPartOfAWholeAnswerEndsTheCall(t *testing.T) {
+	t.Parallel()
+
+	for _, refused := range []streaming.ChunkType{
+		streaming.ChunkTypeReasoning, streaming.ChunkTypeText, streaming.ChunkTypeToolCall,
+	} {
+		t.Run(string(refused), func(t *testing.T) {
+			t.Parallel()
+
+			client := &MockBedrockRuntimeClient{}
+			client.On("Converse", mock.Anything, mock.Anything, mock.Anything).Return(&bedrockruntime.ConverseOutput{
+				Output: &types.ConverseOutputMemberMessage{Value: types.Message{Content: []types.ContentBlock{
+					&types.ContentBlockMemberReasoningContent{Value: &types.ReasoningContentBlockMemberReasoningText{
+						Value: types.ReasoningTextBlock{Text: ptr("the clock knows")},
+					}},
+					&types.ContentBlockMemberText{Value: "looking"},
+					&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{ToolUseId: ptr("t1"), Name: ptr("clock")}},
+				}}},
+			}, nil)
+
+			stopped := errors.New("the listener left")
+			var heard []streaming.ChunkType
+			_, err := NewConverseClient(client).CreateCompletionConverse(t.Context(), &ConverseInput{
+				ModelID: "us.meta.llama3-3-70b-instruct-v1:0", Messages: humanTurn(),
+				Tools: []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock"}}},
+				StreamingFunc: func(_ context.Context, chunk streaming.Chunk) error {
+					heard = append(heard, chunk.Type)
+					if chunk.Type == refused {
+						return stopped
+					}
+					return nil
+				},
+			})
+			require.ErrorIs(t, err, stopped)
+			assert.Equal(t, []streaming.ChunkType{refused, streaming.ChunkTypeDone}, heard[len(heard)-2:])
+		})
+	}
+}
+
+func TestToolParametersJSONCannotHoldAreRefusedBeforeTheRequest(t *testing.T) {
+	t.Parallel()
+
+	client := &MockBedrockRuntimeClient{}
+	_, err := NewConverseClient(client).CreateCompletionConverse(t.Context(), &ConverseInput{
+		ModelID: "us.anthropic.claude-haiku-4-5-20251001-v1:0", Messages: humanTurn(),
+		Tools: []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "clock", Parameters: make(chan int)}}},
+	})
+	require.ErrorContains(t, err, `"clock"`)
+	client.AssertNotCalled(t, "Converse", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestConverseGivesACallWithoutArgumentsAnEmptyObject(t *testing.T) {
+	t.Parallel()
+
+	for name, input := range map[string]document.Interface{"no input": nil, "a null input": document.NewLazyDocument(nil)} {
+		resp, err := NewConverseClient(nil).convertConverseResponse(&bedrockruntime.ConverseOutput{
+			Output: &types.ConverseOutputMemberMessage{Value: types.Message{Content: []types.ContentBlock{
+				&types.ContentBlockMemberToolUse{Value: types.ToolUseBlock{ToolUseId: ptr("t1"), Name: ptr("clock"), Input: input}},
+			}}},
+		}, "us.anthropic.claude-opus-5-5")
+
+		require.NoError(t, err, name)
+		assert.Equal(t, "{}", resp.Choices[0].ToolCalls[0].FunctionCall.Arguments, name)
+	}
 }
 
 func TestConverseClient_ToolCalling(t *testing.T) {
@@ -344,7 +470,9 @@ func TestConverseClient_AdaptiveReasoning(t *testing.T) {
 }
 
 func TestConverseClient_ReasoningOffDefaultOnSendsDisabled(t *testing.T) {
-	for _, model := range []string{"us.anthropic.claude-sonnet-5-v1:0", "us.anthropic.claude-opus-5-v1:0"} {
+	for _, model := range []string{
+		"us.anthropic.claude-sonnet-5-v1:0", "us.anthropic.claude-opus-5-v1:0", "us.anthropic.claude-haiku-5-5",
+	} {
 		t.Run(model, func(t *testing.T) {
 			mockClient := &MockBedrockRuntimeClient{}
 			client := NewConverseClient(mockClient)
@@ -378,7 +506,7 @@ func TestConverseClient_ReasoningOffDefaultOnSendsDisabled(t *testing.T) {
 			var fields map[string]any
 			require.NoError(t, json.Unmarshal(raw, &fields))
 			assert.Equal(t, map[string]any{"type": "disabled"}, fields["thinking"])
-			assert.NotContains(t, fields, "output_config", "Opus 5 rejects xhigh and max next to disabled thinking")
+			assert.NotContains(t, fields, "output_config", "xhigh and max next to disabled thinking are rejected")
 			mockClient.AssertExpectations(t)
 		})
 	}
@@ -529,7 +657,7 @@ func TestConverseClient_AdaptiveReasoningNewModelFamily(t *testing.T) {
 	thinking, _ := fields["thinking"].(map[string]any)
 	assert.Equal(t, "adaptive", thinking["type"])
 	outputConfig, _ := fields["output_config"].(map[string]any)
-	assert.Equal(t, "high", outputConfig["effort"], "Bedrock serves xhigh on Opus 5 only")
+	assert.Equal(t, "xhigh", outputConfig["effort"], "Bedrock serves xhigh on Sonnet 5")
 
 	mockClient.AssertExpectations(t)
 }
@@ -1015,7 +1143,7 @@ func TestConvertMessages_MultipleToolCallVariants(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			messages, systemPrompts, err := client.convertMessages(tt.messages)
+			messages, _, systemPrompts, err := client.convertMessages(tt.messages)
 
 			assert.NoError(t, err)
 			assert.Empty(t, systemPrompts)
@@ -1120,7 +1248,7 @@ func TestConverseClient_DropsTopPWhenBothSamplingParamsSet(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			client := NewConverseClient(&MockBedrockRuntimeClient{})
 			temp, topP := 0.5, 0.9
-			got, err := client.buildConverseInput(&ConverseInput{
+			got, _, err := client.buildConverseInput(&ConverseInput{
 				ModelID:     model,
 				Messages:    []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
 				Temperature: &temp,
@@ -1142,7 +1270,7 @@ func TestConverseMaxTokensSaturatesInsteadOfWrapping(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		in   int
+		in   int64
 		want int32
 	}{
 		{"ordinary", 16384, 16384},
@@ -1150,10 +1278,13 @@ func TestConverseMaxTokensSaturatesInsteadOfWrapping(t *testing.T) {
 		{"above the ceiling", math.MaxInt32 + 1, math.MaxInt32},
 		{"far above the ceiling", 3_000_000_000, math.MaxInt32},
 	} {
+		if tc.in > math.MaxInt {
+			continue
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			maxTokens := tc.in
-			got, err := NewConverseClient(&MockBedrockRuntimeClient{}).buildConverseInput(&ConverseInput{
+			maxTokens := int(tc.in)
+			got, _, err := NewConverseClient(&MockBedrockRuntimeClient{}).buildConverseInput(&ConverseInput{
 				ModelID:   "anthropic.claude-3-sonnet-20240229-v1:0",
 				Messages:  []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
 				MaxTokens: &maxTokens,
@@ -1171,7 +1302,7 @@ func TestConverseBudgetPinsTemperatureOnlyForClaude(t *testing.T) {
 	build := func(t *testing.T, model string) *types.InferenceConfiguration {
 		t.Helper()
 		temp, topP, maxTokens := 0.2, 0.9, 8192
-		got, err := NewConverseClient(&MockBedrockRuntimeClient{}).buildConverseInput(&ConverseInput{
+		got, _, err := NewConverseClient(&MockBedrockRuntimeClient{}).buildConverseInput(&ConverseInput{
 			ModelID:         model,
 			Messages:        []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
 			Temperature:     &temp,
@@ -1481,4 +1612,49 @@ func TestConverseReasoningStreamKeepsEachBlockApart(t *testing.T) {
 		{Redacted: []byte{0x07, 0x08, 0x09}},
 		{Text: "second", Signature: []byte("s2"), AfterToolCalls: 1},
 	}, acc.result().Sequence())
+}
+
+func TestConverseRefusesANamedToolChoiceOnFamiliesAWSDoesNotListForIt(t *testing.T) {
+	t.Parallel()
+
+	tools := []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{
+		Name: "echo", Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
+	}}}
+	named := map[string]any{"type": "function", "function": map[string]any{"name": "echo"}}
+	build := func(model string, choice any) (*bedrockruntime.ConverseInput, error) {
+		built, _, err := NewConverseClient(&MockBedrockRuntimeClient{}).buildConverseInput(&ConverseInput{
+			ModelID:    model,
+			Messages:   []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
+			Tools:      tools,
+			ToolChoice: choice,
+		})
+		return built, err
+	}
+
+	for _, model := range []string{"us.meta.llama4-maverick-17b-instruct-v1:0", "openai.gpt-oss-120b-1:0", "qwen.qwen3-32b-v1:0"} {
+		_, err := build(model, named)
+		var refused *reasoning.ErrForcedToolChoiceUnsupported
+		require.ErrorAs(t, err, &refused, model)
+
+		got, err := build(model, "required")
+		require.NoError(t, err, "%s: AWS names no family limit for any", model)
+		assert.IsType(t, &types.ToolChoiceMemberAny{}, got.ToolConfig.ToolChoice, model)
+
+		got, _, err = NewConverseClient(&MockBedrockRuntimeClient{}).buildConverseInput(&ConverseInput{
+			ModelID:    model,
+			Messages:   []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
+			ToolChoice: named,
+		})
+		require.NoError(t, err, "%s: with no tools the choice never reaches the wire", model)
+		assert.Nil(t, got.ToolConfig, model)
+	}
+
+	for _, model := range []string{
+		"us.anthropic.claude-sonnet-4-5-20250929-v1:0", "us.amazon.nova-pro-v1:0",
+		"arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc",
+	} {
+		got, err := build(model, named)
+		require.NoError(t, err, model)
+		assert.IsType(t, &types.ToolChoiceMemberTool{}, got.ToolConfig.ToolChoice, model)
+	}
 }

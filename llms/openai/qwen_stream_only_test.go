@@ -56,6 +56,29 @@ func TestQwenHybridDisablesThinkingWithoutAStream(t *testing.T) {
 	}
 }
 
+func TestQwenHybridSaysItsThinkingWasTurnedOffForWantOfAStream(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		opts []llms.CallOption
+		want int
+	}{
+		"nothing asked":             {nil, 1},
+		"switched off by the call":  {[]llms.CallOption{llms.WithReasoningDisabled()}, 0},
+		"switched off by the extra": {[]llms.CallOption{llms.WithExtraBody(map[string]any{"enable_thinking": false})}, 0},
+	} {
+		told := 0
+		for _, warning := range sendForWarnings(t, "dashscope/qwen3-8b", tc.opts...).Warnings {
+			if warning.Option == "WithStreamingFunc" && warning.Kind == llms.WarningSubstitute {
+				told++
+			}
+		}
+		if told != tc.want {
+			t.Errorf("%s: %d warnings, want %d", name, told, tc.want)
+		}
+	}
+}
+
 func TestQwenHybridLeavesAStreamingCallAlone(t *testing.T) {
 	t.Parallel()
 
@@ -149,6 +172,88 @@ func TestQwenCommercialHybridStaysQuietOtherwise(t *testing.T) {
 		}
 		if got, ok := body["enable_thinking"]; ok {
 			t.Errorf("%s: the flag must stay off the wire, got %v", tc.name, got)
+		}
+	}
+}
+
+func TestModelStudioServesOpenWeightQwensThinkingWithoutAStream(t *testing.T) {
+	t.Parallel()
+
+	var streamOnly *reasoning.ErrThinkingRequiresStream
+	for _, at := range []struct{ baseURL, prefix string }{
+		{modelStudioBaseURL, ""},
+		{privateGatewayBaseURL, "dashscope/"},
+	} {
+		for _, model := range []string{
+			"qwen3.5-27b", "qwen3.5-122b-a10b", "qwen3.6-27b", "qwen3.6-35b-a3b", "qwen3.8-27b", "qwen3.8-2.4t-a95b",
+		} {
+			name := at.prefix + model
+			for _, think := range [][]llms.CallOption{
+				nil, {llms.WithReasoning(llms.ReasoningHigh, 0)}, {llms.WithExtraBody(map[string]any{"thinking_budget": 4096})},
+			} {
+				body, err := callWithoutModel(t, at.baseURL, name, think...)
+				if errors.As(err, &streamOnly) || body == nil || body["enable_thinking"] == false || body["reasoning_effort"] == "none" {
+					t.Errorf("%s: Model Studio serves the model's thinking without a stream, got %v, %v", name, body, err)
+				}
+			}
+		}
+	}
+}
+
+func TestQwen38IsSwitchedOffByEffortNone(t *testing.T) {
+	t.Parallel()
+
+	for _, at := range []struct{ baseURL, prefix string }{
+		{modelStudioBaseURL, ""},
+		{privateGatewayBaseURL, "dashscope/"},
+	} {
+		for _, model := range []string{"qwen3.8-27b", "qwen3.8-max", "qwen3.8-flash", "qwen3.8-omni-flash"} {
+			name := at.prefix + model
+			body, err := callWithoutModel(t, at.baseURL, name, llms.WithReasoningDisabled())
+			if err != nil || body["reasoning_effort"] != "none" {
+				t.Errorf("%s: Off must go out as reasoning_effort none, got %v, %v", name, body, err)
+			}
+			if _, sent := body["enable_thinking"]; sent {
+				t.Errorf("%s: Off goes out as reasoning_effort alone, got %v", name, body)
+			}
+		}
+	}
+}
+
+func TestAStreamOnlyQwenRefusesARequestToThinkWithoutAStream(t *testing.T) {
+	t.Parallel()
+
+	var streamOnly *reasoning.ErrThinkingRequiresStream
+	for _, at := range []struct{ baseURL, model string }{
+		{modelStudioBaseURL, "qwen3-32b"},
+		{privateGatewayBaseURL, "dashscope/qwen3-32b"},
+	} {
+		for _, think := range []llms.CallOption{
+			llms.WithReasoning(llms.ReasoningHigh, 0), llms.WithExtraBody(map[string]any{"enable_thinking": true}),
+			llms.WithExtraBody(map[string]any{"thinking_budget": 8000}), llms.WithExtraBody(map[string]any{"thinking_budget": 0}),
+		} {
+			body, err := callWithoutModel(t, at.baseURL, at.model, think)
+			if !errors.As(err, &streamOnly) || body != nil {
+				t.Errorf("%s: thinking without a stream must be refused before the call, got %v", at.model, err)
+			}
+		}
+
+		for _, off := range []llms.CallOption{llms.WithMaxTokens(512), llms.WithReasoningDisabled()} {
+			body, err := callWithoutModel(t, at.baseURL, at.model, off,
+				llms.WithExtraBody(map[string]any{"enable_thinking": false, "thinking_budget": 2048}))
+			if err != nil || body["enable_thinking"] != false || body["thinking_budget"] != 2048.0 {
+				t.Errorf("%s: an extra body that switches thinking off itself must go out, got %v, %v", at.model, body, err)
+			}
+		}
+
+		body, err := callWithoutModel(t, at.baseURL, at.model, llms.WithReasoningDisabled(),
+			llms.WithExtraBody(map[string]any{"thinking_budget": 4096}))
+		if err != nil || body["enable_thinking"] != false || body["thinking_budget"] != 4096.0 {
+			t.Errorf("%s: a caller that switches thinking off is not asking to think by a budget, got %v, %v", at.model, body, err)
+		}
+
+		if _, err := callWithoutModel(t, at.baseURL, at.model, llms.WithExtraBody(map[string]any{"thinking_budget": nil})); err != nil {
+			t.Errorf("%s: a null budget asks for nothing, got %v", at.model, err)
 		}
 	}
 }

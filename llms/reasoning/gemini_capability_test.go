@@ -1,6 +1,10 @@
 package reasoning
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestGeminiSupportsThinking(t *testing.T) {
 	t.Parallel()
@@ -13,6 +17,13 @@ func TestGeminiSupportsThinking(t *testing.T) {
 		{"gemini-3-flash-preview", true},
 		{"gemini-3.1-pro-preview", true},
 		{"gemini-3.5-flash", true},
+		{"gemini-4-carbon", true},
+		{"gemini-4-argon", true},
+		{"gemini-4-hydrogen", true},
+		{"gemini-4-neon", true},
+		{"gemini-4-helium", true},
+		{"gemini-helium", true},
+		{"gemini-4-ultra", false},
 		{"gemma-4-31b-it", true},
 		{"google/gemini-2.5-flash", true},
 		{"gemini-1.5-pro", false},
@@ -45,6 +56,12 @@ func TestGeminiCanDisable(t *testing.T) {
 		{"gemini-3.6-flash", true},
 		{"gemini-3.7-flash", false},
 		{"gemini-3.8-flash", false},
+		{"gemini-4-carbon", false},
+		{"gemini-4-argon", false},
+		{"gemini-4-hydrogen", false},
+		{"gemini-4-neon", false},
+		{"gemini-4-helium", true},
+		{"gemini-helium", true},
 		{"some-unknown-google-model", true}, // optimistic
 	}
 	for _, tc := range cases {
@@ -62,6 +79,13 @@ func TestGeminiUsesThinkingLevel(t *testing.T) {
 	}{
 		{"gemini-3-flash-preview", true},
 		{"gemini-3.1-pro-preview", true},
+		{"gemini-4-carbon", true},
+		{"gemini-4-argon", true},
+		{"gemini-4-hydrogen", true},
+		{"gemini-4-neon", true},
+		{"gemini-4-helium", true},
+		{"gemini-helium", true},
+		{"gemini-4-ultra", false},
 		{"gemini-2.5-flash", false},
 		{"gemini-2.5-pro", false},
 		{"gemma-4-31b-it", false},
@@ -93,7 +117,7 @@ func TestGeminiFamilyBoundary(t *testing.T) {
 		{"gemini-3-pro", false, true, true, OffUnsupported},
 		{"gemini-30-pro", false, false, false, OffZeroBudget},
 		{"gemini-2.5-flash", false, true, false, OffZeroBudget},
-		{"gemini-25-flash", false, false, false, OffZeroBudget},
+		{"gemini-25-flash", false, true, false, OffZeroBudget},
 	}
 	for _, tc := range cases {
 		if got := geminiKnownNonThinking(tc.model); got != tc.nonThinking {
@@ -155,6 +179,12 @@ func TestGeminiAcceptsMinimalLevel(t *testing.T) {
 		{"gemini-3.1-pro-preview", false},
 		{"gemini-3.1-pro-preview-customtools", false},
 		{"gemini-3.7-flash", false},
+		{"gemini-4-carbon", false},
+		{"gemini-4-argon", false},
+		{"gemini-4-hydrogen", false},
+		{"gemini-4-neon", false},
+		{"gemini-4-helium", true},
+		{"gemini-helium", true},
 		{"gemini-2.5-flash", false},
 		{"gemini-3.9-flash", false},
 		{"", false},
@@ -197,5 +227,15 @@ func TestGemmaOffGoesOutAsTheMinimalLevelRatherThanAZeroBudget(t *testing.T) {
 		if !GeminiCanDisable(model) {
 			t.Errorf("GeminiCanDisable(%q) = false, want true", model)
 		}
+	}
+}
+
+func TestAnAliasOfTheLatestGeminiTakesNoPenaltiesEither(t *testing.T) {
+	t.Parallel()
+
+	for model, refuses := range map[string]bool{
+		"gemini-flash-latest": true, "gemini-nano-latest": true, "gemma-latest": false, "gemini-embedding-001": false,
+	} {
+		assert.Equal(t, refuses, GeminiTakesNoCandidatesOrPenalties(model), model)
 	}
 }

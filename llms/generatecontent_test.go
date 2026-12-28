@@ -3,6 +3,8 @@ package llms
 import (
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestTextParts(t *testing.T) {
@@ -33,4 +35,14 @@ func TestTextParts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAnAnswerBecomesAMessageOfItsTextAndCalls(t *testing.T) {
+	t.Parallel()
+
+	call := ToolCall{ID: "c1", Type: "function", FunctionCall: &FunctionCall{Name: "clock", Arguments: "{}"}}
+	text := ContentChoice{Content: "noon"}
+	assert.Equal(t, []ContentPart{TextContent{Text: "noon"}}, text.Message().Parts)
+	silent := ContentChoice{ToolCalls: []ToolCall{call}}
+	assert.Equal(t, []ContentPart{call}, silent.Message().Parts)
 }

@@ -118,6 +118,20 @@ func (m *ErrorMapper) AddMatcher(matcher ErrorMatcher) *ErrorMapper {
 	return m
 }
 
+// MapTyped maps an error whose type tells its code (see ErrorCodeOf) and keeps the vendor's
+// words as the message. An *Error comes back unchanged, any other error gives nil.
+func (m *ErrorMapper) MapTyped(err error) error {
+	var typed *Error
+	if errors.As(err, &typed) {
+		return err
+	}
+	code := ErrorCodeOf(err)
+	if code == ErrCodeUnknown {
+		return nil
+	}
+	return NewError(code, m.provider, err.Error()).WithCause(err)
+}
+
 // WrapError wraps an error with standardized error information.
 func (m *ErrorMapper) WrapError(err error) error {
 	if err == nil {

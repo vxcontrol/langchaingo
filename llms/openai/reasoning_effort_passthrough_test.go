@@ -69,8 +69,6 @@ func TestReasoningEffortPassthroughToWire(t *testing.T) {
 	}
 }
 
-// WithAdaptiveReasoning with no explicit effort must not silently disable
-// reasoning here: it defaults to high, matching the Anthropic/Bedrock paths.
 func TestAdaptiveReasoningWithNoEffortSendsNoEffort(t *testing.T) {
 	t.Parallel()
 
@@ -243,7 +241,7 @@ func TestReasoningEffortClampedPerModel(t *testing.T) {
 	})
 
 	t.Run("unknown model passes max through", func(t *testing.T) {
-		body := capture(t, "gpt-5.7", llms.ReasoningMax)
+		body := capture(t, "gpt-5.3-codex", llms.ReasoningMax)
 		if !strings.Contains(body, `"reasoning_effort":"max"`) {
 			t.Fatalf("unknown model must pass max through, got body: %s", body)
 		}
@@ -347,7 +345,7 @@ func TestTemperatureDroppedOnlyWhereTheModelRefusesIt(t *testing.T) {
 			}
 		})
 	}
-	for _, model := range []string{"gpt-5", "gpt-5-mini", "gpt-5.5", "gpt-5.6-terra", "o3-mini"} {
+	for _, model := range []string{"gpt-5", "gpt-5-mini", "gpt-5.5", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna", "o3-mini"} {
 		t.Run("drops/"+model, func(t *testing.T) {
 			if body := send(t, model); strings.Contains(body, `"temperature"`) {
 				t.Fatalf("%s takes no temperature while it thinks, got body: %s", model, body)
@@ -392,7 +390,7 @@ func TestTopPDroppedOnlyWhereTheModelRejectsIt(t *testing.T) {
 			}
 		})
 	}
-	for _, model := range []string{"gpt-5", "gpt-5-mini", "gpt-5-nano", "o3", "o4-mini"} {
+	for _, model := range []string{"gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "o3", "o4-mini"} {
 		t.Run("drops/"+model, func(t *testing.T) {
 			if body := send(t, model); strings.Contains(body, "top_p") {
 				t.Fatalf("%s rejects top_p outright, got body: %s", model, body)

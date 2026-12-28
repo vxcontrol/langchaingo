@@ -2,6 +2,7 @@ package reasoning
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -30,8 +31,15 @@ func TestOpenAIReasoningCapsFor(t *testing.T) {
 		{"gpt-5.4-mini", true, true, []string{"low", "medium", "high", "xhigh"}},
 		{"openai/gpt-5.4-mini", true, true, []string{"low", "medium", "high", "xhigh"}}, // proxy prefix stripped
 		{"gpt-5.5", true, true, []string{"low", "medium", "high", "xhigh"}},
-		{"gpt-5.6-terra", true, true, []string{"low", "medium", "high", "xhigh"}},
-		{"gpt-5.7", false, false, nil}, // unclassified -> optimistic
+		{"gpt-5.6-terra", true, true, []string{"low", "medium", "high", "xhigh", "max"}},
+		{"gpt-5.7", true, true, []string{"low", "medium", "high", "xhigh", "max"}},
+		{"gpt-5.6-cyber", true, true, []string{"low", "medium", "high", "xhigh"}},
+		{"gpt-6.2-cyber", true, false, []string{"low", "medium", "high", "xhigh", "max"}},
+		{"mistral-large-4", true, false, []string{"low", "medium", "high"}},
+		{"grok-build-latest", true, false, []string{"low", "medium", "high"}},
+		{"mistral-medium-3-5", true, true, []string{"high"}},
+		{"mistral-large-2512", false, false, nil},
+		{"gpt-5.3-codex", false, false, nil},
 		{"gpt-4.1", false, false, nil},
 	}
 	for _, tc := range cases {
@@ -68,7 +76,7 @@ func TestOpenAIReasoningCaps_ClampEffort(t *testing.T) {
 		{"gpt-5.6-terra", "xhigh", "xhigh"},
 		{"gpt-5.4-mini", "medium", "medium"},
 		// Unknown model: unchanged (optimistic).
-		{"gpt-5.7", "max", "max"},
+		{"gpt-5.3-codex", "max", "max"},
 		// Empty effort untouched.
 		{"gpt-5-pro", "", ""},
 	}
@@ -135,11 +143,12 @@ func TestAGenerationDoesNotAnswerForALaterOne(t *testing.T) {
 		why   string
 	}{
 		{"gpt-5.1", true, "the generation itself"},
-		{"gpt-5.10", false, "a later generation whose name extends gpt-5.1"},
+		{"gpt-5.10", true, "a later generation, answered by gpt-5.6 rather than by the gpt-5.1 its name extends"},
 		{"gpt-5.2", true, "the generation itself"},
-		{"gpt-5.20", false, "a later generation whose name extends gpt-5.2"},
+		{"gpt-5.20", true, "a later generation, answered by gpt-5.6 rather than by the gpt-5.2 its name extends"},
 		{"gpt-5", true, "the generation itself"},
-		{"gpt-51", false, "a name that merely starts with gpt-5"},
+		{"gpt-51", true, "gpt-5.1 written without its dot"},
+		{"gpt-57", false, "no release written without a dot"},
 		{"o1", true, "the generation itself"},
 		{"o10", false, "a later generation whose name extends o1"},
 		{"o3", true, "the generation itself"},
@@ -154,22 +163,10 @@ func TestAGenerationDoesNotAnswerForALaterOne(t *testing.T) {
 				t.Errorf("OpenAIReasoningCapsFor(%q).Known = %v, want %v — %s",
 					tc.model, got, tc.known, tc.why)
 			}
+			if documented, inherited := InheritedModel(tc.model); inherited && strings.HasPrefix(tc.model, documented) {
+				t.Errorf("%s follows %s, a release its name merely extends — %s", tc.model, documented, tc.why)
+			}
 		})
-	}
-}
-
-func TestTheDocumentedMaxEffortIsNotOnTheWireForGPT56(t *testing.T) {
-	t.Parallel()
-
-	for _, model := range []string{"gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra"} {
-		caps := OpenAIReasoningCapsFor(model)
-		if got := caps.ClampEffort("max"); got != "xhigh" {
-			t.Errorf("ClampEffort(%q, max) = %q, want xhigh: the vendor enumerates its own set as "+
-				"none, low, medium, high, xhigh and refuses max with 400", model, got)
-		}
-		if slices.Contains(caps.Efforts, "max") {
-			t.Errorf("%s advertises max, which the vendor refuses", model)
-		}
 	}
 }
 
@@ -196,6 +193,21 @@ func TestAClosedVendorEnumClampsAndAMappedOneDoesNot(t *testing.T) {
 			efforts: []string{"low", "high", "max"},
 			clamped: map[string]string{"medium": "low", "xhigh": "high"},
 		},
+		{
+			model:   "zai-glm-5-3",
+			efforts: []string{"low", "high", "max"},
+			clamped: map[string]string{"minimal": "low", "medium": "low", "xhigh": "high", "low": "low", "high": "high", "max": "max"},
+		},
+		{
+			model:   "glm-5-3",
+			efforts: []string{"low", "high", "max"},
+			clamped: map[string]string{"medium": "low", "xhigh": "high"},
+		},
+		{
+			model:   "mistral/zai-glm-5-3",
+			efforts: []string{"low", "high", "max"},
+			clamped: map[string]string{"medium": "low", "xhigh": "high"},
+		},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			t.Parallel()
@@ -214,7 +226,7 @@ func TestAClosedVendorEnumClampsAndAMappedOneDoesNot(t *testing.T) {
 		})
 	}
 
-	for _, model := range []string{"deepseek-v4-pro", "deepseek-v4-flash", "glm-5.2"} {
+	for _, model := range []string{"deepseek-v4-pro", "deepseek-v4-flash", "glm-5.2", "zai-glm-5-2", "glm-5-2"} {
 		t.Run("mapped/"+model, func(t *testing.T) {
 			t.Parallel()
 			for _, asked := range []string{"minimal", "medium", "xhigh"} {
@@ -228,12 +240,49 @@ func TestAClosedVendorEnumClampsAndAMappedOneDoesNot(t *testing.T) {
 	}
 }
 
-func TestTheClosedEnumStopsAtItsOwnGeneration(t *testing.T) {
+func TestTheClosedEnumReachesALaterGenerationOnlyThroughTheReleaseItFollows(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"glm-5.31", "glm-5.4", "kimi-k30", "kimi-k4", "kimi-k2.6"} {
-		if OpenAIReasoningCapsFor(model).Known {
-			t.Errorf("%s is classified, but no vendor documentation covers it", model)
+	for model, documented := range map[string]string{
+		"glm-5.31": "glm-5.4", "glm-5.5": "glm-5.4", "zai-glm-5-31": "glm-5-4", "zai-glm-5-5": "glm-5-4",
+		"kimi-k4": "kimi-k3",
+	} {
+		got, inherited := InheritedModel(model)
+		if !inherited || got != documented {
+			t.Errorf("%s follows %q (%v), want %s", model, got, inherited, documented)
+		}
+		if !slices.Equal(OpenAIReasoningCapsFor(model).Efforts, []string{"low", "high", "max"}) {
+			t.Errorf("%s does not answer as %s", model, documented)
+		}
+	}
+	if OpenAIReasoningCapsFor("kimi-k2.6").Known {
+		t.Error("kimi-k2.6 is classified, but no vendor documentation covers its efforts")
+	}
+}
+
+func TestTheGptOssCapsACallerChangesStayTheCallers(t *testing.T) {
+	t.Parallel()
+
+	caps := OpenAIReasoningCapsFor("gpt-oss-120b")
+	caps.Efforts[0] = "max"
+	want := []string{"low", "medium", "high"}
+	if got := OpenAIReasoningCapsFor("gpt-oss-20b").Efforts; !slices.Equal(got, want) {
+		t.Errorf("OpenAIReasoningCapsFor(gpt-oss-20b).Efforts = %v after a caller changed its copy, want %v", got, want)
+	}
+	if got := GptOssEfforts(); !slices.Equal(got, want) {
+		t.Errorf("GptOssEfforts() = %v after a caller changed its copy, want %v", got, want)
+	}
+}
+
+func TestAnUnknownWordAfterGPT5IsTheCallersOwnAndAProductIsNot(t *testing.T) {
+	t.Parallel()
+
+	for model, known := range map[string]bool{
+		"gpt-5": true, "gpt-5-prod": true, "gpt-5-2025-08-07": true, "gpt-5-mini-eastus2": true, "gpt-5-pro": true,
+		"gpt-5-chat": false, "gpt-5-chat-latest": false, "gpt-5-codex": false, "gpt-5-search-api": false, "gpt-5-image": false,
+	} {
+		if got := OpenAIReasoningCapsFor(model).Known; got != known {
+			t.Errorf("OpenAIReasoningCapsFor(%q).Known = %v, want %v", model, got, known)
 		}
 	}
 }
