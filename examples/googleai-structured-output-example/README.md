@@ -25,8 +25,7 @@ text, you pass a JSON Schema and get back a JSON value that matches it.
 - If the model returns something that does not match, you get a typed
   `*llms.ErrStructuredOutputValidation` instead of a silent bad result.
 
-The same `WithStructuredOutput` option works across providers (OpenAI, Anthropic,
-Amazon Bedrock, Vertex, Ollama) — only the model and API key change.
+The same `WithStructuredOutput` option works on Vertex AI, a local Ollama, OpenAI, Anthropic and Amazon Bedrock. Vertex AI and Ollama take this schema as it is; OpenAI, Anthropic and Amazon Bedrock want `"additionalProperties": false` on every object of it, and without that the call fails before a request goes out.
 
 ## Running the Example
 

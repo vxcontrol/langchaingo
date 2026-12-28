@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	llm, err := anthropic.New(anthropic.WithModel("claude-3-haiku-20240307"))
+	llm, err := anthropic.New(anthropic.WithModel("claude-haiku-4-5"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -94,24 +94,9 @@ func main() {
 // updated message history.
 func executeToolCalls(ctx context.Context, llm llms.Model, messageHistory []llms.MessageContent, resp *llms.ContentResponse) []llms.MessageContent {
 	for _, choice := range resp.Choices {
+		// The model's turn goes back whole: its text, its thinking and every tool call
+		messageHistory = append(messageHistory, choice.Message())
 		for _, toolCall := range choice.ToolCalls {
-
-			// Append tool_use to messageHistory
-			assistantResponse := llms.MessageContent{
-				Role: llms.ChatMessageTypeAI,
-				Parts: []llms.ContentPart{
-					llms.ToolCall{
-						ID:   toolCall.ID,
-						Type: toolCall.Type,
-						FunctionCall: &llms.FunctionCall{
-							Name:      toolCall.FunctionCall.Name,
-							Arguments: toolCall.FunctionCall.Arguments,
-						},
-					},
-				},
-			}
-			messageHistory = append(messageHistory, assistantResponse)
-
 			switch toolCall.FunctionCall.Name {
 			case "getCurrentWeather":
 				var args struct {

@@ -61,7 +61,7 @@ func main() {
 		}
 
 		if len(choice1.ToolCalls) == 0 {
-			log.Printf(choice1.Content)
+			log.Print(choice1.Content)
 			break
 		}
 	}
@@ -98,7 +98,9 @@ func dispatchCall(c llms.ToolCall) (llms.MessageContent, bool) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		return llms.TextParts(llms.ChatMessageTypeTool, weather), true
+		return llms.MessageContent{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: c.ID, Name: c.FunctionCall.Name, Content: weather},
+		}}, true
 	default:
 		// we already checked above if we had a valid tool.
 		panic("unreachable")

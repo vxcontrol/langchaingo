@@ -35,7 +35,7 @@ Hello there! 👋 This example demonstrates how to use Zep memory with LangChain
 
 2. Run the Go program:
    ```
-   go run main.go
+   go run zep_memory_chain_example.go
    ```
 
 ## Expected Output

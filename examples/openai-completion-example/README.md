@@ -9,16 +9,14 @@ This fun little program demonstrates how to use the LangChain Go library to gene
 1. 🚀 Sets up an OpenAI language model client.
 2. 🧠 Generates a completion for the prompt "The first man to walk on the moon".
 3. 🎨 Uses a temperature of 0.8 for some creative variety in the output.
-4. 🛑 Sets a stop word "Armstrong" to prevent the model from using that specific name.
-5. 📝 Prints the generated completion to the console.
+4. 📝 Prints the generated completion to the console.
 
 ## How It Works
 
 The program uses the `langchaingo` library to interact with OpenAI's API. It creates a new OpenAI client, sets up a context, and then generates a completion based on the given prompt.
 
-The `GenerateFromSinglePrompt` function is used with some interesting options:
-- `WithTemperature(0.8)`: This adds a bit of randomness to the output.
-- `WithStopWords([]string{"Armstrong"})`: This prevents the model from using "Armstrong" in its response.
+The `GenerateFromSinglePrompt` function is used with one option:
+- `WithTemperature(0.8)`: This adds a bit of randomness to the output. A model that takes no temperature gets the request without it.
 
 ## Running the Example
 

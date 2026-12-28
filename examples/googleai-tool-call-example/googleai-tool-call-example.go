@@ -62,8 +62,9 @@ func main() {
 					Role: llms.ChatMessageTypeTool,
 					Parts: []llms.ContentPart{
 						llms.ToolCallResponse{
-							Name:    tc.FunctionCall.Name,
-							Content: "64 and sunny",
+							ToolCallID: tc.ID,
+							Name:       tc.FunctionCall.Name,
+							Content:    "64 and sunny",
 						},
 					},
 				}

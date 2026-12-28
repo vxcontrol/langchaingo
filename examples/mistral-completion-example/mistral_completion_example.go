@@ -22,7 +22,7 @@ func main() {
 		"Who was the first man to walk on the moon?",
 		llms.WithTemperature(0.8),
 		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
-			fmt.Println(chunk.String())
+			fmt.Print(chunk.Content)
 			return nil
 		}),
 	)

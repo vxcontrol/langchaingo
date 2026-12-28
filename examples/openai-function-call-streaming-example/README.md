@@ -4,9 +4,9 @@ Welcome to this exciting example of using OpenAI's function calling feature with
 
 ## What does this example do?
 
-This example demonstrates how to use the LangChain Go library to interact with OpenAI's GPT-4 model, specifically showcasing function calling capabilities and streaming responses. Here's a breakdown of the main features:
+This example demonstrates how to use the LangChain Go library to interact with OpenAI's GPT-4o model, specifically showcasing function calling capabilities and streaming responses. Here's a breakdown of the main features:
 
-1. **OpenAI Model Initialization**: The code sets up a connection to the GPT-4 Turbo model.
+1. **OpenAI Model Initialization**: The code sets up a connection to the GPT-4o model.
 
 2. **Function Definitions**: Three functions are defined as tools that the AI can potentially use:
    - `getCurrentWeather`: Get current weather for a location

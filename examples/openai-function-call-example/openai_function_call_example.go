@@ -47,13 +47,7 @@ func main() {
 // updateMessageHistory updates the message history with the assistant's
 // response and requested tool calls.
 func updateMessageHistory(messageHistory []llms.MessageContent, resp *llms.ContentResponse) []llms.MessageContent {
-	respchoice := resp.Choices[0]
-
-	assistantResponse := llms.TextParts(llms.ChatMessageTypeAI, respchoice.Content)
-	for _, tc := range respchoice.ToolCalls {
-		assistantResponse.Parts = append(assistantResponse.Parts, tc)
-	}
-	return append(messageHistory, assistantResponse)
+	return append(messageHistory, resp.Choices[0].Message())
 }
 
 // executeToolCalls executes the tool calls in the response and returns the

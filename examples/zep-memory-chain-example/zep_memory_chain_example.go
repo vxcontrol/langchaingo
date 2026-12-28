@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/vxcontrol/langchaingo/chains"
@@ -23,7 +24,7 @@ func main() {
 
 	llm, err := openai.New()
 	if err != nil {
-		fmt.Printf("Error: %s\n", err)
+		log.Fatal(err)
 	}
 
 	c := chains.NewConversation(

@@ -42,7 +42,9 @@ For permanent setup, add the environment variable to your shell's profile file (
 2. **Run the example**: Execute the following command:
 
 ```shell
-go run github.com/vxcontrol/langchaingo/examples/anthropic-completion-example@main-vxcontrol
+git clone https://github.com/vxcontrol/langchaingo
+cd langchaingo/examples/anthropic-completion-example
+go run .
 ```
 
 The example streams the model's response chunk by chunk, so you will see a poem about Go-powered AI systems printed as it is generated.
@@ -54,12 +56,12 @@ Congratulations! You have successfully built and executed your first LangChainGo
 The client picks a sensible default model, but you can choose one explicitly with `anthropic.WithModel`:
 
 ```go
-llm, err := anthropic.New(anthropic.WithModel("claude-sonnet-4-5-20250929"))
+llm, err := anthropic.New(anthropic.WithModel("claude-sonnet-5-5"))
 ```
 
 ## Extended thinking
 
-Claude's extended-thinking models can spend extra tokens reasoning before answering. Enable it per call with the provider-neutral reasoning options — `llms.WithReasoning` for a token budget or effort, or `llms.WithAdaptiveReasoning` on the newest generations. The adapter resolves the correct wire shape (budget vs. adaptive) from the model, so a request is never sent in a form the model rejects:
+Claude's extended-thinking models can spend extra tokens reasoning before answering. Enable it per call with the provider-neutral reasoning options — `llms.WithReasoning` for a token budget or effort, or `llms.WithAdaptiveReasoning` on the newest generations. The adapter resolves the wire shape (budget vs. adaptive) from the model:
 
 ```go
 completion, err := llms.GenerateFromSinglePrompt(ctx, llm, prompt,

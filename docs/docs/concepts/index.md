@@ -30,7 +30,7 @@ The `Model` interface provides a unified way to interact with different LLM prov
 - **Request/Response**: Standard synchronous communication with LLMs
 - **Streaming**: Real-time response streaming for better user experience  
 - **Batch processing**: Efficient handling of multiple requests
-- **Rate limiting**: Built-in backoff and retry mechanisms
+- **Rate limiting**: A call refused for the rate limit returns an error and is not repeated, so backoff and retry are up to your code (see [Error handling](../how-to/configure-llm-providers.md#error-handling)). Only a client passed with `bedrock.WithClient` keeps the retries of its AWS configuration
 
 ## Memory and state management
 
@@ -38,7 +38,6 @@ The `Model` interface provides a unified way to interact with different LLM prov
 - **Buffer memory**: Stores complete conversation history
 - **Window memory**: Maintains sliding window of recent messages
 - **Token buffer**: Manages memory based on token count limits
-- **Summary memory**: Automatically summarizes older conversations
 
 ### State persistence
 - In-memory storage for development and testing

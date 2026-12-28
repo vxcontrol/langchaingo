@@ -27,7 +27,7 @@ func main() {
 		content,
 		llms.WithMaxTokens(1024),
 		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
-			fmt.Println(chunk.String())
+			fmt.Print(chunk.Content)
 			return nil
 		}),
 	); err != nil {

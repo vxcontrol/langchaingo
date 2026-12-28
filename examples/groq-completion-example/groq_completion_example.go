@@ -29,7 +29,7 @@ func main() {
 		llms.WithTemperature(0.8),
 		llms.WithMaxTokens(4096),
 		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
-			fmt.Println(chunk.String())
+			fmt.Print(chunk.Content)
 			return nil
 		}),
 	)
