@@ -21,8 +21,9 @@ func TestABudgetAboveTheAnswerLimitNeedsRealInterleaving(t *testing.T) {
 		model string
 		want  float64
 	}{
-		{"claude-haiku-4-5", 2048},
 		{"claude-opus-4-6", 2048},
+		{"claude-haiku-4-5", 1000},
+		{"claude-haiku-4-5-20251001", 1000},
 		{"claude-sonnet-4-5", 1000},
 		{"claude-opus-4-5", 1000},
 		{"claude-sonnet-4-6", 1000},
@@ -38,7 +39,7 @@ func TestABudgetAboveTheAnswerLimitNeedsRealInterleaving(t *testing.T) {
 	for _, model := range []string{"claude-opus-4", "claude-opus-4-0", "claude-sonnet-4-20250514", "anthropic.claude-opus-4-1-20250805-v1:0"} {
 		assert.True(t, reasoning.ClaudeInterleavesOnBudget(model), model)
 	}
-	for _, model := range []string{"claude-haiku-4-5", "claude-opus-4-6", "claude-opus-4-7", "claude-3-7-sonnet", "claude-mythos-preview"} {
+	for _, model := range []string{"claude-opus-4-6", "claude-opus-4-7", "claude-3-7-sonnet", "claude-mythos-preview"} {
 		assert.False(t, reasoning.ClaudeInterleavesOnBudget(model), model)
 	}
 }

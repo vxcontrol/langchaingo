@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,10 +23,7 @@ import (
 func newHTTPRRClient(t *testing.T, opts ...anthropic.Option) *anthropic.LLM {
 	t.Helper()
 
-	if apiKey := os.Getenv("ANTHROPIC_API_KEY"); apiKey == "" {
-		t.Skip("ANTHROPIC_API_KEY not set")
-		return nil
-	}
+	httprr.SkipIfNoCredentialsAndRecordingMissing(t, "ANTHROPIC_API_KEY")
 
 	rr := httprr.OpenForTest(t, http.DefaultTransport)
 	t.Cleanup(func() { rr.Close() })
@@ -34,6 +31,9 @@ func newHTTPRRClient(t *testing.T, opts ...anthropic.Option) *anthropic.LLM {
 	allOpts := append([]anthropic.Option{
 		anthropic.WithHTTPClient(rr.Client()),
 	}, opts...)
+	if rr.Replaying() {
+		allOpts = append(allOpts, anthropic.WithToken("test-api-key"))
+	}
 
 	llm, err := anthropic.New(allOpts...)
 	require.NoError(t, err)
@@ -727,6 +727,44 @@ func TestAnthropic_Opus5AdaptiveOnlyDefaultOnWire(t *testing.T) {
 	})
 }
 
+func TestAnthropic_Haiku55TakesAdaptiveThinkingAndADisableWithoutSampling(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a budget request goes out as adaptive thinking", func(t *testing.T) {
+		t.Parallel()
+		p, _ := captureMessagesRequestModel(t, "claude-haiku-5-5",
+			llms.WithReasoning(llms.ReasoningMedium, 0), llms.WithMaxTokens(4096))
+		th, _ := p["thinking"].(map[string]any)
+		assert.Equal(t, "adaptive", th["type"])
+		assert.NotContains(t, th, "budget_tokens")
+	})
+
+	t.Run("an explicit disable is sent", func(t *testing.T) {
+		t.Parallel()
+		p, _ := captureMessagesRequestModel(t, "claude-haiku-5-5",
+			llms.WithReasoningDisabled(), llms.WithMaxTokens(64))
+		th, _ := p["thinking"].(map[string]any)
+		assert.Equal(t, "disabled", th["type"])
+	})
+
+	t.Run("sampling never reaches the wire", func(t *testing.T) {
+		t.Parallel()
+		p, _ := captureMessagesRequestModel(t, "claude-haiku-5-5",
+			llms.WithTemperature(0.7), llms.WithTopP(0.9), llms.WithTopK(40), llms.WithMaxTokens(64))
+		assert.NotContains(t, p, "temperature")
+		assert.NotContains(t, p, "top_p")
+		assert.NotContains(t, p, "top_k")
+	})
+
+	t.Run("max reaches the wire", func(t *testing.T) {
+		t.Parallel()
+		p, _ := captureMessagesRequestModel(t, "claude-haiku-5-5",
+			llms.WithAdaptiveReasoning(llms.ReasoningMax), llms.WithMaxTokens(4096))
+		outputConfig, _ := p["output_config"].(map[string]any)
+		assert.Equal(t, "max", outputConfig["effort"])
+	})
+}
+
 // TestAnthropic_DefaultModelCapabilityResolution locks that a client created
 // without a model classifies against the package default (claude-sonnet-5,
 // adaptive-only and default-on) — the same model the request runs on — rather
@@ -787,28 +825,30 @@ func TestAnthropic_ReasoningDisabled(t *testing.T) {
 		assert.False(t, hasThinking, "off on a default-off model omits thinking")
 	})
 
-	t.Run("always-on model errors before sending", func(t *testing.T) {
-		t.Parallel()
-		called := false
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			called = true
-			w.WriteHeader(http.StatusOK)
-		}))
-		t.Cleanup(srv.Close)
+	for _, model := range []string{"claude-fable-5", "claude-opus-5-5"} {
+		t.Run("always-on model errors before sending: "+model, func(t *testing.T) {
+			t.Parallel()
+			called := false
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				called = true
+				w.WriteHeader(http.StatusOK)
+			}))
+			t.Cleanup(srv.Close)
 
-		llm, err := anthropic.New(
-			anthropic.WithToken("test-key"),
-			anthropic.WithBaseURL(srv.URL),
-			anthropic.WithModel("claude-fable-5"),
-		)
-		require.NoError(t, err)
+			llm, err := anthropic.New(
+				anthropic.WithToken("test-key"),
+				anthropic.WithBaseURL(srv.URL),
+				anthropic.WithModel(model),
+			)
+			require.NoError(t, err)
 
-		messages := []llms.MessageContent{{Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{llms.TextPart("hi")}}}
-		_, err = llm.GenerateContent(t.Context(), messages, llms.WithReasoningDisabled(), llms.WithMaxTokens(64))
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot be disabled")
-		assert.False(t, called, "must not reach the API when off is unsupported")
-	})
+			messages := []llms.MessageContent{{Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{llms.TextPart("hi")}}}
+			_, err = llm.GenerateContent(t.Context(), messages, llms.WithReasoningDisabled(), llms.WithMaxTokens(64))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "cannot be disabled")
+			assert.False(t, called, "must not reach the API when off is unsupported")
+		})
+	}
 }
 
 func TestAnthropic_AdaptiveThinkingRequest(t *testing.T) {
@@ -840,16 +880,18 @@ func TestAnthropic_AdaptiveThinkingRequest(t *testing.T) {
 		assert.False(t, hasTopP, "adaptive must omit top_p even when WithTopP is set")
 	})
 
-	t.Run("empty adaptive effort defaults to high", func(t *testing.T) {
+	t.Run("an adaptive call without an effort leaves the depth to the vendor", func(t *testing.T) {
 		t.Parallel()
 
-		payload, _ := captureMessagesRequest(t,
+		payload, _ := captureMessagesRequestModel(t, "claude-opus-5-5",
 			llms.WithAdaptiveReasoning(llms.ReasoningNone),
 			llms.WithMaxTokens(4096),
 		)
 
+		thinking, _ := payload["thinking"].(map[string]any)
+		assert.Equal(t, "adaptive", thinking["type"])
 		outputConfig, _ := payload["output_config"].(map[string]any)
-		assert.Equal(t, "high", outputConfig["effort"])
+		assert.NotContains(t, outputConfig, "effort")
 	})
 
 	t.Run("xhigh flows through where the generation takes it", func(t *testing.T) {
@@ -1123,23 +1165,32 @@ func TestAnthropic_AssistantPrefill(t *testing.T) {
 	t.Run("rejected on 4.6 and later without a round trip", func(t *testing.T) {
 		t.Parallel()
 
-		llm, hits := newLLM(t, "claude-opus-4-6")
-		_, err := llm.GenerateContent(t.Context(), prefilled)
+		systemAfter := append(slices.Clone(prefilled), llms.TextParts(llms.ChatMessageTypeSystem, "be brief"))
+		for _, model := range []string{
+			"claude-opus-4-6", "claude-haiku-5", "claude-sonnet-4-7", "claude-opus-latest", "claude-haiku-latest",
+		} {
+			for _, messages := range [][]llms.MessageContent{prefilled, systemAfter} {
+				llm, hits := newLLM(t, model)
+				_, err := llm.GenerateContent(t.Context(), messages)
 
-		var unsupported *anthropic.ErrAssistantPrefillUnsupported
-		require.ErrorAs(t, err, &unsupported)
-		require.Equal(t, "claude-opus-4-6", unsupported.Model)
-		require.Zero(t, hits.Load(), "the request must not be sent")
+				var unsupported *anthropic.ErrAssistantPrefillUnsupported
+				require.ErrorAs(t, err, &unsupported, "%s with %d messages", model, len(messages))
+				require.Equal(t, model, unsupported.Model)
+				require.Zero(t, hits.Load(), "%s: the request must not be sent", model)
+			}
+		}
 	})
 
 	t.Run("still allowed on the 4.5 generation", func(t *testing.T) {
 		t.Parallel()
 
-		llm, hits := newLLM(t, "claude-sonnet-4-5")
-		_, err := llm.GenerateContent(t.Context(), prefilled)
+		for _, model := range []string{"claude-sonnet-4-5", "claude-haiku-4-5"} {
+			llm, hits := newLLM(t, model)
+			_, err := llm.GenerateContent(t.Context(), prefilled)
 
-		require.NoError(t, err)
-		require.Equal(t, int32(1), hits.Load())
+			require.NoError(t, err, model)
+			require.Equal(t, int32(1), hits.Load(), model)
+		}
 	})
 
 	t.Run("a trailing user turn is untouched on 4.6 and later", func(t *testing.T) {
@@ -1218,6 +1269,19 @@ func TestAnthropic_ForcedToolChoiceWithBudgetThinking(t *testing.T) {
 		)
 
 		require.NoError(t, err)
+		require.Equal(t, int32(1), hits.Load())
+	})
+
+	t.Run("budget thinking with a forced choice and no tools goes out", func(t *testing.T) {
+		t.Parallel()
+
+		llm, hits := newLLM(t, "claude-sonnet-4-5")
+		_, err := llm.GenerateContent(t.Context(), messages,
+			llms.WithReasoning(llms.ReasoningMedium, 0),
+			llms.WithToolChoice(map[string]any{"type": "any"}),
+		)
+
+		require.NoError(t, err, "with no tools the choice never reaches the wire")
 		require.Equal(t, int32(1), hits.Load())
 	})
 
@@ -1370,14 +1434,14 @@ func TestUnversionedAliasRunsItsTiersMechanism(t *testing.T) {
 			"an adaptive-only model must not be sent temperature, got %v", payload)
 	})
 
-	t.Run("a budget tier alias keeps budget thinking", func(t *testing.T) {
+	t.Run("the haiku alias follows Haiku 5.5 to adaptive thinking", func(t *testing.T) {
 		t.Parallel()
 		payload, _ := captureMessagesRequestModel(t, "claude-haiku-latest",
 			llms.WithReasoning(llms.ReasoningHigh, 2048))
 
 		thinking, ok := payload["thinking"].(map[string]any)
 		require.True(t, ok, "thinking must reach the wire, got %v", payload)
-		require.Equal(t, "enabled", thinking["type"])
+		require.Equal(t, "adaptive", thinking["type"])
 	})
 }
 
@@ -1474,4 +1538,62 @@ func TestTheServedSpeedReachesTheCaller(t *testing.T) {
 
 	assert.Equal(t, "standard", resp.Choices[0].GenerationInfo["InferenceSpeed"],
 		"a model that quietly serves the standard speed must be visible to the caller")
+}
+
+func TestACallsBetaHeadersJoinTheClientsOwn(t *testing.T) {
+	t.Parallel()
+
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		got = r.Header.Get("Anthropic-Beta")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_test","type":"message","role":"assistant","model":"claude-opus-5",` +
+			`"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	llm, err := anthropic.New(anthropic.WithToken("test-key"), anthropic.WithBaseURL(srv.URL),
+		anthropic.WithModel("claude-opus-5"), anthropic.WithAnthropicBetaHeader("context-1m-2025-08-07"))
+	require.NoError(t, err)
+
+	_, err = llm.GenerateContent(context.Background(),
+		[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+		llms.WithInferenceSpeed("fast"), anthropic.WithBetaHeader("custom-2026-01-01"))
+	require.NoError(t, err)
+
+	assert.ElementsMatch(t,
+		[]string{"context-1m-2025-08-07", "fast-mode-2026-02-01", "custom-2026-01-01"}, strings.Split(got, ","),
+		"both options add a beta, so a call's betas must not erase the client's")
+}
+
+func TestTheBetaHeaderCarriesEachBetaOnce(t *testing.T) {
+	t.Parallel()
+
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		got = r.Header.Get("Anthropic-Beta")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_test","type":"message","role":"assistant","model":"claude-opus-5",` +
+			`"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	for name, tc := range map[string]struct {
+		client []anthropic.Option
+		want   string
+	}{
+		"no client beta":        {nil, "fast-mode-2026-02-01"},
+		"the same beta on both": {[]anthropic.Option{anthropic.WithAnthropicBetaHeader("fast-mode-2026-02-01")}, "fast-mode-2026-02-01"},
+	} {
+		llm, err := anthropic.New(append([]anthropic.Option{anthropic.WithToken("test-key"), anthropic.WithBaseURL(srv.URL),
+			anthropic.WithModel("claude-opus-5")}, tc.client...)...)
+		require.NoError(t, err)
+
+		_, err = llm.GenerateContent(context.Background(),
+			[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}, llms.WithInferenceSpeed("fast"))
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, got, name)
+	}
 }

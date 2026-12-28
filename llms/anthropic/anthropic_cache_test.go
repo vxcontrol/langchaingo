@@ -3,6 +3,7 @@ package anthropic_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,6 +74,13 @@ func TestAnthropicBetaHeaders(t *testing.T) {
 	expectedHeader := "prompt-caching-2024-07-31"
 	if len(headers) != 1 || headers[0] != expectedHeader {
 		t.Errorf("expected [%q], got %v", expectedHeader, headers)
+	}
+
+	opts = llms.CallOptions{}
+	anthropic.WithBetaHeader("mine")(&opts)
+	option(&opts)
+	if got, _ := opts.Metadata["anthropic:beta_headers"].([]string); !slices.Equal(got, []string{expectedHeader, "mine"}) {
+		t.Errorf("a header set before it is lost: %v", got)
 	}
 }
 
@@ -824,7 +832,7 @@ func TestAnthropic_IncrementalCaching(t *testing.T) {
 func runIncrementalCachingTest(t *testing.T, enableReasoning, enableStreaming bool) {
 	t.Helper()
 
-	llm := newHTTPRRClient(t, anthropic.WithModel("claude-sonnet-4-5"))
+	llm := newHTTPRRClient(t, anthropic.WithModel("claude-sonnet-5-5"))
 
 	// Use unique marker to prevent cache collision between test cases
 	marker := fmt.Sprintf("IncrCacheTest-r%v-s%v-v2 ", enableReasoning, enableStreaming)
