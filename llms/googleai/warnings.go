@@ -26,6 +26,13 @@ func reportGoogleAIOptions(warn *llms.Warnings, model string, opts llms.CallOpti
 	reportGoogleAIThinking(warn, model, opts, tc)
 }
 
+func askedDepth(cfg *llms.ReasoningConfig, maxTokens int, asTokens bool) string {
+	if asTokens {
+		return strconv.Itoa(cfg.Tokens) + " tokens"
+	}
+	return string(cfg.GetEffort(maxTokens))
+}
+
 func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOptions, tc *genai.ThinkingConfig) {
 	cfg := opts.Reasoning
 	if cfg == nil {
@@ -38,24 +45,28 @@ func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOpt
 	if cfg.ResolveMode() != llms.ReasoningOn {
 		return
 	}
-	if !reasoning.GeminiSupportsThinking(model) {
-		asked := string(cfg.GetEffort(opts.GetMaxTokens()))
-		if cfg.HasExplicitTokens() {
-			asked = strconv.Itoa(cfg.Tokens) + " tokens"
-		}
+	if tc == nil {
+		asked := askedDepth(cfg, opts.GetMaxTokens(), cfg.HasExplicitTokens())
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
 			Asked: asked, Reason: "this model does not think, so the door sends no thinking config",
 		})
 		return
 	}
+	if !reasoning.GeminiSupportsThinking(model) {
+		if cfg.Effort != "" || cfg.HasExplicitTokens() {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
+				Asked:  askedDepth(cfg, opts.GetMaxTokens(), cfg.HasExplicitTokens()),
+				Reason: "the API reports that the model thinks, but the door knows no thinking level or budget for it",
+			})
+		}
+		return
+	}
 
 	if reasoning.GeminiTogglesThinkingByLevel(model) {
 		sent := string(genai.ThinkingLevelHigh)
-		asked := string(cfg.GetEffort(opts.GetMaxTokens()))
-		if cfg.HasExplicitTokens() {
-			asked = strconv.Itoa(cfg.Tokens) + " tokens"
-		}
+		asked := askedDepth(cfg, opts.GetMaxTokens(), cfg.HasExplicitTokens())
 		if !strings.EqualFold(asked, sent) {
 			warn.Add(llms.Warning{
 				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
@@ -66,22 +77,63 @@ func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOpt
 		return
 	}
 
-	if tc != nil && tc.ThinkingLevel != "" {
-		asked := string(cfg.GetEffort(opts.GetMaxTokens()))
-		if cfg.Effort != "" && !strings.EqualFold(asked, string(tc.ThinkingLevel)) {
+	noBudget := reasoning.GeminiTakesNoThinkingBudget(model) && cfg.HasExplicitTokens()
+	if levels := reasoning.GeminiThinkingLevels(model); levels != nil && len(levels) == 0 && (noBudget || !cfg.HasExplicitTokens()) {
+		asked := askedDepth(cfg, opts.GetMaxTokens(), noBudget)
+		if cfg.Effort != "" || noBudget {
 			warn.Add(llms.Warning{
-				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
-				Asked: asked, Sent: string(tc.ThinkingLevel),
-				Reason: "the door sends only the thinking levels it records this model as accepting",
+				Kind: llms.WarningDrop, Option: "WithReasoning", Model: model, Asked: asked,
+				Reason: "the vendor documents no thinking level for this model, which thinks at its own depth",
 			})
 		}
 		return
 	}
 
-	if !cfg.HasExplicitTokens() || tc == nil || tc.ThinkingBudget == nil {
+	switch {
+	case tc.ThinkingLevel != "":
+		reportGoogleAILevel(warn, model, opts, string(tc.ThinkingLevel), noBudget)
+	case tc.ThinkingBudget != nil:
+		reportGoogleAIBudget(warn, model, cfg, int(*tc.ThinkingBudget))
+	}
+}
+
+func reportGoogleAILevel(warn *llms.Warnings, model string, opts llms.CallOptions, sent string, noBudget bool) {
+	cfg := opts.Reasoning
+	if noBudget && cfg.Effort != "" {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
+			Asked: strconv.Itoa(cfg.Tokens) + " tokens", Reason: "the model takes a thinking level, and the call names one beside the budget",
+		})
+		noBudget = false
+	}
+	asked := askedDepth(cfg, opts.GetMaxTokens(), noBudget)
+	if (cfg.Effort != "" || noBudget) && !strings.EqualFold(asked, sent) {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
+			Asked: asked, Sent: sent,
+			Reason: "the door sends only the thinking levels it records this model as accepting",
+		})
+	}
+}
+
+func reportGoogleAIBudget(warn *llms.Warnings, model string, cfg *llms.ReasoningConfig, sent int) {
+	if !cfg.HasExplicitTokens() {
+		if cfg.Effort != "" {
+			warn.Add(llms.Warning{
+				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
+				Asked: string(cfg.Effort), Sent: strconv.Itoa(sent) + " tokens",
+				Reason: "the door turns the effort into the thinking budget this model takes",
+			})
+		}
 		return
 	}
-	if sent := int(*tc.ThinkingBudget); sent != cfg.Tokens {
+	if cfg.Effort != "" {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model, Asked: string(cfg.Effort),
+			Reason: "the vendor takes a thinking level or a thinking budget in one request, and the call names a budget",
+		})
+	}
+	if sent != cfg.Tokens {
 		warn.Add(llms.Warning{
 			Kind: llms.WarningClamp, Option: "WithReasoning", Model: model,
 			Asked: strconv.Itoa(cfg.Tokens), Sent: strconv.Itoa(sent),
@@ -94,11 +146,7 @@ func reportGoogleAIDisableFloor(warn *llms.Warnings, model string, tc *genai.Thi
 	if tc == nil || tc.ThinkingLevel == "" || reasoning.GeminiTogglesThinkingByLevel(model) {
 		return
 	}
-	warn.Add(llms.Warning{
-		Kind: llms.WarningSubstitute, Option: "WithReasoningDisabled", Model: model,
-		Asked: "off", Sent: strings.ToLower(string(tc.ThinkingLevel)),
-		Reason: "this model has no off switch, only a lowest thinking level",
-	})
+	warn.AddOffFloor(model, strings.ToLower(string(tc.ThinkingLevel)))
 }
 
 const extraBodyUnread = "the door builds its request through a vendor SDK and has nowhere to merge them"

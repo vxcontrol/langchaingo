@@ -40,7 +40,7 @@ func TestDownloadImageData_Integration(t *testing.T) {
 	}()
 
 	// Test downloading a PNG image
-	imageType, data, err := DownloadImageData("https://placehold.co/150x150/FF0000/FFFFFF.png?text=Test")
+	imageType, data, err := DownloadImageData(t.Context(), "https://placehold.co/150x150/FF0000/FFFFFF.png?text=Test")
 	require.NoError(t, err)
 	require.Equal(t, "png", imageType)
 	require.NotEmpty(t, data)
@@ -59,7 +59,7 @@ func TestDownloadImageData_JPEG(t *testing.T) {
 	}()
 
 	// Test downloading a JPEG image
-	imageType, data, err := DownloadImageData("https://placehold.co/150.jpg")
+	imageType, data, err := DownloadImageData(t.Context(), "https://placehold.co/150.jpg")
 	require.NoError(t, err)
 	require.Equal(t, "jpeg", imageType)
 	require.NotEmpty(t, data)
@@ -68,7 +68,7 @@ func TestDownloadImageData_JPEG(t *testing.T) {
 func TestDownloadImageData_InvalidURL_Integration(t *testing.T) {
 	// A URL without a scheme is rejected by the transport before any
 	// connection is made, so this needs no recording.
-	_, _, err := DownloadImageData("not-a-valid-url")
+	_, _, err := DownloadImageData(t.Context(), "not-a-valid-url")
 	require.ErrorContains(t, err, "unsupported protocol scheme")
 }
 
@@ -84,11 +84,8 @@ func TestDownloadImageData_NotFound(t *testing.T) {
 		httputil.DefaultClient = oldClient
 	}()
 
-	// Test with a 404 response that carries an HTML error page
-	imageType, data, err := DownloadImageData("https://httpbin.org/image/missing")
-	require.NoError(t, err)               // The function doesn't check status codes
-	require.NotEqual(t, "png", imageType) // Likely to be "html" or similar
-	require.NotEmpty(t, data)
+	_, _, err := DownloadImageData(t.Context(), "https://httpbin.org/image/missing")
+	require.ErrorContains(t, err, "failed to fetch image from url: 404 Not Found")
 }
 
 func TestDownloadImageData_InvalidMimeType(t *testing.T) {
@@ -103,9 +100,6 @@ func TestDownloadImageData_InvalidMimeType(t *testing.T) {
 		httputil.DefaultClient = oldClient
 	}()
 
-	// Test with text content (which should return text/plain or text/html)
-	imageType, data, err := DownloadImageData("https://httpbin.org/robots.txt")
-	require.NoError(t, err)
-	require.Equal(t, "plain", imageType) // text/plain -> plain
-	require.NotEmpty(t, data)
+	_, _, err := DownloadImageData(t.Context(), "https://httpbin.org/robots.txt")
+	require.ErrorContains(t, err, `url does not point to an image: content type "text/plain"`)
 }

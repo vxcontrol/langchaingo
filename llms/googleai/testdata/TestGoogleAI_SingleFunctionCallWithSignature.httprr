@@ -1,27 +1,30 @@
 httprr trace v1
-1056 1595
+1047 1859
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 730
+Content-Length: 721
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"Use the multiply function to calculate 7 times 9"}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Multiply two numbers together","name":"multiply","parameters":{"properties":{"a":{"description":"First number","type":"NUMBER"},"b":{"description":"Second number","type":"NUMBER"}},"required":["a","b"],"type":"OBJECT"}}]}]}HTTP/2.0 200 OK
-Content-Length: 1182
+{"contents":[{"parts":[{"text":"Use the multiply function to calculate 7 times 9"}],"role":"user"}],"generationConfig":{"maxOutputTokens":1024},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Multiply two numbers together","name":"multiply","parametersJsonSchema":{"properties":{"a":{"description":"First number","type":"number"},"b":{"description":"Second number","type":"number"}},"required":["a","b"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1274
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Tue, 04 Aug 2026 09:53:54 GMT
-Server: scaffolding on HTTPServer2
-Server-Timing: gfet4t7; dur=1031
-Vary: Origin
-Vary: X-Origin
-Vary: Referer
+Date: Sat, 19 Dec 2026 09:49:35 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=786
+Strict-Transport-Security: max-age=31536000
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
 X-Frame-Options: SAMEORIGIN
 X-Gemini-Service-Tier: standard
 X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
 
 {
   "candidates": [
@@ -35,9 +38,9 @@ X-Xss-Protection: 0
                 "a": 7,
                 "b": 9
               },
-              "id": "n5u72jdq"
+              "id": "call_6605291274917651645"
             },
-            "thoughtSignature": "EvQBCvEBARFNMg+DspE09ruHIitzO7Rtj6iul3YH7KKQoEXyKfo7w8/KtUpPI1e21bLS4HXmejeLtRoHIXVdbNMws/7g0dM288dfRw9VeGqygB+ecVeBqKBvsS/V0TgoCDLQKN4jWA5VEY7g/04IpcwfaT9FX/knJtSwWzWI+ybxZ9HcdbeyrHGa2J8UVhdaWMPC0bN1+7xnlfFPv6YYN0eQpbZInobATWoCHDuPt5xcv/cXZZtckE99zJAf+RTvSr1sSJbFwQ6/t3MBNKyZQ48AZOarHbqcx9iw+wBWWrptT2o6/d/8Klx6KWBaYwK+TmVmDNEWdg=="
+            "thoughtSignature": "Eq0CCqoCAVjVB3sEiSaovHWntrBh6oH0B0qTPDx0D/SWjVBUOM3vyQoGHPcIF4qU3FcgmZUQdvVVuPxkhKzwhjfwYenaHyziq/YsPr86InjflPmwFRHKhC/lAonDNm7miNUSi+SB1+dTaghmP+oWaxLN3V1HZDgmSIxd78cD2j+2ZeV4RFhOO5N4YNPweUw2IZpbV2jHTGXlDZ7pdm8KWoEorahB5gWcq13e1+Tpxd9XRfBHC0xk2dtkJwg6CUaSA7Nc13DM2wMTIJtOAfukxUyur1W9y50MDjXn6Zw7lyHYOAsfYPRxIamwiFnmNxVao1nTUj3UIfnvwloqJJQ6nLspN8vBVosWQe86ytOp5yh5ceWpYdkAzbmWzjHHSVIhTgC9IShIvYC2SNJzYc3efg=="
           }
         ],
         "role": "model"
@@ -50,42 +53,45 @@ X-Xss-Protection: 0
   "usageMetadata": {
     "promptTokenCount": 77,
     "candidatesTokenCount": 16,
-    "totalTokenCount": 152,
+    "totalTokenCount": 132,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
         "tokenCount": 77
       }
     ],
-    "thoughtsTokenCount": 59,
+    "thoughtsTokenCount": 39,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3-flash-preview",
-  "responseId": "sbZxas7nCYX7vdIPwL6goQ4"
+  "responseId": "LlMma9q1O4PDvdIP3obymQ4"
 }
-1350 1248
+1439 1535
 POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent HTTP/1.1
 Host: generativelanguage.googleapis.com
 User-Agent: langchaingo-httprr
-Content-Length: 1023
+Content-Length: 1112
 Content-Type: application/json
 X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
 X-Goog-Api-Key: test-api-key
 
-{"contents":[{"parts":[{"text":"Use the multiply function to calculate 7 times 9"}],"role":"user"},{"parts":[{"functionCall":{"args":{"a":7,"b":9},"id":"n5u72jdq","name":"multiply"},"thoughtSignature":"EvQBCvEBARFNMg+DspE09ruHIitzO7Rtj6iul3YH7KKQoEXyKfo7w8/KtUpPI1e21bLS4HXmejeLtRoHIXVdbNMws/7g0dM288dfRw9VeGqygB+ecVeBqKBvsS/V0TgoCDLQKN4jWA5VEY7g/04IpcwfaT9FX/knJtSwWzWI+ybxZ9HcdbeyrHGa2J8UVhdaWMPC0bN1+7xnlfFPv6YYN0eQpbZInobATWoCHDuPt5xcv/cXZZtckE99zJAf+RTvSr1sSJbFwQ6/t3MBNKyZQ48AZOarHbqcx9iw+wBWWrptT2o6/d/8Klx6KWBaYwK+TmVmDNEWdg=="}],"role":"model"},{"parts":[{"functionResponse":{"id":"n5u72jdq","name":"multiply","response":{"response":"63"}}}],"role":"user"}],"generationConfig":{"candidateCount":1,"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
-Content-Length: 837
+{"contents":[{"parts":[{"text":"Use the multiply function to calculate 7 times 9"}],"role":"user"},{"parts":[{"functionCall":{"args":{"a":7,"b":9},"id":"call_6605291274917651645","name":"multiply"},"thoughtSignature":"Eq0CCqoCAVjVB3sEiSaovHWntrBh6oH0B0qTPDx0D/SWjVBUOM3vyQoGHPcIF4qU3FcgmZUQdvVVuPxkhKzwhjfwYenaHyziq/YsPr86InjflPmwFRHKhC/lAonDNm7miNUSi+SB1+dTaghmP+oWaxLN3V1HZDgmSIxd78cD2j+2ZeV4RFhOO5N4YNPweUw2IZpbV2jHTGXlDZ7pdm8KWoEorahB5gWcq13e1+Tpxd9XRfBHC0xk2dtkJwg6CUaSA7Nc13DM2wMTIJtOAfukxUyur1W9y50MDjXn6Zw7lyHYOAsfYPRxIamwiFnmNxVao1nTUj3UIfnvwloqJJQ6nLspN8vBVosWQe86ytOp5yh5ceWpYdkAzbmWzjHHSVIhTgC9IShIvYC2SNJzYc3efg=="}],"role":"model"},{"parts":[{"functionResponse":{"id":"call_6605291274917651645","name":"multiply","response":{"response":"63"}}}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
+Content-Length: 951
 Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
 Content-Type: application/json; charset=UTF-8
-Date: Tue, 04 Aug 2026 09:53:56 GMT
-Server: scaffolding on HTTPServer2
-Server-Timing: gfet4t7; dur=895
-Vary: Origin
-Vary: X-Origin
-Vary: Referer
+Date: Sat, 19 Dec 2026 09:49:37 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=808
+Strict-Transport-Security: max-age=31536000
+Vary: Origin, X-Origin, Referer, Accept-Encoding
 X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
 X-Frame-Options: SAMEORIGIN
 X-Gemini-Service-Tier: standard
 X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
 
 {
   "candidates": [
@@ -94,7 +100,7 @@ X-Xss-Protection: 0
         "parts": [
           {
             "text": "7 times 9 is 63.",
-            "thoughtSignature": "EpUBCpIBARFNMg/PzoIAosIygeTzoXuHN+zT31drCpHa2EhrfyUpQS/FuJX7tSIRiq3oYuOokD4RQOeqrNZ20vMmrniVQSXPkcqJCBvKoWAVabCfTb6v8io9tsY0nh/Wc7thvY+c8zz7b5Mp48v6fd1JiQvMpWl/PR1Bu8qLL7sKhBwV1kONu9kfG8EwIyga7eXGa31u6gQ="
+            "thoughtSignature": "EusBCugBAVjVB3sAibIt09C89teCIkMkDGvnRtWLlcSFSsuGh7hU+bMa12/28FFUygZxd9sMK1pH9A0RDdG0niEQNrV8Pdz8E6oJXK0YZXC1V8yGVbqt/oEF5E/JanDyyNJvWKXqCztWVytUQFebflQQy14Stup7aNX7NsrrLE2LG1izYUvyc+gHCP6WmJNCbrFR8r6pKauA3cD9p8Dt9LhpiQlBIW7lWcDxYkKJ2EpYSp6zuIL+fAJ25inhL/t/VkKHw59zgKiB7ynHIoX/1kEpnTHzax9CvWcctX9qVART+htoFR6AttPo9kCXfg=="
           }
         ],
         "role": "model"
@@ -104,18 +110,18 @@ X-Xss-Protection: 0
     }
   ],
   "usageMetadata": {
-    "promptTokenCount": 100,
+    "promptTokenCount": 80,
     "candidatesTokenCount": 9,
-    "totalTokenCount": 134,
+    "totalTokenCount": 106,
     "promptTokensDetails": [
       {
         "modality": "TEXT",
-        "tokenCount": 100
+        "tokenCount": 80
       }
     ],
-    "thoughtsTokenCount": 25,
+    "thoughtsTokenCount": 17,
     "serviceTier": "standard"
   },
   "modelVersion": "gemini-3-flash-preview",
-  "responseId": "s7ZxaqKwD7ayxN8PysrSgA4"
+  "responseId": "MFMma9DcPMHrkdUPle_08As"
 }

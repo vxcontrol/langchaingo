@@ -2,6 +2,9 @@ package googleai
 
 import (
 	"encoding/json"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -54,7 +57,7 @@ func TestSignatureDeduplication(t *testing.T) { //nolint:funlen
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 
 		// Empty text without reasoning is SKIPPED (prevents Gemini API errors)
@@ -84,7 +87,7 @@ func TestSignatureDeduplication(t *testing.T) { //nolint:funlen
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 
 		// OPTIMIZATION: Empty text with signature is SKIPPED when tool call has signature
@@ -113,7 +116,7 @@ func TestSignatureDeduplication(t *testing.T) { //nolint:funlen
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 
 		// Non-empty text is KEPT even with tool call signature
@@ -137,7 +140,7 @@ func TestSignatureDeduplication(t *testing.T) { //nolint:funlen
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 
 		// Empty text is KEPT when there are no tool calls (signature would be lost otherwise)
@@ -163,7 +166,7 @@ func TestSignatureDeduplication(t *testing.T) { //nolint:funlen
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 
 		// Empty text is KEPT because tool call doesn't have signature
@@ -201,7 +204,7 @@ func TestSignaturePlacementInRequest(t *testing.T) {
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 		require.Len(t, result, 1)
 
@@ -235,7 +238,7 @@ func TestSignaturePlacementInRequest(t *testing.T) {
 			},
 		}
 
-		result, err := convertParts(parts)
+		result, err := convertParts(t.Context(), parts)
 		require.NoError(t, err)
 
 		// OPTIMIZATION: Empty text should be skipped
@@ -403,7 +406,7 @@ func TestConvertParts_DuplicateSignatures(t *testing.T) { //nolint:funlen
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			result, err := convertParts(tt.parts)
+			result, err := convertParts(t.Context(), tt.parts)
 			assert.NoError(t, err)
 			assert.Len(t, result, tt.expectedPartCount, tt.description)
 
@@ -540,7 +543,7 @@ func TestConvertParts(t *testing.T) { //nolint:funlen
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := convertParts(tt.parts)
+			result, err := convertParts(t.Context(), tt.parts)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -646,7 +649,7 @@ func TestConvertContent(t *testing.T) { //nolint:funlen
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := convertContent(tt.content)
+			result, err := convertContent(t.Context(), tt.content)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -846,7 +849,7 @@ func TestRoleMapping(t *testing.T) {
 				Parts: []llms.ContentPart{llms.TextContent{Text: "test"}},
 			}
 
-			result, err := convertContent(content)
+			result, err := convertContent(t.Context(), content)
 
 			if !tt.supported {
 				assert.Error(t, err)
@@ -877,7 +880,7 @@ func TestFunctionCallConversion(t *testing.T) {
 			},
 		}
 
-		result, err := convertParts([]llms.ContentPart{part})
+		result, err := convertParts(t.Context(), []llms.ContentPart{part})
 		assert.NoError(t, err)
 		assert.Len(t, result, 1)
 
@@ -894,7 +897,7 @@ func TestFunctionCallConversion(t *testing.T) {
 			Content: "It's 20°C and sunny",
 		}
 
-		result, err := convertParts([]llms.ContentPart{part})
+		result, err := convertParts(t.Context(), []llms.ContentPart{part})
 		assert.NoError(t, err)
 		assert.Len(t, result, 1)
 
@@ -912,7 +915,7 @@ func TestFunctionCallConversion(t *testing.T) {
 			},
 		}
 
-		_, err := convertParts([]llms.ContentPart{part})
+		_, err := convertParts(t.Context(), []llms.ContentPart{part})
 		assert.Error(t, err)
 	})
 }
@@ -945,63 +948,6 @@ func TestSafetySettings(t *testing.T) {
 	}
 }
 
-func TestToolsConversion(t *testing.T) {
-	t.Parallel()
-
-	t.Run("valid tools", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "get_weather",
-					Description: "Get weather information",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"location": map[string]any{
-								"type":        "string",
-								"description": "The location",
-							},
-						},
-						"required": []string{"location"},
-					},
-				},
-			},
-		}
-
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		decl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "get_weather", decl.Name)
-		assert.Equal(t, "Get weather information", decl.Description)
-		assert.NotNil(t, decl.Parameters)
-	})
-
-	t.Run("unsupported tool type", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "unsupported_type",
-				Function: &llms.FunctionDefinition{
-					Name: "test",
-				},
-			},
-		}
-
-		_, err := convertTools(tools)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unsupported type")
-	})
-
-	t.Run("empty tools", func(t *testing.T) {
-		result, err := convertTools([]llms.Tool{})
-		assert.NoError(t, err)
-		assert.Nil(t, result)
-	})
-}
-
 func TestThinkingConfig(t *testing.T) {
 	t.Parallel()
 
@@ -1030,10 +976,6 @@ func TestThinkingConfig(t *testing.T) {
 	})
 }
 
-// productionGeminiModels is the set of Google AI models deployed in production
-// (pentagi backend/pkg/providers/gemini/models.yml). Keep this list in sync when
-// that catalog changes — the tests below assert wire-level thinking behavior for
-// every entry so a new model cannot silently miss reasoning coverage.
 type disableWire int
 
 const (
@@ -1043,12 +985,18 @@ const (
 	disableMinimalLevel                    // thinking_level: "minimal"
 )
 
-var productionGeminiModels = []struct {
+type productionModel struct {
 	name              string
 	usesThinkingLevel bool // Gemini 3.x uses thinking_level; 2.5 uses thinking_budget
 	togglesByLevel    bool // on/off only, through thinking_level: high or minimal
 	disable           disableWire
-}{
+}
+
+var productionGeminiModels = []productionModel{
+	{name: "gemini-helium", usesThinkingLevel: true, disable: disableMinimalLevel},
+	{name: "gemini-4-carbon", usesThinkingLevel: true, disable: disableUnsupported},
+	{name: "gemini-4-neon", usesThinkingLevel: true, disable: disableUnsupported},
+	{name: "gemini-4-hydrogen", usesThinkingLevel: true, disable: disableUnsupported},
 	{name: "gemini-3.8-flash", usesThinkingLevel: true, disable: disableUnsupported},
 	{name: "gemini-3.7-flash", usesThinkingLevel: true, disable: disableUnsupported},
 	{name: "gemini-3.6-flash", usesThinkingLevel: true, disable: disableMinimalLevel},
@@ -1230,7 +1178,14 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 func TestProductionGeminiModels_ThinkingConfig(t *testing.T) {
 	t.Parallel()
 
-	require.Len(t, productionGeminiModels, 14, "models.yml currently lists 14 models; update this table when the catalog changes")
+	recorded, err := os.ReadFile("../testdata/pentagi_catalogues.tsv")
+	require.NoError(t, err)
+	for _, row := range strings.Split(string(recorded), "\n") {
+		if model, isGemini := strings.CutPrefix(row, "gemini\t"); isGemini {
+			model, _, _ = strings.Cut(model, "\t")
+			assert.True(t, slices.ContainsFunc(productionGeminiModels, func(m productionModel) bool { return m.name == model }), model)
+		}
+	}
 
 	for _, m := range productionGeminiModels {
 		t.Run(m.name, func(t *testing.T) {

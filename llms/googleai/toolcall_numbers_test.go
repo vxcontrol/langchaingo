@@ -12,7 +12,7 @@ import (
 func TestToolCallArgumentsKeepIntegersWiderThanFloat64(t *testing.T) {
 	t.Parallel()
 
-	parts, err := convertParts([]llms.ContentPart{llms.ToolCall{
+	parts, err := convertParts(t.Context(), []llms.ContentPart{llms.ToolCall{
 		ID:   "call_1",
 		Type: "function",
 		FunctionCall: &llms.FunctionCall{
