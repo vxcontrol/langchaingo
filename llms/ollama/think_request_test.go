@@ -30,6 +30,11 @@ func captureChatRequestFor(t *testing.T, model string, opts ...llms.CallOption) 
 
 func sendChatRequest(t *testing.T, model string, opts ...llms.CallOption) ([]byte, error) {
 	t.Helper()
+	return sendChatRequestWithClient(t, model, nil, opts...)
+}
+
+func sendChatRequestWithClient(t *testing.T, model string, client []Option, opts ...llms.CallOption) ([]byte, error) {
+	t.Helper()
 
 	var body []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +45,7 @@ func sendChatRequest(t *testing.T, model string, opts ...llms.CallOption) ([]byt
 	}))
 	t.Cleanup(srv.Close)
 
-	llm, err := New(WithServerURL(srv.URL), WithModel(model))
+	llm, err := New(append([]Option{WithServerURL(srv.URL), WithModel(model)}, client...)...)
 	require.NoError(t, err)
 
 	_, err = llm.GenerateContent(t.Context(),
@@ -96,14 +101,14 @@ func TestGPTOSSNeverGetsAThinkValueItIgnores(t *testing.T) {
 	}
 }
 
-func TestDisablingThinkingOnGPTOSSIsRefusedBeforeTheRequest(t *testing.T) {
+func TestDisablingThinkingOnGPTOSSSendsFalseAndReportsItsLowestLevel(t *testing.T) {
 	t.Parallel()
 
-	body, err := sendChatRequest(t, "gpt-oss:120b", llms.WithReasoningDisabled())
-
-	var offErr *reasoning.ErrReasoningOffUnsupported
-	require.ErrorAs(t, err, &offErr)
-	require.Empty(t, body, "the request must not reach the server")
+	for _, model := range []string{"gpt-oss", "gpt-oss:120b", "library/gpt-oss:20b"} {
+		require.Equal(t, false, captureChatRequestFor(t, model, llms.WithReasoningDisabled())["think"], model)
+		require.Equal(t, []llms.Warning{lowestLevelForOff(model)},
+			generateForWarningsOn(t, model, llms.WithReasoningDisabled()).Warnings, model)
+	}
 }
 
 func TestAnEffortGPTOSSCannotTakeIsReported(t *testing.T) {

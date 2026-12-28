@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 type embeddingPayload struct {
@@ -28,17 +31,21 @@ func (c *Client) createEmbedding(ctx context.Context, model, task string, payloa
 	if err != nil {
 		return nil, fmt.Errorf("marshal payload: %w", err)
 	}
-	url := fmt.Sprintf("%s/%s/models/%s/pipeline/%s", c.url, c.embeddingProvider(), model, task)
+	base := strings.TrimRight(c.url, "/")
+	if provider := "/" + c.embeddingProvider(); !strings.HasSuffix(base, provider) {
+		base += provider
+	}
+	url := fmt.Sprintf("%s/models/%s/pipeline/%s", base, model, task)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payloadBytes))
 	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
+		return nil, fmt.Errorf("create request: %w", vendorerr.Unsent(err))
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
 
 	r, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 	defer r.Body.Close()
 
@@ -47,7 +54,7 @@ func (c *Client) createEmbedding(ctx context.Context, model, task string, payloa
 		if r.Body != nil {
 			body, _ = io.ReadAll(r.Body)
 		}
-		msg := fmt.Sprintf("API returned unexpected status code: %d for URL: %s", r.StatusCode, url)
+		msg := fmt.Sprintf("API returned unexpected status code: %d for %s", r.StatusCode, vendorerr.Called(r))
 		if len(body) > 0 {
 			msg = fmt.Sprintf("%s, body: %s", msg, string(body))
 		}

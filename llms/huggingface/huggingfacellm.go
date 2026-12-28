@@ -55,6 +55,7 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 		opt(opts)
 	}
 
+	messages = llms.WithoutCacheMarkers(messages)
 	if len(messages) == 0 || len(messages[0].Parts) == 0 {
 		return nil, ErrEmptyMessages
 	}
@@ -76,7 +77,7 @@ func (o *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 		Effort:      reasoningEffort(opts),
 	})
 	if err != nil {
-		return nil, err
+		return nil, warn.Explain(err)
 	}
 
 	resp = &llms.ContentResponse{

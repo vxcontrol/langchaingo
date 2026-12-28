@@ -127,7 +127,7 @@ func placementCases() []placementCase {
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{"city": map[string]any{"type": "string"}}},
 	}}
 	toolCall := llms.ToolCall{
-		ID: makeToolCallID(0, "get_weather"), Type: "function",
+		ID: "call_0", Type: "function",
 		FunctionCall: &llms.FunctionCall{Name: "get_weather", Arguments: `{"city":"Paris"}`},
 	}
 

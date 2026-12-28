@@ -12,15 +12,14 @@ import (
 func TestToolCallArgumentsKeepIntegersWiderThanFloat64(t *testing.T) {
 	t.Parallel()
 
-	o := &LLM{}
-	converted, err := o.convertToolCall(llms.ToolCall{
+	converted, err := convertToolCall(llms.ToolCall{
 		ID:   "1",
 		Type: "function",
 		FunctionCall: &llms.FunctionCall{
 			Name:      "charge",
 			Arguments: `{"account":9007199254740993,"cents":12345678901234567}`,
 		},
-	})
+	}, 0)
 	require.NoError(t, err)
 
 	account, ok := converted.Function.Arguments.Get("account")
@@ -35,12 +34,11 @@ func TestToolCallArgumentsKeepIntegersWiderThanFloat64(t *testing.T) {
 func TestToolCallArgumentsKeepTheOrderTheModelSent(t *testing.T) {
 	t.Parallel()
 
-	o := &LLM{}
-	converted, err := o.convertToolCall(llms.ToolCall{
+	converted, err := convertToolCall(llms.ToolCall{
 		ID:           "1",
 		Type:         "function",
 		FunctionCall: &llms.FunctionCall{Name: "f", Arguments: `{"zebra":1,"alpha":2,"middle":3}`},
-	})
+	}, 0)
 	require.NoError(t, err)
 
 	var keys []string

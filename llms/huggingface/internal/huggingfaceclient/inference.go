@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 var (
@@ -56,14 +58,14 @@ func (c *Client) runChatCompletions(ctx context.Context, payload *chatCompletion
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.chatCompletionsURL(), bytes.NewReader(payloadBytes))
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
 
 	r, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 	defer r.Body.Close()
 

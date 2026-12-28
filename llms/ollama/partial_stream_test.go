@@ -169,12 +169,83 @@ func TestAStreamThatEndsBeforeItsFinalFrameKeepsItsText(t *testing.T) {
 		assert.Equal(t, "Paris", out)
 	})
 
-	t.Run("nothing at all is still an empty answer", func(t *testing.T) {
+	t.Run("nothing at all is no answer", func(t *testing.T) {
 		t.Parallel()
 
 		resp, err := cutServer(t).GenerateContent(t.Context(), human, ignore)
-		require.NoError(t, err)
-		require.NotNil(t, resp)
-		assert.Empty(t, resp.Choices[0].Content)
+		require.ErrorIs(t, err, llms.ErrIncompleteStream)
+		assert.Nil(t, resp)
 	})
+}
+
+func TestTextTheCallbackHeardIsInTheAnswer(t *testing.T) {
+	t.Parallel()
+
+	gaveUp := errors.New("consumer gave up")
+	for name, tc := range map[string]struct {
+		body, want string
+		err        error
+	}{
+		"a callback that gives up":     {cutFrame("sixty ") + "\n" + cutFrame("rooms") + "\n", "sixty rooms", gaveUp},
+		"a stream closed inside a tag": {cutFrame("sixty <") + "\n", "sixty <", nil},
+		"a stream closed after a tag":  {cutFrame("sixty <think> rooms") + "\n", "sixty <think> rooms", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(srv.Close)
+			llm, err := New(WithServerURL(srv.URL), WithModel("llama3"))
+			require.NoError(t, err)
+
+			var heard string
+			resp, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "how many rooms are free?")},
+				llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+					heard += chunk.Content
+					if heard == "sixty rooms" {
+						return gaveUp
+					}
+					return nil
+				}))
+
+			require.ErrorIs(t, err, tc.err)
+			assert.Equal(t, tc.want, heard)
+			assert.Equal(t, tc.want, resp.Choices[0].Content)
+		})
+	}
+}
+
+func TestTheCallbackHearsAnAnswerThatEndsInATag(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]string{"begun": "<t", "whole and never closed": "<think> are blue"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.Header().Set("Content-Type", "application/x-ndjson")
+				_, _ = io.WriteString(w, `{"model":"llama3","message":{"role":"assistant","content":"free rooms "},"done":false}`+"\n"+
+					`{"model":"llama3","message":{"role":"assistant","content":"`+end+`"},"done":true,"done_reason":"stop"}`+"\n")
+			}))
+			t.Cleanup(srv.Close)
+
+			llm, err := New(WithServerURL(srv.URL), WithModel("llama3"))
+			require.NoError(t, err)
+
+			var heard strings.Builder
+			resp, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "compare the free rooms with ten")},
+				llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+					heard.WriteString(chunk.Content)
+					return nil
+				}))
+			require.NoError(t, err)
+			assert.Equal(t, "free rooms "+end, resp.Choices[0].Content)
+			assert.Equal(t, resp.Choices[0].Content, heard.String())
+		})
+	}
 }
