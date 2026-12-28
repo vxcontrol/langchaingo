@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/vxcontrol/langchaingo/embeddings"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 var _ embeddings.Embedder = &VoyageAI{}
@@ -96,7 +97,7 @@ type embedQueryRequest struct {
 func (v *VoyageAI) EmbedQuery(ctx context.Context, text string) ([]float32, error) {
 	req := embedQueryRequest{
 		Model:     v.Model,
-		Input:     text,
+		Input:     embeddings.MaybeRemoveNewLines([]string{text}, v.StripNewLines)[0],
 		InputType: "query",
 	}
 	resp, err := v.request(ctx, "/embeddings", req)
@@ -128,13 +129,17 @@ func (v *VoyageAI) request(ctx context.Context, path string, body any) (*http.Re
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, v.baseURL+path, bytes.NewBuffer(reqBody))
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 
 	httpReq.Header.Set("Authorization", "Bearer "+v.token)
 	httpReq.Header.Set("Content-Type", "application/json")
 
-	return v.client.Do(httpReq)
+	resp, err := v.client.Do(httpReq)
+	if err != nil {
+		return nil, vendorerr.Unsent(err)
+	}
+	return resp, nil
 }
 
 func (v *VoyageAI) decodeError(resp *http.Response) error {

@@ -98,15 +98,19 @@ func MaybeRemoveNewLines(texts []string, removeNewLines bool) []string {
 		return texts
 	}
 
-	for i := 0; i < len(texts); i++ {
-		texts[i] = strings.ReplaceAll(texts[i], "\n", " ")
+	joined := make([]string, len(texts))
+	for i, text := range texts {
+		joined[i] = strings.ReplaceAll(text, "\n", " ")
 	}
 
-	return texts
+	return joined
 }
 
-// BatchTexts splits strings by the length batchSize.
+// BatchTexts splits strings by the length batchSize; a size below one asks for no split.
 func BatchTexts(texts []string, batchSize int) [][]string {
+	if batchSize < 1 {
+		batchSize = max(len(texts), 1)
+	}
 	batchedTexts := make([][]string, 0, len(texts)/batchSize+1)
 
 	for i := 0; i < len(texts); i += batchSize {

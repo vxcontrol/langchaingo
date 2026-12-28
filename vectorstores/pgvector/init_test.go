@@ -40,7 +40,10 @@ func (tx *scriptedTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row 
 	if tx.fails(sql) {
 		return scriptedRow{err: tx.failWith}
 	}
-	return scriptedRow{}
+	if strings.Contains(sql, "pg_class") {
+		return scriptedRow{text: "langchain_pg_embedding"}
+	}
+	return scriptedRow{text: uuid.NewString()}
 }
 
 func (tx *scriptedTx) Commit(context.Context) error {
@@ -54,14 +57,17 @@ func (tx *scriptedTx) Rollback(ctx context.Context) error {
 	return nil
 }
 
-type scriptedRow struct{ err error }
+type scriptedRow struct {
+	err  error
+	text string
+}
 
 func (r scriptedRow) Scan(dest ...any) error {
 	if r.err != nil {
 		return r.err
 	}
-	if id, ok := dest[0].(*string); ok {
-		*id = uuid.NewString()
+	if text, ok := dest[0].(*string); ok {
+		*text = r.text
 	}
 	return nil
 }
@@ -96,9 +102,10 @@ func TestInitRollsBackWhenAnyStepFails(t *testing.T) {
 		"CREATE EXTENSION",
 		"CREATE TABLE IF NOT EXISTS langchain_pg_collection",
 		"CREATE TABLE IF NOT EXISTS langchain_pg_embedding",
-		"CREATE INDEX IF NOT EXISTS langchain_pg_embedding_collection_id",
-		"CREATE INDEX IF NOT EXISTS langchain_pg_embedding_embedding_hnsw",
-		"CREATE INDEX IF NOT EXISTS langchain_pg_embedding_meta_flow_id",
+		"SELECT relname FROM pg_class",
+		`CREATE INDEX IF NOT EXISTS "langchain_pg_embedding_collection_id"`,
+		`CREATE INDEX IF NOT EXISTS "langchain_pg_embedding_embedding_hnsw"`,
+		`CREATE INDEX IF NOT EXISTS "langchain_pg_embedding_meta_flow_id`,
 		"ANALYZE",
 		"DELETE FROM langchain_pg_collection",
 		"INSERT INTO langchain_pg_collection",
@@ -198,7 +205,7 @@ func TestFailedInitReturnsItsConnectionToThePool(t *testing.T) {
 	cfg, err := pgxpool.ParseConfig(url)
 	require.NoError(t, err)
 	cfg.MaxConns = 1
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "500"
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "500"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -239,13 +246,12 @@ func TestFailedInitReturnsItsConnectionToThePool(t *testing.T) {
 	defer writer.Close(ctx)
 	held, err := writer.Begin(ctx)
 	require.NoError(t, err)
-	_, err = held.Exec(ctx, "LOCK TABLE "+embeddingTable+" IN ROW EXCLUSIVE MODE")
+	_, err = held.Exec(ctx, "LOCK TABLE "+collectionTable+" IN ACCESS EXCLUSIVE MODE")
 	require.NoError(t, err)
 
-	require.Error(t, open(ctx), "init must time out while a writer holds the table")
+	require.Error(t, open(ctx), "init must time out while another session holds the collection table")
+	require.Zero(t, pool.Stat().AcquiredConns(), "the failed init still holds the pool's only connection")
 	require.NoError(t, held.Rollback(ctx))
 
-	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	require.NoError(t, open(bounded), "the failed init still holds the pool's only connection")
+	require.NoError(t, open(ctx))
 }

@@ -56,6 +56,15 @@ func TestBatchTexts(t *testing.T) {
 			batchSize: 6,
 			expected:  [][]string{{"foo", "bar", "zoo", "baz", "qux"}},
 		},
+		{
+			texts:     []string{"foo", "bar"},
+			batchSize: 0,
+			expected:  [][]string{{"foo", "bar"}},
+		},
+		{
+			batchSize: 0,
+			expected:  [][]string{},
+		},
 	}
 
 	for _, tc := range cases {
@@ -76,4 +85,21 @@ func TestEmbedQueryRefusesAnAnswerWithoutAVector(t *testing.T) {
 
 	require.ErrorIs(t, err, ErrNoEmbedding)
 	assert.Nil(t, got)
+}
+
+func TestTheCallersTextsKeepTheirNewLines(t *testing.T) {
+	t.Parallel()
+
+	var sent []string
+	embedder, err := NewEmbedder(EmbedderClientFunc(func(_ context.Context, texts []string) ([][]float32, error) {
+		sent = append(sent, texts...)
+		return make([][]float32, len(texts)), nil
+	}))
+	require.NoError(t, err)
+
+	texts := []string{"a\nguide"}
+	_, err = embedder.EmbedDocuments(t.Context(), texts)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a guide"}, sent)
+	assert.Equal(t, []string{"a\nguide"}, texts)
 }
