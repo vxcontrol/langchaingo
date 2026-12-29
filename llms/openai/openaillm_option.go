@@ -234,11 +234,11 @@ func WithDaybreak(approval Daybreak) Option {
 
 // WithStructuredOutputFallback lets a llms.WithStructuredOutput call reach a
 // model whose vendor takes no json_schema response format: DeepSeek
-// ("deepseek-" models) and Z.ai GLM ("glm-" models, not the ones Mistral serves),
-// which take json_object, and MiniMax M-series models, which take no
-// response_format at all. The vendor's own host or a LiteLLM route prefix names it,
-// and on any other private host the bare model name does; a public catalogue of
-// many vendors keeps the native format. Instead of failing with
+// ("deepseek-" models), Z.ai GLM ("glm-" models, not the ones Mistral serves)
+// and MiniMax-M4, which take json_object, and the other models of MiniMax's API,
+// which take no response_format at all. The vendor's own host or a LiteLLM route
+// prefix names it, and on any other private host the bare model name does; a
+// public catalogue of many vendors keeps the native format. Instead of failing with
 // [llms.ErrStructuredOutputUnsupported], the call appends the JSON Schema to the
 // last user message (or adds a user message when there is none), sends
 // response_format json_object where the vendor has it, and reports an

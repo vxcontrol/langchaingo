@@ -374,6 +374,7 @@ func TestMiniMaxGetsNoTopKItsAPIHasNoFieldFor(t *testing.T) {
 		{"http://api.minimaxi.com/v1", "MiniMax-M2.7-highspeed"}, {gatewayBaseURL, "minimax/MiniMax-M3"},
 		{"http://api-us.minimax.io/v1", "MiniMax-M3"},
 		{"http://api.minimax.cn/v1", "MiniMax-M3"},
+		{miniMaxHostURL, "DeepSeek-Flash"}, {gatewayBaseURL, "minimax/DeepSeek-Flash"},
 	} {
 		body, resp := sendToHost(t, route.baseURL, route.model, llms.WithTopK(40))
 		if _, sent := body["top_k"]; sent {

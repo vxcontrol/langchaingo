@@ -94,6 +94,14 @@ func ServedByDeepSeek(model, host string) bool {
 		onDeepSeekAPI(strings.TrimPrefix(strings.ToLower(model), "deepseek/"))
 }
 
+func DeepSeekOnMiniMax(model, host string) bool {
+	return ServedBy(model, host) == VendorMiniMax && namesFamily(model, "deepseek-")
+}
+
+func SamplesAsDeepSeek(model, host string) bool {
+	return ServedByDeepSeek(model, host) || DeepSeekOnMiniMax(model, host)
+}
+
 func DeepSeekTakesTopPWhileThinking(model string) bool {
 	return !slices.Contains(modelSpellings(model), "deepseek-v4-pro")
 }
@@ -147,7 +155,14 @@ func TakesNoTopK(model, host string) bool {
 }
 
 func TakesNoResponseFormat(model, host string) bool {
-	return ServedBy(model, host) == VendorMiniMax && namesMiniMax(model, "minimax-m")
+	return DeepSeekOnMiniMax(model, host) ||
+		ServedBy(model, host) == VendorMiniMax && namesMiniMax(model, "minimax-m") && !miniMaxTakesJSONObject(model, host)
+}
+
+func miniMaxTakesJSONObject(model, host string) bool {
+	return host != "api-us.minimax.io" && slices.ContainsFunc(modelSpellings(model), func(form string) bool {
+		return hasGeneration(form, "minimax-m4") && !strings.Contains(form, "-highspeed")
+	})
 }
 
 func namesMiniMax(model, family string) bool {
@@ -218,6 +233,8 @@ func TakesNoJSONSchema(model, host string) bool {
 		return namesFamily(model, "deepseek-")
 	case VendorZAI:
 		return namesFamily(model, "glm-")
+	case VendorMiniMax:
+		return miniMaxTakesJSONObject(model, host)
 	case VendorDashScope:
 		return dashScopeTakesNoJSONSchema(DashScopeRoute(model, host))
 	default:

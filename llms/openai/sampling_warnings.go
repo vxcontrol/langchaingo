@@ -49,9 +49,17 @@ var openAIChatSampling = samplingLimit{
 	"OpenAI takes a temperature from 0 to 2", "Chat Completions takes a top_p above 0 and up to 1 for this model",
 }
 
+var deepSeekOnMiniMaxSampling = samplingLimit{
+	2, 0.95,
+	"MiniMax takes a temperature from 0 to 2 for this model", "MiniMax takes a top_p from 0.95 to 1 for this model",
+}
+
 func (o *LLM) samplingLimitOf(model string, opts llms.CallOptions, thinks func() bool) (samplingLimit, bool) {
 	if reasoning.FixesSampling(model, o.host) {
 		return samplingLimit{}, false
+	}
+	if reasoning.DeepSeekOnMiniMax(model, o.host) {
+		return deepSeekOnMiniMaxSampling, thinks()
 	}
 	if onResponses := o.takesResponses(model, opts); o.servedByOpenAI() && (onResponses || reasoning.IsReasoningModel(model)) {
 		limit := openAIChatSampling
@@ -151,11 +159,11 @@ func samplingReason(model, host string, thinks func() bool) string {
 		return "the model runs on fixed sampling"
 	case refusesSamplingWhileThinking(model, thinks):
 		return "the model refuses sampling while thinking"
-	case reasoning.ServedByDeepSeek(model, host) && thinks() && !reasoning.DeepSeekTakesTopPWhileThinking(model):
+	case reasoning.SamplesAsDeepSeek(model, host) && thinks() && !reasoning.DeepSeekTakesTopPWhileThinking(model):
 		return "the model ignores temperature and top_p while thinking"
-	case reasoning.ServedByDeepSeek(model, host) && thinks():
+	case reasoning.SamplesAsDeepSeek(model, host) && thinks():
 		return "the model ignores temperature while thinking"
-	case reasoning.ServedByDeepSeek(model, host):
+	case reasoning.SamplesAsDeepSeek(model, host):
 		return "the model ignores top_p when not thinking"
 	default:
 		return "the model does not accept this combination of sampling parameters"

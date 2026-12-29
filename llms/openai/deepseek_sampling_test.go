@@ -134,6 +134,8 @@ func TestDeepSeekThinkingLeavesOutTheTemperatureItIgnores(t *testing.T) {
 		"deepseek-v5-flash":          {deepSeekBaseURL, "deepseek-v5-flash", sampling},
 		"deepseek-v4.2-flash":        {deepSeekBaseURL, "deepseek-v4.2-flash", sampling},
 		"deepseek/deepseek-v5-flash": {gatewayBaseURL, "deepseek/deepseek-v5-flash", sampling},
+		"DeepSeek-Flash on MiniMax":  {miniMaxHostURL, "DeepSeek-Flash", sampling},
+		"minimax/DeepSeek-Flash":     {gatewayBaseURL, "minimax/DeepSeek-Flash", sampling},
 		"deepseek/deepseek-flash with an effort and thinking by object": {gatewayBaseURL, "deepseek/deepseek-flash",
 			append([]llms.CallOption{llms.WithReasoning(llms.ReasoningHigh, 0), thinkingInExtraBody("enabled")}, sampling...)},
 	} {
@@ -239,6 +241,7 @@ func TestDeepSeekOutOfThinkingLeavesOutTheTopPItIgnores(t *testing.T) {
 		{gatewayBaseURL, "deepseek/deepseek-flash"},
 		{deepSeekBaseURL, "deepseek-v5-flash"},
 		{deepSeekBaseURL, "deepseek-v4.2-flash"},
+		{miniMaxHostURL, "DeepSeek-Flash"},
 	} {
 		for name, off := range offs {
 			body, resp := sendToHost(t, target.baseURL, target.model, off, llms.WithTemperature(0.3), llms.WithTopP(0.9))

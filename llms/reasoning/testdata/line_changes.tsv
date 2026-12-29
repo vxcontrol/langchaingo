@@ -124,6 +124,8 @@ minimax-m4	minimax-m3	OpenAIReasoningCapsFor		{false false []}	{true false [low 
 minimax-m4	minimax-m3	ResolveOff	anthropic,bedrock	omit	unsupported
 minimax-m4	minimax-m3	ResolveOff	openai	disable-thinking-object	unsupported
 minimax-m4	minimax-m3	TakesEffortOnRoute	dashscope-intl.aliyuncs.com,openrouter.ai	false	true
+minimax-m4	minimax-m3	TakesNoJSONSchema	api.minimax.io	false	true
+minimax-m4	minimax-m3	TakesNoResponseFormat	api.minimax.io	true	false
 minimax-m4	minimax-m3	TakesNoThinkingDepth		true	false
 qwen3.5-flash	qwen3-max	OffOnRoute	dashscope-intl.aliyuncs.com	omit	disable-dashscope
 qwen3.5-flash	qwen3-max	QwenThinkingEnabledByFlag		true	false

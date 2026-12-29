@@ -502,7 +502,7 @@ func TestMiniMaxJSONSchemaIsRefusedWithoutARequest(t *testing.T) {
 	}
 }
 
-func TestMiniMaxJSONModeLeavesOutTheResponseFormatItsAPILacks(t *testing.T) {
+func TestMiniMaxJSONModeLeavesOutTheResponseFormatTheModelIgnores(t *testing.T) {
 	t.Parallel()
 
 	for model, baseURL := range map[string]string{
@@ -511,7 +511,7 @@ func TestMiniMaxJSONModeLeavesOutTheResponseFormatItsAPILacks(t *testing.T) {
 	} {
 		body, resp := sendToHost(t, baseURL, model, llms.WithJSONMode())
 		if _, sent := body["response_format"]; sent {
-			t.Errorf("%s: MiniMax's chat completions API documents no response_format, got body: %v", model, body)
+			t.Errorf("%s: MiniMax ignores response_format on this model, got body: %v", model, body)
 		}
 		w := warningFor(t, resp, "WithJSONMode")
 		if w.Kind != llms.WarningDrop || w.Asked != "true" || !strings.Contains(w.Reason, "response_format") {
@@ -521,6 +521,6 @@ func TestMiniMaxJSONModeLeavesOutTheResponseFormatItsAPILacks(t *testing.T) {
 
 	const jsonObject = `"response_format":{"type":"json_object"}`
 	if body := sendForWire(t, "openrouter/minimax/minimax-m3", llms.WithJSONMode()); !strings.Contains(body, jsonObject) {
-		t.Errorf("only MiniMax's own API lacks response_format, got body: %s", body)
+		t.Errorf("only MiniMax's own API ignores response_format, got body: %s", body)
 	}
 }

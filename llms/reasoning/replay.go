@@ -266,7 +266,7 @@ func vendorReplay(t ReplayTarget) Replay {
 			return keptOnRequest(t)
 		}
 	case VendorMiniMax:
-		if t.Tools && namesMiniMax(t.Model, "minimax-m") {
+		if t.Tools && (namesMiniMax(t.Model, "minimax-m") || DeepSeekOnMiniMax(t.Model, t.Host)) {
 			return everyTurn
 		}
 	case VendorDashScope:

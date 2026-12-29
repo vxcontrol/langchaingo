@@ -161,6 +161,7 @@ func TestTheFallbackSendsJSONObjectAndTheSchemaInThePrompt(t *testing.T) {
 		{"deepseek-flash", deepSeekBaseURL}, {"deepseek-v4-pro", deepSeekBaseURL}, {"deepseek/deepseek-v4-pro", ""}, {"deepseek-v4-pro", ""},
 		{"glm-5.3", "http://api.z.ai/api/paas/v4"}, {"zai/glm-5.3", ""}, {"glm-5.3", ""}, {"glm-4.6", ""},
 		{"openai/deepseek-v4-pro", ""}, {"OpenAI/glm-5.3", ""},
+		{"MiniMax-M4", miniMaxHostURL}, {"minimax/MiniMax-M4", ""}, {"MiniMax-M4", ""},
 	} {
 		model, baseURL := served[0], served[1]
 		t.Run(model+" on "+baseURL, func(t *testing.T) {
@@ -200,6 +201,7 @@ func TestTheFallbackSendsMiniMaxOnlyTheSchemaInThePrompt(t *testing.T) {
 	for model, baseURL := range map[string]string{
 		"MiniMax-M2.7": miniMaxHostURL, "MiniMax-M2.7-highspeed": miniMaxHostURL,
 		"MiniMax-M3": "http://api.minimaxi.com/v1", "minimax/MiniMax-M3": "", "minimax-m2.7": "",
+		"MiniMax-M4": "http://api-us.minimax.io/v1", "DeepSeek-Flash": miniMaxHostURL,
 	} {
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()
@@ -214,7 +216,7 @@ func TestTheFallbackSendsMiniMaxOnlyTheSchemaInThePrompt(t *testing.T) {
 			assert.Equal(t, "The user wants JSON.", resp.Choices[0].Reasoning.Content)
 
 			req := srv.request(t, 0)
-			assert.Empty(t, req.ResponseFormat, "MiniMax's API has no response_format, not even json_object")
+			assert.Empty(t, req.ResponseFormat, "MiniMax ignores response_format on this model, json_object too")
 			text, _ := messageText(t, req.Messages[0].Content)
 			assert.Equal(t, "question\n\n"+structuredoutput.PromptInstruction(objectSchema(), false), text)
 

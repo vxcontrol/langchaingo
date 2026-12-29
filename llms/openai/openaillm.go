@@ -604,7 +604,7 @@ func dropFieldsTheModelTakesNot(req *openaiclient.ChatRequest, model, host strin
 		addTopKChange(warn, model, refusedByEndpoint, req.TopK, nil)
 		req.TopK = nil
 	}
-	if (reasoning.TakesNoTopK(model, host) || reasoning.ServedByDeepSeek(model, host) ||
+	if (reasoning.TakesNoTopK(model, host) || reasoning.SamplesAsDeepSeek(model, host) ||
 		reasoning.DashScopeTakesNoTopK(reasoning.DashScopeRoute(model, host))) && req.TopK != nil {
 		addTopKChange(warn, model, "the vendor's API has no top_k field", req.TopK, nil)
 		req.TopK = nil
@@ -1298,7 +1298,7 @@ func (o *LLM) enforceSamplingPolicy(req *openaiclient.ChatRequest, opts llms.Cal
 		req.PresencePenalty = nil
 		req.LogProbs = false
 		req.TopLogProbs = 0
-	case reasoning.ServedByDeepSeek(model, o.host):
+	case reasoning.SamplesAsDeepSeek(model, o.host):
 		takesTopP := reasoning.DeepSeekTakesTopPWhileThinking(model)
 		if thinks() {
 			req.Temperature = nil
