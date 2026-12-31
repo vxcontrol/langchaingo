@@ -760,6 +760,9 @@ func (o *LLM) clampEffort(
 	}
 	effort = reasoning.DashScopeGuestEffort(reasoning.DashScopeRoute(model, o.host), effort)
 	effort = reasoning.GeminiClampEffort(reasoning.RouteOn(model, o.host), effort)
+	if effort == "minimal" && reasoning.DeepSeekOnMiniMax(model, o.host) {
+		effort = "low"
+	}
 	return llms.ReasoningEffort(reasoning.ClaudeClampEffort(model, effort, reasoning.ProviderOpenAI))
 }
 
