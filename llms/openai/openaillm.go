@@ -840,7 +840,7 @@ func (o *LLM) setDeferredReasoning(
 	}
 	route := reasoning.RouteOn(model, o.host)
 	if argument := reasoning.ChatTemplateSwitch(route); argument != "" {
-		req.ChatTemplateKwargs = map[string]any{argument: true}
+		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, true)}
 		return ""
 	}
 	if reasoning.ThinkingOptIn(model) {
@@ -897,7 +897,7 @@ func (o *LLM) templateSwitchedOn(model string) map[string]any {
 	if argument == "" {
 		return nil
 	}
-	return map[string]any{argument: true}
+	return map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, true)}
 }
 
 func (o *LLM) yieldsToTheDepthOfTheExtraBody(
@@ -1143,12 +1143,9 @@ func (o *LLM) offOnAnUnknownServer(
 	}
 	argument := reasoning.TemplateSwitchNamedBy(model)
 	if argument != "" && !o.refuses(model, templateField) {
-		req.ChatTemplateKwargs = map[string]any{argument: false}
+		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, false)}
 	}
 	if field != "" && !isOllama && !o.refuses(model, field) {
-		if argument == "" && off == reasoning.OffDisableThinkingObject && takesEffort {
-			o.writeDisableEffort(req)
-		}
 		return off, ""
 	}
 	if takesEffort {
@@ -1175,7 +1172,8 @@ func (o *LLM) writeOff(req *openaiclient.ChatRequest, model string, off reasonin
 	case reasoning.OffDisableThinkingObject:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "disabled"}
 	case reasoning.OffChatTemplate:
-		req.ChatTemplateKwargs = map[string]any{reasoning.ChatTemplateOffSwitch(reasoning.RouteOn(model, o.host)): false}
+		argument := reasoning.ChatTemplateOffSwitch(reasoning.RouteOn(model, o.host))
+		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, false)}
 	case reasoning.OffBetweenToolsClaude:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "between_tools"}
 		warn.AddOffFloor(model, req.Thinking.Type)

@@ -181,7 +181,7 @@ var spelledReleases = []struct {
 	{"openai", hostVLLM, "Qwen/Qwen3.8-27B", []string{"Qwen/Qwen3.8-27B-FP8", "Qwen/Qwen3.8-27B-AWQ", "Qwen/Qwen3.8-27B-GPTQ-Int4"}},
 	{"openai", hostVLLM, "unsloth/Qwen3.8-27B", []string{"unsloth/Qwen3.8-27B-GGUF"}},
 	{"openai", hostVLLM, "deepseek-ai/DeepSeek-V4-Pro", []string{"deepseek-ai/DeepSeek-V4-Pro-FP8", "deepseek-ai/deepseek-v4-pro"}},
-	{"openai", hostVLLM, "minimax-m3", []string{"MiniMaxAI/MiniMax-M3", "MiniMaxAI/MiniMax-M3-AWQ"}},
+	{"openai", hostVLLM, "MiniMaxAI/MiniMax-M3", []string{"MiniMaxAI/MiniMax-M3-AWQ", "vllm/MiniMax-M3"}},
 	{"openai", hostVLLM, "moonshotai/Kimi-K3", []string{"moonshotai/Kimi-K3-FP8"}},
 	{"openai", hostVLLM, "gpt-oss-120b", []string{"openai/gpt-oss-120b", "unsloth/gpt-oss-120b-GGUF"}},
 }

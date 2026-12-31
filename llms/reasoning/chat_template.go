@@ -34,7 +34,11 @@ var chatTemplates = []chatTemplate{
 	{"moonshotai/kimi-k", 2, 5, "thinking", nil},
 	{"moonshotai/kimi-k", 3, 0, "", nil},
 	{"google/gemma-", 4, 0, "enable_thinking", nil},
+	{"minimaxai/minimax-m", 3, 0, thinkingMode, nil},
+	{"minimaxai/minimax-m", 3, 1, "", []string{"low", "medium", "high", "xhigh", "max"}},
 }
+
+const thinkingMode = "thinking_mode"
 
 func ownServerRouteOf(model string) (string, bool) {
 	name, onVLLM := model, false
@@ -105,6 +109,17 @@ func ChatTemplateSwitch(route string) string {
 	return template.argument
 }
 
+func ChatTemplateSwitchValue(argument string, on bool) any {
+	switch {
+	case argument != thinkingMode:
+		return on
+	case on:
+		return "enabled"
+	default:
+		return "disabled"
+	}
+}
+
 // TemplateSwitchNamedBy returns the argument that turns off the thinking of the weights a name
 // ends in, for a name RouteOn leaves to the rules of its vendor.
 func TemplateSwitchNamedBy(model string) string {
@@ -118,7 +133,7 @@ func TemplateSwitchNamedBy(model string) string {
 	return ""
 }
 
-// ChatTemplateOffSwitch returns the argument OffChatTemplate sets to false on a route:
+// ChatTemplateOffSwitch returns the argument OffChatTemplate switches off on a route:
 // its own, or that of the release InheritedOffWire took the wire from.
 func ChatTemplateOffSwitch(route string) string {
 	for _, release := range append([]string{route}, releasesBelow(route)...) {

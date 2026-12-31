@@ -122,7 +122,8 @@ func TestRouteOn(t *testing.T) {
 		{"qwen4-max", "", "qwen4-max"},
 		{"vllm/qwen3.6-27b", "litellm.internal", "hosted_vllm/qwen/qwen3.6-27b"},
 		{"HOSTED_VLLM/Kimi-K2.6", "litellm.internal", "hosted_vllm/moonshotai/Kimi-K2.6"},
-		{"vllm/minimax-m3", "litellm.internal", "vllm/minimax-m3"},
+		{"vllm/minimax-m3", "litellm.internal", "hosted_vllm/minimaxai/minimax-m3"},
+		{"vllm/minimax-m2.7", "litellm.internal", "vllm/minimax-m2.7"},
 		{"vllm/unsloth/Qwen3.6-27B", "litellm.internal", "vllm/unsloth/Qwen3.6-27B"},
 		{"vllm/qwen3.6-27b", "api.deepinfra.com", "vllm/qwen3.6-27b"},
 	} {

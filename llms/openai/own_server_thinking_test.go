@@ -217,6 +217,7 @@ func TestAnOffReachesAServerOfOnesOwnUnderAnyName(t *testing.T) {
 
 	const ollama, vllm, disabled = "http://localhost:11434/v1", "http://vllm.internal:8000/v1", "disabled"
 	template := func(argument string) map[string]any { return map[string]any{argument: false} }
+	m3 := map[string]any{"thinking_mode": disabled}
 	for _, tc := range []struct {
 		baseURL, model string
 		want           map[string]any
@@ -233,9 +234,9 @@ func TestAnOffReachesAServerOfOnesOwnUnderAnyName(t *testing.T) {
 		{"http://key:11434@litellm.internal:4000/v1", "glm-5.1", map[string]any{"thinking": map[string]any{"type": disabled}, "chat_template_kwargs": template("enable_thinking")}},
 		{gatewayBaseURL, "ollama_chat/magistral", map[string]any{"reasoning_effort": "none"}},
 		{gatewayBaseURL, "magistral-small-latest", map[string]any{}},
-		{ollama, "minimax-m3:latest", map[string]any{"reasoning_effort": "none"}},
-		{vllm, "MiniMaxAI/MiniMax-M3", map[string]any{"thinking": map[string]any{"type": disabled}, "reasoning_effort": "none"}},
-		{gatewayBaseURL, "minimax-m3", map[string]any{"thinking": map[string]any{"type": disabled}, "reasoning_effort": "none"}},
+		{ollama, "minimax-m3:latest", map[string]any{"reasoning_effort": "none", "chat_template_kwargs": m3}},
+		{vllm, "MiniMaxAI/MiniMax-M3", map[string]any{"chat_template_kwargs": m3}},
+		{gatewayBaseURL, "minimax-m3", map[string]any{"thinking": map[string]any{"type": disabled}, "chat_template_kwargs": m3}},
 		{vllm, "unsloth/Qwen3-32B", map[string]any{"reasoning_effort": "none", "chat_template_kwargs": template("enable_thinking")}},
 		{vllm, "RedHatAI/Qwen3.6-27B-FP8-dynamic", map[string]any{"reasoning_effort": "none", "chat_template_kwargs": template("enable_thinking")}},
 		{gatewayBaseURL, "acme/Qwen3.6-35B-A3B", map[string]any{"reasoning_effort": "none", "chat_template_kwargs": template("enable_thinking")}},
@@ -320,9 +321,6 @@ func TestAFieldOfOffTheServerRefusesIsLeftOutOnce(t *testing.T) {
 		},
 		"weights by the name of their maker, behind a proxy that takes no argument of a template": {
 			"Qwen/Qwen3.6-27B-FP8", map[string]string{"chat_template_kwargs": "property 'chat_template_kwargs' is unsupported"}, 2, []string{effort}, false,
-		},
-		"MiniMax behind a proxy that knows no effort": {
-			"minimax-m3", map[string]string{"reasoning_effort": litellmRefusesEffort}, 2, []string{vendors}, false,
 		},
 		"an Ollama that takes levels of gpt-oss alone, and reads no argument of a template": {
 			"qwen3.5:4b", map[string]string{"reasoning_effort": `think value "none" is not supported for this model`}, 2, []string{inTemplate}, true,
