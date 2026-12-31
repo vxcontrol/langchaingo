@@ -146,6 +146,13 @@ func GeminiThinkingLevels(model string) []string {
 	return nil
 }
 
+func GeminiClampEffort(model, effort string) string {
+	if OnOpenRouter(model) || !GeminiSupportsThinking(model) || hasFamily(baseModelName(model), "gemma-4") {
+		return effort
+	}
+	return OpenAIReasoningCaps{Known: true, Efforts: geminiEfforts(model)}.ClampEffort(effort)
+}
+
 // GeminiTakesNoThinkingBudget reports whether Google documents only thinking
 // levels for the model, so an explicit budget has to travel as a level.
 func GeminiTakesNoThinkingBudget(model string) bool {

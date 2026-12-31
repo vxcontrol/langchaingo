@@ -165,3 +165,30 @@ func TestAnOffThatLeavesAGeminiThinkingIsReported(t *testing.T) {
 		})
 	}
 }
+
+func TestAGeminiIsAskedForNoLevelGoogleLacks(t *testing.T) {
+	t.Parallel()
+
+	const gateway, openRouter = "http://litellm.internal/v1", "https://openrouter.ai/api/v1"
+	for _, tc := range []struct{ baseURL, model, asked, sent string }{
+		{gateway, "gemini/gemini-3.8-flash", "max", "high"},
+		{gateway, "gemini/gemini-3.8-flash", "xhigh", "high"},
+		{gateway, "gemini/gemini-3.8-flash", "minimal", "low"},
+		{gateway, "gemini/gemini-3.8-flash", "medium", "medium"},
+		{gateway, "gemini/gemini-3.5-flash-lite", "minimal", "minimal"},
+		{gateway, "gemini/gemini-2.5-flash-lite", "max", "high"},
+		{gateway, "gemini/gemini-helium", "xhigh", "xhigh"},
+		{gateway, "vertex_ai/gemini-4-neon", "max", "xhigh"},
+		{"https://generativelanguage.googleapis.com/v1beta/openai", "gemini-4-neon", "minimal", "low"},
+		{gateway, "gemini/gemma-4-31b-it", "low", "low"},
+		{openRouter, "google/gemini-3.8-flash", "max", "max"},
+	} {
+		body, warnings := hostCall(t, tc.baseURL, tc.model, llms.WithReasoning(llms.ReasoningEffort(tc.asked), 0))
+		sent := body["reasoning_effort"]
+		if asObject, ok := body["reasoning"].(map[string]any); ok {
+			sent = asObject["effort"]
+		}
+		assert.Equal(t, tc.sent, sent, "%s asked for %s", tc.model, tc.asked)
+		assert.Equal(t, tc.sent != tc.asked, warnings["WithReasoning"].Kind == llms.WarningClamp, "%s asked for %s", tc.model, tc.asked)
+	}
+}

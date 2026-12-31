@@ -759,6 +759,7 @@ func (o *LLM) clampEffort(
 		effort = reasoning.OpenAIChatEffort(reasoning.RouteOn(model, o.host), effort)
 	}
 	effort = reasoning.DashScopeGuestEffort(reasoning.DashScopeRoute(model, o.host), effort)
+	effort = reasoning.GeminiClampEffort(reasoning.RouteOn(model, o.host), effort)
 	return llms.ReasoningEffort(reasoning.ClaudeClampEffort(model, effort, reasoning.ProviderOpenAI))
 }
 
