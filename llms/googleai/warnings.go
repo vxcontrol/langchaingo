@@ -77,7 +77,7 @@ func reportGoogleAIThinking(warn *llms.Warnings, model string, opts llms.CallOpt
 		return
 	}
 
-	noBudget := reasoning.GeminiTakesNoThinkingBudget(model) && cfg.HasExplicitTokens()
+	noBudget := cfg.HasExplicitTokens() && tc.ThinkingBudget == nil
 	if levels := reasoning.GeminiThinkingLevels(model); levels != nil && len(levels) == 0 && (noBudget || !cfg.HasExplicitTokens()) {
 		asked := askedDepth(cfg, opts.GetMaxTokens(), noBudget)
 		if cfg.Effort != "" || noBudget {

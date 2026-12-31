@@ -40,7 +40,7 @@ func TestVendorRulesReachTheModelsAndHostsTheyAreWrittenFor(t *testing.T) {
 		"Kimi at Alibaba takes no repetition penalty":    DashScopeTakesNoRepetitionPenalty("dashscope/kimi-k3"),
 		"Gemini 3.6 takes no prefill":                    GeminiRejectsAssistantPrefill("gemini-3.6-flash"),
 		"Gemini 3 takes no penalties":                    GeminiTakesNoCandidatesOrPenalties("gemini-3.5-flash"),
-		"Gemini 3 image models take no budget":           GeminiTakesNoThinkingBudget("gemini-3.1-flash-image"),
+		"Gemini 3 image models take no budget":           GeminiTakesNoThinkingBudget("gemini-3.1-flash-image", false),
 		"Gemini 3.8 Flash Cyber calls no functions":      GeminiServesNoFunctionCalling("gemini-3.8-flash-cyber"),
 		"Claude 4.5 on Bedrock caches for an hour":       !BedrockCachesFiveMinutesOnly("us.anthropic.claude-opus-4-5-20251101-v1:0"),
 		"GLM 5 on Bedrock does not think":                IsBedrockNonReasoningModel("zai.glm-5"),

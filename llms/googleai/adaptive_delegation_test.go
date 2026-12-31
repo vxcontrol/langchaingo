@@ -21,7 +21,7 @@ func TestNoFamilyInventsADepthTheCallerHandedToTheVendor(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()
 
-			config, err := resolveThinkingConfig(model, &llms.ReasoningConfig{Adaptive: true}, 0)
+			config, err := resolveThinkingConfig(model, &llms.ReasoningConfig{Adaptive: true}, 0, false)
 			require.NoError(t, err)
 			require.NotNil(t, config)
 			assert.Empty(t, config.ThinkingLevel, "%s: the level is the vendor's to choose", model)
@@ -52,7 +52,7 @@ func TestAnEffortTheCallerNamedStillPicksTheLevel(t *testing.T) {
 		{"gemma-4-27b-it", llms.ReasoningLow, genai.ThinkingLevelHigh, "this family only switches thinking on, and on is HIGH"},
 	} {
 		config, err := resolveThinkingConfig(tc.model,
-			&llms.ReasoningConfig{Adaptive: true, Effort: tc.effort}, 0)
+			&llms.ReasoningConfig{Adaptive: true, Effort: tc.effort}, 0, false)
 		require.NoError(t, err)
 		require.NotNil(t, config)
 		assert.Equal(t, tc.want, config.ThinkingLevel, "%s %s: %s", tc.model, tc.effort, tc.why)

@@ -153,11 +153,13 @@ func GeminiClampEffort(model, effort string) string {
 	return OpenAIReasoningCaps{Known: true, Efforts: geminiEfforts(model)}.ClampEffort(effort)
 }
 
-// GeminiTakesNoThinkingBudget reports whether Google documents only thinking
-// levels for the model, so an explicit budget has to travel as a level.
-func GeminiTakesNoThinkingBudget(model string) bool {
+// GeminiTakesNoThinkingBudget reports whether an explicit budget has to travel as
+// a level: Google documents only levels for the model, or Vertex AI serves it and
+// answers some budgets on Gemini 3 with 400.
+func GeminiTakesNoThinkingBudget(model string, vertex bool) bool {
 	m := baseModelName(model)
-	return gemini4Product(m) != "" || strings.Contains(m, "-image") && hasFamily(m, "gemini-3")
+	return gemini4Product(m) != "" || strings.Contains(m, "-image") && hasFamily(m, "gemini-3") ||
+		vertex && GeminiUsesThinkingLevel(model)
 }
 
 // GeminiAcceptsMinimalLevel reports whether the model takes thinking_level

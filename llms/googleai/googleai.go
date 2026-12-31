@@ -156,7 +156,8 @@ func (g *GoogleAI) GenerateContent(
 	}
 
 	// Handle thinking configuration for reasoning models
-	tc, err := resolveThinkingConfig(opts.GetModel(), opts.Reasoning, opts.GetMaxTokens())
+	vertex := g.client.ClientConfig().Backend == genai.BackendVertexAI
+	tc, err := resolveThinkingConfig(opts.GetModel(), opts.Reasoning, opts.GetMaxTokens(), vertex)
 	switch {
 	case (tc != nil || err != nil) && rules.thinksNever():
 		tc, err = nil, nil
@@ -213,8 +214,7 @@ func (g *GoogleAI) GenerateContent(
 
 	reportGoogleAIOptions(warn, opts.GetModel(), opts, tc)
 	rules.fitSampling(warn, opts, config)
-	dropWhatTheModelDoesNotTake(warn, opts.GetModel(), opts, config,
-		g.client.ClientConfig().Backend == genai.BackendVertexAI)
+	dropWhatTheModelDoesNotTake(warn, opts.GetModel(), opts, config, vertex)
 	clampNonStreamingOutputLimit(warn, opts.GetModel(), opts, config)
 	rules.addInherited(warn)
 
@@ -1137,7 +1137,9 @@ func convertIntToFloat32Pointer(i *int) *float32 {
 // Off forces budget 0 on models that disable that way, since omitting would not
 // disable a default-on model; a model whose thinking cannot be disabled returns a
 // typed error before the request.
-func resolveThinkingConfig(model string, cfg *llms.ReasoningConfig, maxTokens int) (*genai.ThinkingConfig, error) {
+func resolveThinkingConfig(
+	model string, cfg *llms.ReasoningConfig, maxTokens int, vertex bool,
+) (*genai.ThinkingConfig, error) {
 	switch cfg.ResolveMode() {
 	case llms.ReasoningOn:
 		if !reasoning.GeminiSupportsThinking(model) {
@@ -1152,7 +1154,7 @@ func resolveThinkingConfig(model string, cfg *llms.ReasoningConfig, maxTokens in
 		// An effort with no explicit token budget maps to the qualitative
 		// thinking_level on Gemini 3.x (its native control, where thinking_budget is
 		// deprecated); an explicit budget or a 2.5 model still uses thinking_budget.
-		if (cfg.Tokens <= 0 || reasoning.GeminiTakesNoThinkingBudget(model)) && reasoning.GeminiUsesThinkingLevel(model) {
+		if (cfg.Tokens <= 0 || reasoning.GeminiTakesNoThinkingBudget(model, vertex)) && reasoning.GeminiUsesThinkingLevel(model) {
 			if levels := reasoning.GeminiThinkingLevels(model); levels != nil && len(levels) == 0 {
 				return &genai.ThinkingConfig{IncludeThoughts: true}, nil
 			}

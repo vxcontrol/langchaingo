@@ -1036,7 +1036,7 @@ func TestResolveThinkingConfigRefusesAnEffortThatMapsToNothing(t *testing.T) {
 
 	for _, model := range []string{"gemini-2.5-flash", "gemini-3-pro-preview"} {
 		tc, err := resolveThinkingConfig(model,
-			&llms.ReasoningConfig{Effort: "banana"}, 8000)
+			&llms.ReasoningConfig{Effort: "banana"}, 8000, false)
 		var budgetErr *reasoning.ErrEffortHasNoBudget
 		require.ErrorAs(t, err, &budgetErr, "an unknown effort on %s must not pass silently", model)
 		assert.Equal(t, "banana", budgetErr.Effort)
@@ -1044,7 +1044,7 @@ func TestResolveThinkingConfigRefusesAnEffortThatMapsToNothing(t *testing.T) {
 	}
 
 	tc, err := resolveThinkingConfig("gemini-2.5-flash",
-		&llms.ReasoningConfig{Effort: llms.ReasoningMinimal}, 8000)
+		&llms.ReasoningConfig{Effort: llms.ReasoningMinimal}, 8000, false)
 	var budgetErr *reasoning.ErrEffortHasNoBudget
 	require.ErrorAs(t, err, &budgetErr, "minimal has no budget, and 2.5 has only budgets")
 	assert.Nil(t, tc)
@@ -1054,7 +1054,7 @@ func TestResolveThinkingConfigClampsMinimalWhereTheModelRefusesIt(t *testing.T) 
 	t.Parallel()
 
 	tc, err := resolveThinkingConfig("gemini-3-pro-preview",
-		&llms.ReasoningConfig{Effort: llms.ReasoningMinimal}, 8000)
+		&llms.ReasoningConfig{Effort: llms.ReasoningMinimal}, 8000, false)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	assert.Equal(t, genai.ThinkingLevelLow, tc.ThinkingLevel)
@@ -1066,7 +1066,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 
 	t.Run("on with budget sends positive budget", func(t *testing.T) {
 		tc, err := resolveThinkingConfig("gemini-2.5-flash",
-			&llms.ReasoningConfig{Tokens: 500}, 1000)
+			&llms.ReasoningConfig{Tokens: 500}, 1000, false)
 		require.NoError(t, err)
 		require.NotNil(t, tc)
 		require.NotNil(t, tc.ThinkingBudget)
@@ -1076,7 +1076,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 
 	t.Run("off on flash forces budget zero", func(t *testing.T) {
 		tc, err := resolveThinkingConfig("gemini-2.5-flash",
-			&llms.ReasoningConfig{Mode: llms.ReasoningOff}, 1000)
+			&llms.ReasoningConfig{Mode: llms.ReasoningOff}, 1000, false)
 		require.NoError(t, err)
 		require.NotNil(t, tc)
 		require.NotNil(t, tc.ThinkingBudget)
@@ -1086,7 +1086,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 
 	t.Run("off on non-disablable model errors, no budget zero", func(t *testing.T) {
 		for _, model := range []string{"gemini-2.5-pro", "gemini-3.1-pro", "gemini-3.7-flash", "gemini-3.8-flash"} {
-			tc, err := resolveThinkingConfig(model, &llms.ReasoningConfig{Mode: llms.ReasoningOff}, 1000)
+			tc, err := resolveThinkingConfig(model, &llms.ReasoningConfig{Mode: llms.ReasoningOff}, 1000, false)
 			var offErr *reasoning.ErrReasoningOffUnsupported
 			require.ErrorAs(t, err, &offErr, "off on %s must be unsupported", model)
 			assert.Nil(t, tc, "off on %s must not emit a thinking config", model)
@@ -1094,10 +1094,10 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 	})
 
 	t.Run("default omits thinking config", func(t *testing.T) {
-		tc, err := resolveThinkingConfig("gemini-2.5-flash", nil, 1000)
+		tc, err := resolveThinkingConfig("gemini-2.5-flash", nil, 1000, false)
 		require.NoError(t, err)
 		assert.Nil(t, tc)
-		tc, err = resolveThinkingConfig("gemini-2.5-flash", &llms.ReasoningConfig{}, 1000)
+		tc, err = resolveThinkingConfig("gemini-2.5-flash", &llms.ReasoningConfig{}, 1000, false)
 		require.NoError(t, err)
 		assert.Nil(t, tc)
 	})
@@ -1113,7 +1113,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 			{llms.ReasoningXHigh, genai.ThinkingLevelHigh},
 			{llms.ReasoningMax, genai.ThinkingLevelHigh},
 		} {
-			got, err := resolveThinkingConfig("gemini-3.1-pro", &llms.ReasoningConfig{Effort: tc.effort}, 8192)
+			got, err := resolveThinkingConfig("gemini-3.1-pro", &llms.ReasoningConfig{Effort: tc.effort}, 8192, false)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, tc.want, got.ThinkingLevel, "effort %s -> level", tc.effort)
@@ -1135,7 +1135,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 			{"gemini-3.7-flash", genai.ThinkingLevelLow},
 		} {
 			got, err := resolveThinkingConfig(tc.model,
-				&llms.ReasoningConfig{Effort: llms.ReasoningMinimal}, 8192)
+				&llms.ReasoningConfig{Effort: llms.ReasoningMinimal}, 8192, false)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, tc.want, got.ThinkingLevel, "model %s -> level", tc.model)
@@ -1144,7 +1144,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 	})
 
 	t.Run("gemini 2.5 effort still uses a token budget", func(t *testing.T) {
-		got, err := resolveThinkingConfig("gemini-2.5-flash", &llms.ReasoningConfig{Effort: llms.ReasoningHigh}, 8192)
+		got, err := resolveThinkingConfig("gemini-2.5-flash", &llms.ReasoningConfig{Effort: llms.ReasoningHigh}, 8192, false)
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		require.NotNil(t, got.ThinkingBudget, "2.5 keeps thinking_budget")
@@ -1152,7 +1152,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 	})
 
 	t.Run("explicit budget overrides thinking_level even on gemini 3.x", func(t *testing.T) {
-		got, err := resolveThinkingConfig("gemini-3.1-pro", &llms.ReasoningConfig{Effort: llms.ReasoningHigh, Tokens: 2048}, 8192)
+		got, err := resolveThinkingConfig("gemini-3.1-pro", &llms.ReasoningConfig{Effort: llms.ReasoningHigh, Tokens: 2048}, 8192, false)
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		require.NotNil(t, got.ThinkingBudget, "an explicit budget wins")
@@ -1162,7 +1162,7 @@ func TestResolveThinkingConfig(t *testing.T) { //nolint:funlen
 
 	t.Run("a non-positive budget is no budget at all on gemini 3.x", func(t *testing.T) {
 		for _, tokens := range []int{-5, -1} {
-			got, err := resolveThinkingConfig("gemini-3.1-pro", &llms.ReasoningConfig{Effort: llms.ReasoningLow, Tokens: tokens}, 8192)
+			got, err := resolveThinkingConfig("gemini-3.1-pro", &llms.ReasoningConfig{Effort: llms.ReasoningLow, Tokens: tokens}, 8192, false)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Nil(t, got.ThinkingBudget, "tokens=%d must not reach the deprecated control", tokens)
@@ -1204,7 +1204,7 @@ func TestProductionGeminiModels_ThinkingConfig(t *testing.T) {
 
 			// Reasoning on with effort (no explicit token budget).
 			onCfg := &llms.ReasoningConfig{Effort: llms.ReasoningMedium}
-			tc, err := resolveThinkingConfig(m.name, onCfg, 8192)
+			tc, err := resolveThinkingConfig(m.name, onCfg, 8192, false)
 			require.NoError(t, err, "enable reasoning must succeed for %s", m.name)
 			require.NotNil(t, tc, "enable reasoning must emit a ThinkingConfig for %s", m.name)
 			assert.True(t, tc.IncludeThoughts)
@@ -1225,7 +1225,7 @@ func TestProductionGeminiModels_ThinkingConfig(t *testing.T) {
 
 			// Explicit disable.
 			offCfg := &llms.ReasoningConfig{Mode: llms.ReasoningOff}
-			tcOff, err := resolveThinkingConfig(m.name, offCfg, 8192)
+			tcOff, err := resolveThinkingConfig(m.name, offCfg, 8192, false)
 			switch m.disable {
 			case disableZeroBudget:
 				require.NoError(t, err, "disable must succeed for %s", m.name)
@@ -1249,7 +1249,7 @@ func TestProductionGeminiModels_ThinkingConfig(t *testing.T) {
 			}
 
 			// Default (unset) omits thinking config — let the model use its own default.
-			tcDefault, err := resolveThinkingConfig(m.name, nil, 8192)
+			tcDefault, err := resolveThinkingConfig(m.name, nil, 8192, false)
 			require.NoError(t, err)
 			assert.Nil(t, tcDefault, "unset reasoning must omit ThinkingConfig for %s", m.name)
 		})
