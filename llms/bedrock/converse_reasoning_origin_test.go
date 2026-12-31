@@ -70,8 +70,8 @@ func TestClaudeOnConverseGetsBackOnlyTheThinkingItCanVerify(t *testing.T) {
 func TestAConverseModelThatIsNotClaudeGetsItsReasoningAsBefore(t *testing.T) {
 	t.Parallel()
 
-	got := converseReplayedReasoning(t, "us.deepseek.r1-v1:0",
-		(&reasoning.ContentReasoning{Content: "plan"}).WrittenBy("us.deepseek.r1-v1:0"))
+	got := converseReplayedReasoning(t, "us.zai.glm-5.4",
+		(&reasoning.ContentReasoning{Content: "plan"}).WrittenBy("us.zai.glm-5.4"))
 	require.Equal(t, []any{map[string]any{"reasoningText": map[string]any{"text": "plan"}}}, got)
 }
 
