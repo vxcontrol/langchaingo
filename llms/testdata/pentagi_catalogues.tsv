@@ -109,10 +109,8 @@ glm	glm-4.5-flash	true	false	false	false	0		-	disable-thinking-object	0	true	-
 glm	glm-4-32b-0414-128k	false	false	false	false	0		-	omit	0	true	-
 kimi	kimi-k3.1-pro	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
 kimi	kimi-k3.1-pro-highspeed	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
+kimi	kimi-k3.2-flash	true	true	true	false	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
 kimi	kimi-k3	true	true	true	false	1	low,high,max	-	unsupported	0	false	-
-kimi	kimi-k2.7-code	true	false	true	false	0		-	unsupported	0	true	-
-kimi	kimi-k2.7-code-highspeed	true	false	true	false	0		-	unsupported	0	true	-
-kimi	kimi-k2.6	true	false	false	false	0		-	disable-thinking-object	0	true	-
 minimax	MiniMax-M3	true	false	false	false	0		-	disable-thinking-object	0	true	-
 minimax	MiniMax-M4	true	true	true	false	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
 minimax	MiniMax-M4-Highspeed	true	true	true	false	1	low,medium,high,xhigh,max	-	unsupported	0	false	-
