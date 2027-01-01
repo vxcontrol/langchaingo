@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vxcontrol/langchaingo/llms"
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
 func sendToAGateway(t *testing.T, model string, options ...llms.CallOption) (map[string]any, []llms.Warning) {
@@ -74,6 +75,35 @@ func TestAGeminiWhoseSamplingGoogleDeprecatedIsAskedWithoutIt(t *testing.T) {
 			assert.NotContains(t, body, "temperature")
 			assert.Empty(t, dropped(warnings), "the model runs at these values, so the caller loses nothing")
 		})
+	}
+}
+
+func TestGemini35FlashKeepsItsSamplingOnTheAddressesOfVertexAI(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		host, model string
+		keeps       bool
+	}{
+		{"aiplatform.googleapis.com", "google/gemini-3.5-flash", true},
+		{"us-central1-aiplatform.googleapis.com", "google/gemini-3.5-flash", true},
+		{"aiplatform.us.rep.googleapis.com", "google/gemini-3.5-flash", true},
+		{"aiplatform.googleapis.com", "google/gemini-3.5-flash-lite", false},
+		{"generativelanguage.googleapis.com", "gemini-3.5-flash", false},
+	} {
+		doer := &bodyDoer{}
+		resp, err := newUnitLLM(t, WithBaseURL("https://"+tc.host+"/v1"), WithModel(tc.model), WithHTTPClient(doer)).
+			GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+				llms.WithTemperature(0.7), llms.WithTopP(0.9))
+		require.NoError(t, err)
+
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(doer.body, &body))
+		assert.Equal(t, tc.keeps, body["temperature"] == 0.7 && body["top_p"] == 0.9, "%s on %s", tc.model, tc.host)
+		assert.Equal(t, tc.keeps, len(dropped(resp.Warnings)) == 0, "%s on %s", tc.model, tc.host)
+
+		hint := llms.ReasoningSupportFor(reasoning.RouteOn(tc.model, tc.host), reasoning.ProviderOpenAI)
+		assert.Equal(t, tc.keeps, !hint.RejectsSampling, "%s on %s", tc.model, tc.host)
 	}
 }
 

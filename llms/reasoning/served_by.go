@@ -188,12 +188,19 @@ func RouteOn(model, host string) string {
 		if takesNoClaudeSwitch(model, host) {
 			return compatibleRoute + model
 		}
+		if onVertexAI(host) && strings.HasPrefix(routedName(model), "gemini-") {
+			return "vertex_ai/" + model
+		}
 		return DashScopeRoute(model, host)
 	}
 	if OnOpenRouter(model) {
 		return model
 	}
 	return "openrouter/" + model
+}
+
+func onVertexAI(host string) bool {
+	return strings.Contains(host, "aiplatform.") && strings.HasSuffix(host, ".googleapis.com")
 }
 
 // takesNoClaudeSwitch reports a host whose OpenAI-shaped API has no field that turns the Claude's thinking off.

@@ -153,7 +153,7 @@ func samplingReason(model, host string, thinks func() bool) string {
 	switch {
 	case reasoning.ClaudeRejectsSampling(model):
 		return "the model rejects sampling parameters"
-	case reasoning.GeminiIgnoresSampling(model):
+	case reasoning.GeminiIgnoresSampling(reasoning.RouteOn(model, host)):
 		return "the model ignores sampling parameters"
 	case reasoning.FixesSampling(model, host):
 		return "the model runs on fixed sampling"

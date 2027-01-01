@@ -1250,7 +1250,7 @@ func (o *LLM) applySamplingPolicy(
 	switch {
 	case reasoning.IsClaude(model):
 		runsAtTopP = reasoning.ClaudeDefaultTopP
-	case reasoning.GeminiIgnoresSampling(model):
+	case reasoning.GeminiIgnoresSampling(reasoning.RouteOn(model, o.host)):
 		runsAtTopP = 0.95
 	case reasoning.FixesSampling(model, o.host):
 		runsAtTopP = 0.95
@@ -1291,7 +1291,7 @@ func (o *LLM) enforceSamplingPolicy(req *openaiclient.ChatRequest, opts llms.Cal
 	if reasoning.RejectsMinP(model) {
 		req.MinP = nil
 	}
-	if reasoning.ClaudeRejectsSampling(model) || reasoning.GeminiIgnoresSampling(model) {
+	if reasoning.ClaudeRejectsSampling(model) || reasoning.GeminiIgnoresSampling(reasoning.RouteOn(model, o.host)) {
 		req.Temperature, req.TopP, req.TopK = nil, nil, nil
 		return
 	}
