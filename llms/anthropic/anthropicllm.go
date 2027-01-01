@@ -843,7 +843,7 @@ func handleHumanMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, e
 			if err != nil {
 				return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w for human message", err)
 			}
-			contents = append(contents, anthropicclient.ImageContent{Type: "image", Source: source})
+			contents = append(contents, &anthropicclient.ImageContent{Type: "image", Source: source})
 		default:
 			return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: unsupported human message part type: %T", part)
 		}

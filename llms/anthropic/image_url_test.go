@@ -91,3 +91,38 @@ func TestAnImageURLOfAnotherSchemeIsRefusedBeforeTheRequest(t *testing.T) {
 	require.ErrorIs(t, err, anthropic.ErrUnsupportedContentType)
 	assert.Zero(t, calls)
 }
+
+func TestAPictureThatEndsATurnCarriesTheCacheMarker(t *testing.T) {
+	t.Parallel()
+
+	for name, picture := range map[string]llms.ContentPart{
+		"an address": llms.ImageURLContent{URL: "https://example.com/cat.png"},
+		"a data URL": llms.ImageURLContent{URL: "data:image/png;base64,AQID"},
+		"bytes":      llms.BinaryPart("image/png", []byte{1, 2, 3}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			doer := &messageDoer{answer: messageWith(`{"type":"text","text":"a cat"}`)}
+			llm, err := anthropic.New(anthropic.WithToken("k"), anthropic.WithHTTPClient(doer), anthropic.WithModel("claude-sonnet-5"))
+			require.NoError(t, err)
+			_, err = llm.GenerateContent(t.Context(), []llms.MessageContent{{
+				Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{llms.TextPart("what is this?"), picture},
+			}}, anthropic.WithCacheStrategy(anthropic.CacheStrategy{CacheMessages: true}))
+			require.NoError(t, err)
+
+			var sent struct {
+				Messages []struct {
+					Content []struct {
+						Type         string         `json:"type"`
+						CacheControl map[string]any `json:"cache_control"`
+					} `json:"content"`
+				} `json:"messages"`
+			}
+			require.NoError(t, json.Unmarshal(doer.body, &sent))
+			require.Len(t, sent.Messages[0].Content, 2)
+			assert.Equal(t, "image", sent.Messages[0].Content[1].Type)
+			assert.Equal(t, "ephemeral", sent.Messages[0].Content[1].CacheControl["type"])
+		})
+	}
+}
