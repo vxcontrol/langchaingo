@@ -229,7 +229,7 @@ func createAnthropicCompletion(ctx context.Context,
 	options llms.CallOptions,
 	warn *llms.Warnings,
 ) (*llms.ContentResponse, error) {
-	inputContents, systemPrompt, err := processInputMessagesAnthropic(messages)
+	inputContents, systemPrompt, err := processInputMessagesAnthropic(withReasoning(messages, modelID, reasoning.ForClaude))
 	if err != nil {
 		return nil, err
 	}
@@ -721,6 +721,9 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 				content = appendAnthropicThinking(content, placed[emitted])
 			}
 		}
+		if len(content) == 0 {
+			continue
+		}
 		inputContents = append(inputContents, &anthropicTextGenerationInputMessage{
 			Role:    role,
 			Content: content,
@@ -815,7 +818,7 @@ func getAnthropicInputContent(message Message) (anthropicTextGenerationInputCont
 		if message.ToolCall != nil {
 			c = anthropicTextGenerationInputContent{
 				Type:  message.Type,
-				ID:    message.ToolCall.ID,
+				ID:    toolcall.SpelledID(message.ToolCall.ID),
 				Name:  message.ToolCall.Name,
 				Input: message.ToolCall.Arguments,
 			}
@@ -824,7 +827,7 @@ func getAnthropicInputContent(message Message) (anthropicTextGenerationInputCont
 		if message.ToolResult != nil {
 			c = anthropicTextGenerationInputContent{
 				Type:      message.Type,
-				ToolUseID: message.ToolResult.ToolCallID,
+				ToolUseID: toolcall.SpelledID(message.ToolResult.ToolCallID),
 				Content:   message.ToolResult.Content,
 			}
 			if message.CacheControl != nil {

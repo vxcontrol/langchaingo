@@ -247,5 +247,5 @@ func BedrockExplainsRefusals(model string) bool {
 
 func BedrockRejectsReasoningReplay(model string) bool {
 	m := bedrockModelWithoutRegion(model)
-	return strings.HasPrefix(m, "moonshotai.kimi-k3") || strings.HasPrefix(m, "deepseek.r1")
+	return strings.HasPrefix(m, "moonshotai.kimi-k3") || strings.HasPrefix(m, "deepseek.r1-")
 }

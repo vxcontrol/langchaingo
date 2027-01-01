@@ -57,7 +57,7 @@ func TestKimiK3IsSentAHistoryWithoutTheReasoningOfEarlierTurns(t *testing.T) {
 	}
 
 	for _, model := range []string{
-		"moonshotai.kimi-k3", "us.moonshotai.kimi-k3", "global.moonshotai.kimi-k3", "us.moonshotai.kimi-k4",
+		"moonshotai.kimi-k3", "us.moonshotai.kimi-k3", "global.moonshotai.kimi-k3", "us.moonshotai.kimi-k4", "us.deepseek.r1-v1:0",
 	} {
 		require.Equal(t, []string{"text"}, assistantBlocks(model), model)
 	}
