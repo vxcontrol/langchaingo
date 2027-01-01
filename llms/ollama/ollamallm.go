@@ -11,6 +11,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"reflect"
 	"slices"
@@ -49,15 +50,16 @@ var (
 // It wraps an existing RoundTripper and adds the API key as a Bearer token.
 type authRoundTripper struct {
 	apiKey    string
-	host      string
+	server    *url.URL
 	transport http.RoundTripper
 }
 
 // RoundTrip implements the http.RoundTripper interface.
 // It adds the Authorization header and delegates to the wrapped transport.
 func (a *authRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	if !strings.EqualFold(req.URL.Hostname(), a.host) {
-		return a.transport.RoundTrip(req) // a redirect took the request to another server
+	isDowngraded := a.server.Scheme == "https" && req.URL.Scheme != "https"
+	if isDowngraded || !strings.EqualFold(req.URL.Hostname(), a.server.Hostname()) {
+		return a.transport.RoundTrip(req) // a redirect took the request off https or to another server
 	}
 	// Clone the request to avoid modifying the original
 	clonedReq := req.Clone(req.Context())
@@ -127,7 +129,7 @@ func New(opts ...Option) (*LLM, error) {
 		transport = http.DefaultTransport
 	}
 	if o.apiKey != "" {
-		transport = &authRoundTripper{apiKey: o.apiKey, host: o.ollamaServerURL.Hostname(), transport: transport}
+		transport = &authRoundTripper{apiKey: o.apiKey, server: o.ollamaServerURL, transport: transport}
 	}
 	client := api.NewClient(o.ollamaServerURL, &http.Client{
 		Transport:     bareStatusTripper{transport},

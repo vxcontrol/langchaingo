@@ -179,6 +179,28 @@ func TestTheKeyIsNotSentToTheHostOfARedirect(t *testing.T) {
 	assert.Equal(t, []string{"Bearer secret", ""}, keys)
 }
 
+func TestTheKeyDoesNotLeaveHTTPSWithARedirect(t *testing.T) {
+	t.Parallel()
+
+	var keys []string
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Header.Get("Authorization"))
+		_, _ = io.WriteString(w, `{"message":{"role":"assistant","content":"ok"},"done":true}`+"\n")
+	}))
+	t.Cleanup(plain.Close)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, r.Header.Get("Authorization"))
+		http.Redirect(w, r, plain.URL+"/api/chat", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(secure.Close)
+
+	llm, err := New(WithServerURL(secure.URL), WithModel("llama3"), WithAPIKey("secret"), WithHTTPClient(secure.Client()))
+	require.NoError(t, err)
+	_, err = llm.GenerateContent(t.Context(), human)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Bearer secret", ""}, keys)
+}
+
 func TestTheKeyFollowsARedirectOnItsOwnHost(t *testing.T) {
 	t.Parallel()
 
