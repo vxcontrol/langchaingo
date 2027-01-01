@@ -670,6 +670,7 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 
 	inputContents := make([]*anthropicTextGenerationInputMessage, 0, len(messages))
 	var systemPrompt string
+	isLeftOut := false
 	for _, chunk := range chunkedMessages {
 		role, err := getAnthropicRole(chunk[0].Role)
 		if err != nil {
@@ -707,7 +708,8 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 		content = appendAnthropicThinking(content, placed[0])
 		emitted := 0
 		for _, message := range chunk {
-			if message.Type == AnthropicMessageTypeText && message.Content == "" {
+			isBlank := message.Content == "" || role == AnthropicRoleAssistant && strings.TrimSpace(message.Content) == ""
+			if message.Type == AnthropicMessageTypeText && isBlank {
 				moveCacheMarkBack(content, message.CacheControl)
 				continue
 			}
@@ -722,12 +724,15 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 			}
 		}
 		if len(content) == 0 {
+			isLeftOut = true
 			continue
 		}
-		inputContents = append(inputContents, &anthropicTextGenerationInputMessage{
-			Role:    role,
-			Content: content,
-		})
+		if last := len(inputContents) - 1; isLeftOut && last >= 0 && inputContents[last].Role == role {
+			inputContents[last].Content = append(inputContents[last].Content, content...)
+		} else {
+			inputContents = append(inputContents, &anthropicTextGenerationInputMessage{Role: role, Content: content})
+		}
+		isLeftOut = false
 	}
 	return inputContents, systemPrompt, nil
 }

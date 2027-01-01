@@ -25,7 +25,6 @@ func invokedClaudeTurns(t *testing.T, history ...llms.MessageContent) [][]any {
 			Content []struct {
 				Text      string `json:"text"`
 				Thinking  string `json:"thinking"`
-				Signature string `json:"signature"`
 				ID        string `json:"id"`
 				ToolUseID string `json:"tool_use_id"`
 			} `json:"content"`
@@ -58,12 +57,13 @@ func TestClaudeOnInvokeModelGetsBackOnlyTheThinkingItCanVerify(t *testing.T) {
 		writer  string
 		want    [][]any
 	}{
-		"its own":                             {"answer", signed, "claude-opus-4-8", kept},
-		"signed by nobody known":              {"answer", signed, "", kept},
-		"signed by another vendor":            {"answer", signed, "gemini-2.5-pro", dropped},
-		"unsigned, of another vendor":         {"answer", plan, "deepseek-v4-flash", dropped},
-		"unsigned, of nobody known":           {"answer", plan, "", dropped},
-		"another vendor's, without an answer": {"", plan, "deepseek-v4-flash", [][]any{{"user", "first"}, {"user", "second"}}},
+		"its own":                                 {"answer", signed, "claude-opus-4-8", kept},
+		"signed by nobody known":                  {"answer", signed, "", kept},
+		"signed by another vendor":                {"answer", signed, "gemini-2.5-pro", dropped},
+		"unsigned, of another vendor":             {"answer", plan, "deepseek-v4-flash", dropped},
+		"unsigned, of nobody known":               {"answer", plan, "", dropped},
+		"another vendor's, beside a blank answer": {"\n\n", plan, "deepseek-v4-flash", [][]any{{"user", "first", "second"}}},
+		"another vendor's, without an answer":     {"", plan, "deepseek-v4-flash", [][]any{{"user", "first", "second"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
