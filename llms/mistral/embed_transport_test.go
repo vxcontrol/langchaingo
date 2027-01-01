@@ -174,3 +174,16 @@ func TestTheEmbeddingRequestTravelsOnTheCallersClient(t *testing.T) {
 	assert.Equal(t, int32(1), atomic.LoadInt32(&through),
 		"the caller's transport carries the request, not a client the door made")
 }
+
+func TestTheEmbeddingKeyDoesNotLeaveHTTPSWithARedirect(t *testing.T) {
+	t.Parallel()
+
+	first := httptest.NewRequest(http.MethodPost, "https://api.mistral.ai/v1/embeddings", nil)
+	next := httptest.NewRequest(http.MethodPost, "http://api.mistral.ai/v1/embeddings", nil)
+	next.Header.Set("Authorization", "Bearer secret")
+
+	client := (&Model{clientOptions: &clientOptions{}}).embeddingsHTTPClient()
+	require.NotNil(t, client.CheckRedirect)
+	require.NoError(t, client.CheckRedirect(next, []*http.Request{first}))
+	assert.Empty(t, next.Header.Get("Authorization"))
+}

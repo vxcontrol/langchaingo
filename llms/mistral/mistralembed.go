@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vxcontrol/langchaingo/httputil"
 	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
@@ -65,7 +66,7 @@ func (m *Model) embeddingsHTTPClient() *http.Client {
 	if m.clientOptions.embeddingHTTPClient != nil {
 		return m.clientOptions.embeddingHTTPClient
 	}
-	return &http.Client{Timeout: m.clientOptions.timeout}
+	return &http.Client{Timeout: m.clientOptions.timeout, CheckRedirect: httputil.CheckRedirect}
 }
 
 func (m *Model) postEmbeddings(ctx context.Context, endpoint string, body []byte) (*http.Response, error) {
