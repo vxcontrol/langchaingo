@@ -234,6 +234,14 @@ func (o *LLM) messagesOnTheWire(messages []llms.MessageContent, model string, ru
 	if err != nil {
 		return nil, err
 	}
+	if o.host == anthropicAPIHost {
+		for _, msg := range chatMsgs {
+			msg.ToolCallID = toolcall.SpelledID(msg.ToolCallID)
+			for i := range msg.ToolCalls {
+				msg.ToolCalls[i].ID = toolcall.SpelledID(msg.ToolCalls[i].ID)
+			}
+		}
+	}
 	last := len(chatMsgs) - 1
 	if err := llms.CheckClaudePrefill(model, last >= 0 && chatMsgs[last].Role == RoleAssistant); err != nil {
 		return nil, err
