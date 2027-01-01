@@ -54,19 +54,19 @@ var deepSeekOnMiniMaxSampling = samplingLimit{
 	"MiniMax takes a temperature from 0 to 2 for this model", "MiniMax takes a top_p from 0.95 to 1 for this model",
 }
 
-func (o *LLM) samplingLimitOf(model string, opts llms.CallOptions, thinks func() bool) (samplingLimit, bool) {
+func (o *LLM) samplingLimitOf(model string, opts llms.CallOptions) (samplingLimit, bool) {
 	if reasoning.FixesSampling(model, o.host) {
 		return samplingLimit{}, false
 	}
 	if reasoning.DeepSeekOnMiniMax(model, o.host) {
-		return deepSeekOnMiniMaxSampling, thinks()
+		return deepSeekOnMiniMaxSampling, true
 	}
 	if onResponses := o.takesResponses(model, opts); o.servedByOpenAI() && (onResponses || reasoning.IsReasoningModel(model)) {
 		limit := openAIChatSampling
 		if onResponses {
 			limit.minTopP, limit.topPRule = 0, "OpenAI takes a top_p from 0 to 1"
 		}
-		return limit, !refusesSamplingWhileThinking(model, thinks)
+		return limit, true
 	}
 	vendor := reasoning.ServedBy(model, o.host)
 	if vendor == reasoning.VendorUnknown && o.reachesMistral(model) && reasoning.ServedByMistral(model) {

@@ -1235,22 +1235,6 @@ func (o *LLM) applySamplingPolicy(
 	req *openaiclient.ChatRequest, opts llms.CallOptions, thinks func() bool, warn *llms.Warnings,
 ) {
 	model := o.effectiveModel(opts)
-	limit, limited := o.samplingLimitOf(model, opts, thinks)
-	if t := req.Temperature; t != nil {
-		switch {
-		case limited && (*t < 0 || *t > limit.maxTemperature):
-			clampSampling(&req.Temperature, warn, "WithTemperature", model, min(max(*t, 0), limit.maxTemperature), limit.temperatureRule)
-		case !reasoning.ClaudeRejectsSampling(model) && !refusesSamplingWhileThinking(model, thinks):
-			req.Temperature = warn.ClampClaudeTemperature(model, req.Temperature)
-		}
-	}
-	if p := req.TopP; p != nil && limited && (*p < limit.minTopP || *p > 1) {
-		lowest := limit.minTopP
-		if lowest == aboveZero {
-			lowest = 0.01
-		}
-		clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, lowest), 1), limit.topPRule)
-	}
 	before := takeSamplingSnapshot(req, opts)
 	reason := samplingReason(model, o.host, thinks)
 	o.enforceSamplingPolicy(req, opts, thinks)
@@ -1267,6 +1251,22 @@ func (o *LLM) applySamplingPolicy(
 		}
 	}
 	before.report(req, model, reason, runsAtTemperature, runsAtTopP, warn)
+
+	limit, limited := o.samplingLimitOf(model, opts)
+	if t := req.Temperature; t != nil {
+		if limited && (*t < 0 || *t > limit.maxTemperature) {
+			clampSampling(&req.Temperature, warn, "WithTemperature", model, min(max(*t, 0), limit.maxTemperature), limit.temperatureRule)
+		} else {
+			req.Temperature = warn.ClampClaudeTemperature(model, t)
+		}
+	}
+	if p := req.TopP; p != nil && limited && (*p < limit.minTopP || *p > 1) {
+		lowest := limit.minTopP
+		if lowest == aboveZero {
+			lowest = 0.01
+		}
+		clampSampling(&req.TopP, warn, "WithTopP", model, min(max(*p, lowest), 1), limit.topPRule)
+	}
 }
 
 func clampSampling(field **float64, warn *llms.Warnings, option, model string, sent float64, reason string) {

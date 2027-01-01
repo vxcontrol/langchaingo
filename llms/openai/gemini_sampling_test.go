@@ -48,6 +48,7 @@ func TestAGeminiWhoseSamplingGoogleDeprecatedIsAskedWithoutIt(t *testing.T) {
 		"gemini/gemini-3.5-flash-lite": true, "gemini/gemini-3.6-flash": true, "vertex_ai/gemini-3.8-flash": true,
 		"gemini-3.8-flash": true, "google/gemini-3.7-flash": true, "gemini/gemini-4-hydrogen": true, "gemini/gemini-helium": true,
 		"gemini/gemini-flash-latest": true, "gemini/gemini-5-flash": true,
+		"vertex_ai/gemini-3.5-flash": false, "vertex_ai/gemini-3.5-flash-lite": true, "gemini/gemini-3.5-flash": true,
 		"gemini/gemini-3.1-flash-lite": false, "gemini/gemini-3-flash-preview": false, "gemini/gemini-2.5-flash": false, "gemini/gemma-4-31b-it": false,
 	} {
 		t.Run(model, func(t *testing.T) {

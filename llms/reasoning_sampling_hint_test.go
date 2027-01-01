@@ -27,7 +27,7 @@ func TestTheHintKnowsTheGeminiAskedWithoutSampling(t *testing.T) {
 
 	for model, dropped := range map[string]bool{
 		"gemini/gemini-3.8-flash": true, "google/gemini-3.5-flash": true, "gemini-4-hydrogen": true,
-		"gemini/gemini-3.1-flash-lite": false, "gemini-2.5-flash": false,
+		"gemini/gemini-3.1-flash-lite": false, "gemini-2.5-flash": false, "vertex_ai/gemini-3.5-flash": false,
 	} {
 		support := llms.ReasoningSupportFor(model, reasoning.ProviderOpenAI)
 		assert.True(t, support.Supported, model)

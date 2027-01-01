@@ -159,6 +159,36 @@ func TestDeepSeekThinkingLeavesOutTheTemperatureItIgnores(t *testing.T) {
 	}
 }
 
+func TestATemperatureOutOfDeepSeeksRangeIsReportedOnce(t *testing.T) {
+	t.Parallel()
+
+	for _, target := range []struct{ baseURL, model string }{
+		{deepSeekBaseURL, "deepseek-v4-flash"},
+		{miniMaxHostURL, "DeepSeek-Flash"},
+	} {
+		for name, tc := range map[string]struct {
+			opts []llms.CallOption
+			sent any
+			want llms.Warning
+		}{
+			"thinking": {nil, nil, llms.Warning{Kind: llms.WarningDrop, Asked: "3"}},
+			"off":      {[]llms.CallOption{llms.WithReasoningDisabled()}, 2.0, llms.Warning{Kind: llms.WarningClamp, Asked: "3", Sent: "2"}},
+		} {
+			body, resp := sendToHost(t, target.baseURL, target.model, append(tc.opts, llms.WithTemperature(3))...)
+			if body["temperature"] != tc.sent {
+				t.Errorf("%s, %s: temperature = %v, want %v", target.model, name, body["temperature"], tc.sent)
+			}
+			if len(resp.Warnings) != 1 {
+				t.Fatalf("%s, %s: warnings = %v, want one", target.model, name, resp.Warnings)
+			}
+			got := resp.Warnings[0]
+			if got.Option != "WithTemperature" || got.Kind != tc.want.Kind || got.Asked != tc.want.Asked || got.Sent != tc.want.Sent {
+				t.Errorf("%s, %s: warning = %+v, want %+v", target.model, name, got, tc.want)
+			}
+		}
+	}
+}
+
 func TestDeepSeekV4ProThinkingLeavesOutTheTopPItIgnores(t *testing.T) {
 	t.Parallel()
 

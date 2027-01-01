@@ -47,7 +47,8 @@ func GeminiRejectsAssistantPrefill(model string) bool {
 }
 
 func GeminiIgnoresSampling(model string) bool {
-	return geminiFrom(model, 3, 5)
+	takenByVertex := strings.HasPrefix(strings.ToLower(model), "vertex_ai/") && baseModelName(model) == "gemini-3.5-flash"
+	return geminiFrom(model, 3, 5) && !takenByVertex
 }
 
 const geminiAPIHost = "generativelanguage.googleapis.com"
