@@ -70,6 +70,9 @@ func GeminiTakesNoCandidatesOrPenalties(model string) bool {
 }
 
 func hasFamily(model, family string) bool {
+	if strings.Contains(model, "distil") && !strings.HasPrefix(model, family) {
+		return false
+	}
 	rest := model
 	for {
 		idx := strings.Index(rest, family)

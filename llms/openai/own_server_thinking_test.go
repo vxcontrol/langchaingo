@@ -548,8 +548,55 @@ func TestARefusalThatIsNotAboutOffStaysOne(t *testing.T) {
 func TestThinkingWithoutALevelIsTurnedOnInTheTemplate(t *testing.T) {
 	t.Parallel()
 
-	body, _ := hostCall(t, "http://vllm.internal:8000/v1", "google/gemma-4-31B-it", llms.WithAdaptiveReasoning(""))
-	assert.Equal(t, map[string]any{"enable_thinking": true}, body["chat_template_kwargs"])
+	for _, tc := range []struct {
+		model string
+		asked llms.CallOption
+		want  map[string]any
+	}{
+		{"google/gemma-4-31B-it", llms.WithAdaptiveReasoning(""), map[string]any{"enable_thinking": true}},
+		{"MiniMaxAI/MiniMax-M3", llms.WithAdaptiveReasoning(""), map[string]any{"thinking_mode": "adaptive"}},
+		{"MiniMaxAI/MiniMax-M3", llms.WithAdaptiveReasoning(llms.ReasoningHigh), map[string]any{"thinking_mode": "adaptive"}},
+		{"MiniMaxAI/MiniMax-M3", llms.WithReasoning(llms.ReasoningHigh, 0), map[string]any{"thinking_mode": "enabled"}},
+	} {
+		body, _ := hostCall(t, "http://vllm.internal:8000/v1", tc.model, tc.asked)
+		assert.Equal(t, tc.want, body["chat_template_kwargs"], tc.model)
+	}
+}
+
+func TestAServerThatTakesNoTemplateArgumentAnswersAThinkingCall(t *testing.T) {
+	t.Parallel()
+
+	ask := []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")}
+	refuses := map[string]string{"chat_template_kwargs": "property 'chat_template_kwargs' is unsupported"}
+	for _, tc := range []struct {
+		model  string
+		asked  llms.CallOption
+		sent   string
+		option string
+		told   string
+	}{
+		{"Qwen/Qwen3.8-27B", llms.WithReasoning("xhigh", 0), `"reasoning_effort":"xhigh"`, "WithReasoning", "on"},
+		{"google/gemma-4-31B-it", llms.WithAdaptiveReasoning(""), `"model":"google/gemma-4-31B-it"`, "WithAdaptiveReasoning", "adaptive"},
+	} {
+		server := &choosyServer{refuses: refuses}
+		llm := newUnitLLM(t, WithBaseURL("http://vllm.internal:8000/v1"), WithModel(tc.model), WithHTTPClient(server))
+		for call := range 2 {
+			resp, err := llm.GenerateContent(t.Context(), ask, tc.asked)
+			require.NoError(t, err, tc.model)
+			require.Len(t, server.bodies, 2+call, "%s: the refusal is met once", tc.model)
+			assert.Contains(t, server.bodies[1+call], tc.sent, tc.model)
+			require.Len(t, resp.Warnings, 1, tc.model)
+			assert.Equal(t, llms.WarningDrop, resp.Warnings[0].Kind, tc.model)
+			assert.Equal(t, tc.option, resp.Warnings[0].Option, tc.model)
+			assert.Equal(t, tc.told, resp.Warnings[0].Asked, tc.model)
+		}
+	}
+
+	server := &choosyServer{refuses: refuses}
+	_, err := newUnitLLM(t, WithBaseURL("http://vllm.internal:8000/v1"), WithModel("Qwen/Qwen3.8-27B"), WithHTTPClient(server)).GenerateContent(
+		t.Context(), ask, llms.WithExtraBody(map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": true}}))
+	require.ErrorContains(t, err, "chat_template_kwargs", "a field of the caller is not taken back")
+	assert.Len(t, server.bodies, 1)
 }
 
 func TestTheTemplateArgumentsOfTheCallerStayBesideTheSwitch(t *testing.T) {
@@ -574,6 +621,18 @@ func TestWeightsNamedAfterAClaudeAreNotOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(doer.body), `"temperature":1.3`)
 	assert.Contains(t, string(doer.body), `"top_p":0.7`)
+}
+
+func TestWeightsDistilledFromAGeminiAreNotOne(t *testing.T) {
+	t.Parallel()
+
+	body, warnings := hostCall(t, "http://vllm.internal:8000/v1", "TeichAI/Qwen3-14B-Gemini-3-Pro-Preview-Distill", llms.WithReasoningDisabled())
+	assert.Equal(t, map[string]any{"enable_thinking": false}, body["chat_template_kwargs"])
+	assert.Empty(t, warnings)
+
+	body, warnings = hostCall(t, "http://vllm.internal:8000/v1", "vllm/Qwen3.8-27B-Gemini-3-Pro-Distilled", llms.WithReasoning("xhigh", 0))
+	assert.Equal(t, "xhigh", body["reasoning_effort"])
+	assert.Empty(t, warnings)
 }
 
 func TestAServerOfOnesOwnWritesAsManyAnswersOfKimiAsAsked(t *testing.T) {

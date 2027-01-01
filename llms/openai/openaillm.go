@@ -715,7 +715,7 @@ func (o *LLM) setReasoning(
 		reportOpenAIReasoning(warn, model, opts.Reasoning, req, false)
 		return "", nil
 	}
-	req.ChatTemplateKwargs = o.templateSwitchedOn(model)
+	req.ChatTemplateKwargs = o.templateSwitchedOn(model, opts.Reasoning.Adaptive, warn)
 	acceptsEffort, caps, effortsReported := o.effortsFor(model, rules)
 	endsOnResponses := responses || toolsOnTheWire(req) && reasoning.MovesToolsToResponses(model, o.host)
 	reasoningEffort := o.clampEffort(model, opts, caps, endsOnResponses)
@@ -753,13 +753,14 @@ func (o *LLM) setReasoning(
 func (o *LLM) clampEffort(
 	model string, opts llms.CallOptions, caps reasoning.OpenAIReasoningCaps, responses bool,
 ) llms.ReasoningEffort {
+	route := reasoning.RouteOn(model, o.host)
 	effort := string(opts.Reasoning.GetEffort(opts.GetMaxTokens()))
-	effort = caps.ClampEffort(reasoning.ChatTemplateEffort(reasoning.RouteOn(model, o.host), effort))
+	effort = caps.ClampEffort(reasoning.ChatTemplateEffort(route, effort))
 	if !responses {
-		effort = reasoning.OpenAIChatEffort(reasoning.RouteOn(model, o.host), effort)
+		effort = reasoning.OpenAIChatEffort(route, effort)
 	}
 	effort = reasoning.DashScopeGuestEffort(reasoning.DashScopeRoute(model, o.host), effort)
-	effort = reasoning.GeminiClampEffort(reasoning.RouteOn(model, o.host), effort)
+	effort = reasoning.GeminiClampEffort(route, effort)
 	if effort == "minimal" && reasoning.DeepSeekOnMiniMax(model, o.host) {
 		effort = "low"
 	}
@@ -839,8 +840,8 @@ func (o *LLM) setDeferredReasoning(
 		return ""
 	}
 	route := reasoning.RouteOn(model, o.host)
-	if argument := reasoning.ChatTemplateSwitch(route); argument != "" {
-		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, true)}
+	if reasoning.ChatTemplateSwitch(route) != "" {
+		req.ChatTemplateKwargs = o.templateSwitchedOn(model, true, warn)
 		return ""
 	}
 	if reasoning.ThinkingOptIn(model) {
@@ -892,12 +893,23 @@ func (o *LLM) writeVendorBudget(req *openaiclient.ChatRequest, opts llms.CallOpt
 	return true
 }
 
-func (o *LLM) templateSwitchedOn(model string) map[string]any {
+func (o *LLM) templateSwitchedOn(model string, adaptive bool, warn *llms.Warnings) map[string]any {
 	argument := reasoning.ChatTemplateSwitch(reasoning.RouteOn(model, o.host))
-	if argument == "" {
+	option, asked, mode := "WithReasoning", "on", "enabled"
+	if adaptive {
+		option, asked, mode = "WithAdaptiveReasoning", "adaptive", "adaptive"
+	}
+	switch {
+	case argument == "":
+		return nil
+	case o.refuses(model, templateField):
+		warn.Add(llms.Warning{
+			Kind: llms.WarningDrop, Option: option, Model: model, Asked: asked,
+			Reason: "the server refuses " + templateField + ", which turns the thinking of these weights on",
+		})
 		return nil
 	}
-	return map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, true)}
+	return map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, mode)}
 }
 
 func (o *LLM) yieldsToTheDepthOfTheExtraBody(
@@ -1143,7 +1155,7 @@ func (o *LLM) offOnAnUnknownServer(
 	}
 	argument := reasoning.TemplateSwitchNamedBy(model)
 	if argument != "" && !o.refuses(model, templateField) {
-		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, false)}
+		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, "disabled")}
 	}
 	if field != "" && !isOllama && !o.refuses(model, field) {
 		return off, ""
@@ -1173,7 +1185,7 @@ func (o *LLM) writeOff(req *openaiclient.ChatRequest, model string, off reasonin
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "disabled"}
 	case reasoning.OffChatTemplate:
 		argument := reasoning.ChatTemplateOffSwitch(reasoning.RouteOn(model, o.host))
-		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, false)}
+		req.ChatTemplateKwargs = map[string]any{argument: reasoning.ChatTemplateSwitchValue(argument, "disabled")}
 	case reasoning.OffBetweenToolsClaude:
 		req.Thinking = &openaiclient.ThinkingOptions{Type: "between_tools"}
 		warn.AddOffFloor(model, req.Thinking.Type)

@@ -109,15 +109,11 @@ func ChatTemplateSwitch(route string) string {
 	return template.argument
 }
 
-func ChatTemplateSwitchValue(argument string, on bool) any {
-	switch {
-	case argument != thinkingMode:
-		return on
-	case on:
-		return "enabled"
-	default:
-		return "disabled"
+func ChatTemplateSwitchValue(argument, mode string) any {
+	if argument == thinkingMode {
+		return mode
 	}
+	return mode != "disabled"
 }
 
 // TemplateSwitchNamedBy returns the argument that turns off the thinking of the weights a name

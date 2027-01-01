@@ -76,7 +76,8 @@ func (o *LLM) refusedIn(err error, req *openaiclient.ChatRequest, opts llms.Call
 	if o.refusesThinkingBesideTools(req, model, answer.Message) && !extraBodySetsEffort(opts) {
 		return []string{thinkingBesideTools}
 	}
-	if opts.Reasoning.ResolveMode() != llms.ReasoningOff || !reasoning.OffIsBestEffort(model, o.host) {
+	isOff := opts.Reasoning.ResolveMode() == llms.ReasoningOff
+	if isOff && !reasoning.OffIsBestEffort(model, o.host) {
 		return nil
 	}
 	var told []string
@@ -90,7 +91,8 @@ func (o *LLM) refusedIn(err error, req *openaiclient.ChatRequest, opts llms.Call
 		{enableThinkingField, req.EnableThinking != nil},
 	} {
 		isArgument := of.field == enableThinkingField && slices.Contains(told, templateField)
-		if of.isSent && !isArgument && llms.ExtraBody(opts)[of.field] == nil && refusesField(answer.Message, of.field) {
+		isOptional := isOff || of.field == templateField
+		if of.isSent && isOptional && !isArgument && llms.ExtraBody(opts)[of.field] == nil && refusesField(answer.Message, of.field) {
 			told = append(told, of.field)
 		}
 	}
