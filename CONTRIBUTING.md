@@ -308,8 +308,8 @@ This project uses a custom HTTP record/replay system (httprr) for testing HTTP i
 
 ##### How httprr works
 
-- **Recording mode**: When tests run with real API credentials, httprr records all HTTP requests and responses to `.httprr` files in the `testdata` directory.
-- **Replay mode**: When tests run without credentials, httprr replays the recorded HTTP interactions from the `.httprr` files.
+- **Recording mode**: With the `-httprecord=<regexp>` flag and real API credentials, httprr sends the requests to the vendor and records them with their responses to `.httprr` files in the `testdata` directory.
+- **Replay mode**: Without the flag, httprr replays the recorded HTTP interactions from the `.httprr` files, whether or not credentials are set.
 - **Automatic mode switching**: Tests automatically skip if no credentials and no recording are available, with a helpful message.
 
 ##### Writing tests with httprr
@@ -431,16 +431,14 @@ func newOpenAILLM(t *testing.T) *openai.LLM {
 To record HTTP interactions for new tests:
 
 1. Set the required environment variables (e.g., `OPENAI_API_KEY`)
-2. Run the test with recording enabled:
+2. Run that one test with recording enabled. Every recorded request is a paid call:
    ```bash
-   go test -v -httprecord=. ./path/to/package
+   go test -v -httprecord=. -run '^TestMyFeature$' ./path/to/package
    
    # To avoid rate limits, you can control parallelism:
-   go test -v -httprecord=. -p 1 -parallel=1 ./path/to/package
-   
-   # Or use the Makefile target to record all packages
-   make test-record
+   go test -v -httprecord=. -run '^TestMyFeature$' -parallel=1 ./path/to/package
    ```
+   Without `-run` the whole package is recorded again, and `make test-record` calls every vendor for every package. Use them only when all the recordings have to change.
 3. The test will create `.httprr` files in the `testdata` directory
 4. Commit these recording files with your PR
 5. For tests that require API key scrubbing, add request scrubbing functions

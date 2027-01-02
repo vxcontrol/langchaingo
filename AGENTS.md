@@ -47,7 +47,7 @@ go build ./...
 go vet ./...
 go test ./...                                  # replays cassettes; stores with testcontainers need Docker
 go test ./llms/openai -run TestName -v
-go test ./llms/openai -run TestName -httprecord=.   # re-record with the vendor key set
+go test ./llms/openai -run '^TestName$' -httprecord=.   # record one test again: paid calls with the vendor key
 make lint                                      # golangci-lint v2; CI pins v2.12.2
 make lint-testing                              # httprr test patterns
 make lint-architecture
@@ -61,6 +61,7 @@ CI (`.github/workflows/ci.yaml`) runs on pushes and PRs to `main-vxcontrol`: gol
 ## Tests
 
 - Vendor HTTP is recorded by `internal/httprr` into `testdata/<TestName>.httprr` and replayed by default. Open a recorder with `httprr.OpenForTest(t, transport)`; skip a test that has neither a key nor a cassette with `httprr.SkipIfNoCredentialsAndRecordingMissing(t, "VENDOR_API_KEY")`.
+- Every live call costs money. Check a change on the cassettes and on the request body a test captures, as often as needed. Go to a vendor once the change is finished, to record the one cassette it needs, or to answer a question that neither a cassette nor the documentation answers. Never run `make test-record` or `-httprecord` over a package: that calls the vendors again for every test. A test that calls a vendor without `httprr` pays on every run with the key in the environment: open a recorder, and skip with `httprr.SkipIfRecordingMissing(t)` while there is no cassette.
 - A replay miss (the request differs from the recorded one) returns an error, not a skip. A test that only asserts `require.Error` then passes without testing anything: assert the error's type or code, or the request body.
 - Pin a door's behaviour by the request body it sends, not by calling the capability helper the door itself calls.
 - Re-record a cassette instead of editing it by hand.
