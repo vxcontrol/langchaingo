@@ -75,7 +75,7 @@ fmt.Println(resp.Choices[0].Content)
 
 #### Multiple completions
 
-You can generate multiple completions for the same prompt:
+OpenAI's Chat Completions API generates several completions for the same prompt, except on GPT-6.2 and later. Gemini 2.5 reads the number from `llms.WithCandidateCount` instead. Newer Gemini models and Claude give one, and `resp.Warnings` says so:
 
 ```go
 content := []llms.MessageContent{
@@ -174,7 +174,6 @@ resp, err := llm.GenerateContent(
     content,
     llms.WithTemperature(0.7),
     llms.WithMaxTokens(1000),
-    llms.WithStopWords([]string{"STOP"}),
     llms.WithReasoning(llms.ReasoningHigh, 0), // Enable high reasoning
 )
 if err != nil {
@@ -351,7 +350,7 @@ fmt.Println(result)
 
 ### Memory: add state to chains and agents
 
-Memory allows you to maintain state across interactions:
+Memory allows you to maintain state across interactions. It keeps the text of each turn, not the thinking or the tool calls of the model:
 
 ```go
 import (
@@ -451,7 +450,9 @@ content := []llms.MessageContent{
 }
 
 streamingFunc := func(_ context.Context, chunk streaming.Chunk) error {
-    fmt.Println(chunk.String())
+    if chunk.Type == streaming.ChunkTypeText {
+        fmt.Print(chunk.Content)
+    }
     return nil
 }
 

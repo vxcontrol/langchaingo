@@ -1,9 +1,8 @@
 package ollama
 
 import (
+	"cmp"
 	"strconv"
-
-	"github.com/ollama/ollama/api"
 
 	"github.com/vxcontrol/langchaingo/llms"
 )
@@ -24,25 +23,16 @@ func reportOllamaOptions(warn *llms.Warnings, model string, opts llms.CallOption
 	warn.AddUnreadOptions(model, opts, unread,
 		"WithRepetitionPenalty", "WithFrequencyPenalty", "WithPresencePenalty",
 		"WithTopK", "WithSeed", "WithJSONMode", "WithMinP")
-	if opts.MinP != nil && *opts.MinP != 0 {
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithMinP", Model: model,
-			Asked:  strconv.FormatFloat(*opts.MinP, 'g', -1, 64),
-			Reason: "the door sends only the min_p set on the client",
-		})
-	}
-	if kind, name := llms.ClassifyToolChoice(opts.ToolChoice); kind != llms.ToolChoiceUnset &&
-		kind != llms.ToolChoiceAuto {
-		asked := name
-		if asked == "" {
-			asked = kind.String()
-		}
+	kind, name := llms.ClassifyToolChoice(opts.ToolChoice)
+	switch {
+	case len(opts.Tools) == 0:
+		warn.AddToolChoiceWithoutTools(model, opts.ToolChoice)
+	case kind != llms.ToolChoiceUnset && kind != llms.ToolChoiceAuto:
 		warn.Add(llms.Warning{
 			Kind: llms.WarningDrop, Option: "WithToolChoice", Model: model,
-			Asked: asked, Reason: unread,
+			Asked: cmp.Or(name, kind.String()), Reason: unread,
 		})
 	}
-	reportOllamaThinking(warn, model, opts)
 }
 
 func reportOllamaThinking(warn *llms.Warnings, model string, opts llms.CallOptions) {
@@ -53,9 +43,10 @@ func reportOllamaThinking(warn *llms.Warnings, model string, opts llms.CallOptio
 
 	asked := cfg.GetEffort(opts.GetMaxTokens())
 	effort := string(asked)
+	sent := effort
 	switch {
 	case takesOnlyGPTOSSLevels(model):
-		if sent := gptOSSLevel(asked); sent != effort {
+		if sent = gptOSSLevel(asked); sent != effort {
 			warn.Add(llms.Warning{
 				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
 				Asked: effort, Sent: sent,
@@ -63,21 +54,36 @@ func reportOllamaThinking(warn *llms.Warnings, model string, opts llms.CallOptio
 			})
 		}
 	default:
-		if level := (&api.ThinkValue{Value: effort}); !level.IsValid() {
+		if !knownLevel(effort) {
+			sent = "true"
 			warn.Add(llms.Warning{
 				Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
-				Asked: effort, Sent: "true",
+				Asked: effort, Sent: sent,
 				Reason: "ollama takes a think level from a closed set and this effort is not in it",
 			})
 		}
 	}
-	if cfg.HasExplicitTokens() {
-		warn.Add(llms.Warning{
-			Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
-			Asked:  strconv.Itoa(cfg.Tokens),
-			Reason: "ollama expresses thinking as a level, so a token budget has nowhere to go",
-		})
+	reportOllamaBudget(warn, model, opts, sent)
+}
+
+func reportOllamaBudget(warn *llms.Warnings, model string, opts llms.CallOptions, sent string) {
+	cfg := opts.Reasoning
+	if !cfg.HasExplicitTokens() {
+		return
 	}
+	if cfg.Effort == llms.ReasoningNone {
+		warn.Add(llms.Warning{
+			Kind: llms.WarningSubstitute, Option: "WithReasoning", Model: model,
+			Asked: strconv.Itoa(cfg.Tokens), Sent: sent,
+			Reason: "ollama expresses thinking as a level, so the budget travels as the nearest one",
+		})
+		return
+	}
+	warn.Add(llms.Warning{
+		Kind: llms.WarningDrop, Option: "WithReasoning", Model: model,
+		Asked:  strconv.Itoa(cfg.Tokens),
+		Reason: "ollama expresses thinking as a level, so a token budget has nowhere to go",
+	})
 }
 
 const extraBodyUnread = "the door builds its request through a vendor SDK and has nowhere to merge them"

@@ -17,15 +17,31 @@ func astraTool() llms.Tool {
 	}}
 }
 
-func TestAstraRefusesFunctionToolsBeforeTheNetwork(t *testing.T) {
+func TestToolsGoToOpenAIsResponsesWhereItsChatCompletionsTakesNone(t *testing.T) {
 	t.Parallel()
 
-	_, err := wireBodyOf(t, "gpt-6-astra", nil, llms.WithTools([]llms.Tool{astraTool()}))
-	require.Error(t, err)
+	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"} {
+		for _, baseURL := range []string{"", "https://api.openai.com/v1", "https://eu.api.openai.com/v1"} {
+			body, err := callWithATool(t, baseURL, model)
+			require.NoError(t, err, "%s on %q", model, baseURL)
+			assert.Equal(t, []any{map[string]any{"type": "function", "name": "lookup", "strict": false,
+				"parameters": map[string]any{"type": "object", "properties": map[string]any{}},
+			}}, body["tools"], "%s on %q", model, baseURL)
 
-	var unsupported *reasoning.ErrChatToolsUnsupported
-	require.True(t, errors.As(err, &unsupported), "want ErrChatToolsUnsupported, got %v", err)
-	assert.Equal(t, "gpt-6-astra", unsupported.Model)
+			var unsupported *reasoning.ErrChatToolsUnsupported
+			sent, err := callWithToolsOnlyInTheExtraBody(t, baseURL, model)
+			require.ErrorAs(t, err, &unsupported, "tools in the extra body keep the chat shape, %s on %q", model, baseURL)
+			assert.Equal(t, model, unsupported.Model)
+			assert.False(t, sent, "%s on %q", model, baseURL)
+		}
+		for _, baseURL := range []string{"https://openrouter.ai/api/v1", "http://litellm.internal/v1"} {
+			body, err := callWithATool(t, baseURL, "openai/"+model)
+			require.NoError(t, err, "a gateway decides for itself: %s on %s", model, baseURL)
+			assert.Equal(t, []any{map[string]any{"type": "function", "function": map[string]any{
+				"name": "lookup", "parameters": map[string]any{"type": "object", "properties": map[string]any{}},
+			}}}, body["tools"], "%s on %s", model, baseURL)
+		}
+	}
 }
 
 func TestAstraRefusesAnExplicitDisableBeforeTheNetwork(t *testing.T) {
@@ -56,15 +72,6 @@ func TestAstraCarriesTheTopEffortTheVendorAccepts(t *testing.T) {
 	body, err := wireBodyOf(t, "gpt-6-astra", nil, llms.WithReasoning(llms.ReasoningXHigh, 0))
 	require.NoError(t, err)
 	assert.Equal(t, "xhigh", body["reasoning_effort"])
-}
-
-func TestAstraClampsMaxTheVendorRefuses(t *testing.T) {
-	t.Parallel()
-
-	body, err := wireBodyOf(t, "gpt-6-astra", nil, llms.WithReasoning(llms.ReasoningMax, 0))
-	require.NoError(t, err)
-	assert.Equal(t, "xhigh", body["reasoning_effort"],
-		"the vendor answers 400 to max with this model and names low, medium, high and xhigh")
 }
 
 func TestAstraClampsAnEffortItsCardDoesNotList(t *testing.T) {

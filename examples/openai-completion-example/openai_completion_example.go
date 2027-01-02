@@ -19,7 +19,6 @@ func main() {
 		llm,
 		"The first man to walk on the moon",
 		llms.WithTemperature(0.8),
-		llms.WithStopWords([]string{"Armstrong"}),
 	)
 	if err != nil {
 		log.Fatal(err)

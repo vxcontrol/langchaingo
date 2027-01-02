@@ -173,6 +173,7 @@ func CallWithDone(ctx context.Context, cb Callback) error {
 	return cb(ctx, NewDoneChunk())
 }
 
+// AppendToolCall adds one piece of a streamed call to the call collected so far.
 func AppendToolCall(src ToolCall, dst *ToolCall) {
 	dst.ID = src.ID
 	dst.Name = src.Name

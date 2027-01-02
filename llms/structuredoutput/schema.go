@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/vxcontrol/langchaingo/llms"
 )
@@ -96,4 +97,92 @@ func declaresObject(v any) bool {
 		}
 	}
 	return false
+}
+
+type Limits struct {
+	Vendor               string
+	OptionalProperties   int
+	UnionTypedProperties int
+}
+
+func RequireWithinLimits(schema json.RawMessage, limits Limits) error {
+	var root map[string]any
+	if err := json.Unmarshal(schema, &root); err != nil {
+		return fmt.Errorf("%w: %w", llms.ErrStructuredOutputConfig, err)
+	}
+	count := propertyCount{root: root, counted: map[string]bool{}}
+	count.add(root)
+	exceeds := func(kind string, n, limit int) error {
+		return fmt.Errorf("%w: the schema has %d %s properties, %s takes at most %d",
+			llms.ErrStructuredOutputConfig, n, kind, limits.Vendor, limit)
+	}
+	switch {
+	case count.optional > limits.OptionalProperties:
+		return exceeds("optional", count.optional, limits.OptionalProperties)
+	case count.unionTyped > limits.UnionTypedProperties:
+		return exceeds("union-typed", count.unionTyped, limits.UnionTypedProperties)
+	}
+	return nil
+}
+
+type propertyCount struct {
+	root                 map[string]any
+	counted              map[string]bool
+	optional, unionTyped int
+}
+
+func (c *propertyCount) add(node any) {
+	switch node := node.(type) {
+	case []any:
+		for _, item := range node {
+			c.add(item)
+		}
+	case map[string]any:
+		required, _ := node["required"].([]any)
+		properties, _ := node["properties"].(map[string]any)
+		for name, property := range properties {
+			if !slices.Contains(required, any(name)) {
+				c.optional++
+			}
+			if c.typedAsUnion(property) {
+				c.unionTyped++
+			}
+			c.add(property)
+		}
+		for _, keyword := range []string{"items", "anyOf", "allOf"} {
+			c.add(node[keyword])
+		}
+		if pointer, _ := node["$ref"].(string); !c.counted[pointer] {
+			c.counted[pointer] = true
+			c.add(c.definition(pointer))
+		}
+	}
+}
+
+func (c *propertyCount) typedAsUnion(property any) bool {
+	followed := map[string]bool{}
+	for {
+		schema, _ := property.(map[string]any)
+		_, typeArray := schema["type"].([]any)
+		_, anyOf := schema["anyOf"]
+		if typeArray || anyOf {
+			return true
+		}
+		pointer, _ := schema["$ref"].(string)
+		if pointer == "" || followed[pointer] {
+			return false
+		}
+		followed[pointer] = true
+		property = c.definition(pointer)
+	}
+}
+
+func (c *propertyCount) definition(pointer string) any {
+	for _, group := range []string{"$defs", "definitions"} {
+		if name, ok := strings.CutPrefix(pointer, "#/"+group+"/"); ok {
+			definitions, _ := c.root[group].(map[string]any)
+			return definitions[strings.NewReplacer("~1", "/", "~0", "~").Replace(name)]
+		}
+	}
+	return nil
 }

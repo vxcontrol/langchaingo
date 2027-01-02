@@ -130,69 +130,59 @@ func (e *Error) WithDetail(key string, value interface{}) *Error {
 
 // IsAuthenticationError returns true if the error is an authentication error.
 func IsAuthenticationError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeAuthentication
+	return ErrorCodeOf(err) == ErrCodeAuthentication
 }
 
 // IsRateLimitError returns true if the error is a rate limit error.
 func IsRateLimitError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeRateLimit
+	return ErrorCodeOf(err) == ErrCodeRateLimit
 }
 
 // IsInvalidRequestError returns true if the error is an invalid request error.
 func IsInvalidRequestError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeInvalidRequest
+	return ErrorCodeOf(err) == ErrCodeInvalidRequest
 }
 
 // IsTimeoutError returns true if the error is a timeout error.
 func IsTimeoutError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeTimeout
+	return ErrorCodeOf(err) == ErrCodeTimeout
 }
 
 // IsCanceledError returns true if the error is a cancellation error.
 func IsCanceledError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeCanceled
+	return ErrorCodeOf(err) == ErrCodeCanceled
 }
 
 // IsQuotaExceededError returns true if the error is a quota exceeded error.
 func IsQuotaExceededError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeQuotaExceeded
+	return ErrorCodeOf(err) == ErrCodeQuotaExceeded
 }
 
-// IsContentFilterError returns true if the error is a content filter error.
+// IsContentFilterError returns true if the error is a content filter error or
+// the refusal of the model itself.
 func IsContentFilterError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeContentFilter
+	return ErrorCodeOf(err) == ErrCodeContentFilter
 }
 
 // IsTokenLimitError returns true if the error is a token limit error.
 func IsTokenLimitError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeTokenLimit
+	return ErrorCodeOf(err) == ErrCodeTokenLimit
 }
 
 // IsProviderUnavailableError returns true if the error is a provider unavailable error.
 func IsProviderUnavailableError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeProviderUnavailable
+	return ErrorCodeOf(err) == ErrCodeProviderUnavailable
 }
 
 // IsNotImplementedError returns true if the error is a not implemented error.
 func IsNotImplementedError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeNotImplemented
+	return ErrorCodeOf(err) == ErrCodeNotImplemented
 }
 
 // IsTruncatedError returns true if the error reports an answer that stopped at
 // the output token limit.
 func IsTruncatedError(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == ErrCodeTruncated
+	return ErrorCodeOf(err) == ErrCodeTruncated
 }
 
 // Common error variables for easy comparison.
@@ -232,12 +222,12 @@ var (
 )
 
 // ErrModelRefusal is returned when the model declines to respond rather than
-// failing: Anthropic reports it as stop_reason "refusal", OpenAI as a refusal
-// message under Structured Outputs. It is distinct from an empty or failed
-// response; any refusal text the model returned is in Message. Category and
-// Explanation carry the vendor's classification where it sends one. InputTokens
-// counts only the uncached input: the whole billed prompt is the sum of the
-// three input counts.
+// failing: Anthropic reports it as stop_reason "refusal", Bedrock Converse as
+// stopReason "content_filtered" of a Claude model, OpenAI as a refusal message
+// under Structured Outputs. It is distinct from an empty or failed response; any
+// refusal text the model returned is in Message. Category and Explanation carry
+// the vendor's classification where it sends one. InputTokens counts only the
+// uncached input: the whole billed prompt is the sum of the three input counts.
 type ErrModelRefusal struct {
 	Provider                 string
 	Message                  string

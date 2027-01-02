@@ -2,6 +2,7 @@ package anthropicclient
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/vxcontrol/langchaingo/httputil"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
+	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
 )
 
@@ -102,6 +105,9 @@ func New(token string, model string, baseURL string, opts ...Option) (*Client, e
 		if err := opt(c); err != nil {
 			return nil, err
 		}
+	}
+	if c.baseURL == "" {
+		c.baseURL = DefaultBaseURL
 	}
 
 	return c, nil
@@ -220,20 +226,10 @@ func (c *Client) setHeaders(ctx context.Context, req *http.Request, betaHeaders 
 	// If this changes frequently enough we should expose it as an option..
 	req.Header.Set("anthropic-version", "2023-06-01") // nolint:canonicalheader
 
-	// Set beta headers from request, falling back to client default
-	// Multiple beta features are combined in a single header with comma separation
 	var validHeaders []string
-	if len(betaHeaders) > 0 {
-		for _, header := range betaHeaders {
-			if header != "" && !slices.Contains(validHeaders, header) {
-				validHeaders = append(validHeaders, header)
-			}
-		}
-	} else if len(c.anthropicBetaHeaders) > 0 {
-		for _, header := range c.anthropicBetaHeaders {
-			if header != "" && !slices.Contains(validHeaders, header) {
-				validHeaders = append(validHeaders, header)
-			}
+	for _, header := range slices.Concat(c.anthropicBetaHeaders, betaHeaders) {
+		if header != "" && !slices.Contains(validHeaders, header) {
+			validHeaders = append(validHeaders, header)
 		}
 	}
 
@@ -255,15 +251,11 @@ func (c *Client) doWithHeaders(ctx context.Context, path string, payloadBytes []
 func (c *Client) request(
 	ctx context.Context, method, path string, body io.Reader, betaHeaders []string,
 ) (*http.Response, error) {
-	if c.baseURL == "" {
-		c.baseURL = DefaultBaseURL
-	}
-
 	url := c.baseURL + path
 
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
+		return nil, fmt.Errorf("create request: %w", vendorerr.Unsent(err))
 	}
 
 	if err := c.setHeaders(ctx, req, betaHeaders); err != nil {
@@ -272,7 +264,7 @@ func (c *Client) request(
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("send request: %w", err)
+		return nil, fmt.Errorf("send request: %w", vendorerr.Unsent(err))
 	}
 	return resp, nil
 }
@@ -281,15 +273,23 @@ type errorMessage struct {
 	Error struct {
 		Message string `json:"message"`
 		Type    string `json:"type"`
+		Details struct {
+			ErrorCode string `json:"error_code"`
+		} `json:"details"`
 	} `json:"error"`
 }
 
-func (c *Client) decodeError(resp *http.Response) error {
-	msg := fmt.Sprintf("API returned unexpected status code: %d", resp.StatusCode)
+const maxErrorBodyBytes = 64 << 10
 
+func (c *Client) decodeError(resp *http.Response) error {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 	var errResp errorMessage
-	if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
-		return errors.New(msg)
+	_ = json.Unmarshal(raw, &errResp)
+	return &llms.APIError{
+		StatusCode: resp.StatusCode,
+		Message:    cmp.Or(errResp.Error.Message, string(bytes.TrimSpace(raw)), vendorerr.Called(resp)),
+		Type:       errResp.Error.Type,
+		Code:       errResp.Error.Details.ErrorCode,
+		RetryAfter: llms.RetryAfter(resp.Header, time.Now()),
 	}
-	return fmt.Errorf("%s: %s", msg, errResp.Error.Message)
 }

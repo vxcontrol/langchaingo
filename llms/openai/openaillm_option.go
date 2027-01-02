@@ -25,12 +25,22 @@ const (
 	DefaultAPIVersion = "2023-05-15"
 )
 
+// Daybreak is the approval OpenAI gave an organization, not the program a request
+// names: with the red one most models are still asked for daybreak_blue.
+type Daybreak string
+
+const (
+	DaybreakBlue Daybreak = "blue"
+	DaybreakRed  Daybreak = "red"
+)
+
 type options struct {
 	token        string
 	model        string
 	baseURL      string
 	organization string
 	apiType      APIType
+	daybreak     Daybreak
 	httpClient   openaiclient.Doer
 
 	responseFormat *ResponseFormat
@@ -42,8 +52,12 @@ type options struct {
 	// preserve reasoning content in multi-turn conversations with tool calls
 	preserveReasoningContent bool
 
+	thinkingBlocks bool
+
 	// carry a structured-output schema in the prompt for vendors without json_schema
 	structuredOutputFallback bool
+
+	noModelLookup bool
 
 	// required when APIType is APITypeAzure or APITypeAzureAD
 	apiVersion          string
@@ -138,7 +152,8 @@ func WithAPIVersion(apiVersion string) Option {
 }
 
 // WithHTTPClient allows setting a custom HTTP client. If not set, the default value
-// is http.DefaultClient.
+// is httputil.DefaultClient. Give a client of your own httputil.CheckRedirect: net/http
+// alone carries an Azure key to whatever host a redirect names.
 func WithHTTPClient(client openaiclient.Doer) Option {
 	return func(opts *options) {
 		opts.httpClient = client
@@ -180,24 +195,50 @@ func WithModernReasoningFormat() Option {
 // reasoning_content: on the turns that called a tool, and on every assistant
 // turn for DeepSeek, Kimi, GLM and Qwen models. A model Mistral serves takes it on
 // every turn as a thinking chunk at the head of content instead, and one that
-// does not reason there takes none. A MiniMax M-series model on MiniMax's API
-// takes it on every turn inside <think> tags at the head of content, unless the
-// content already opens with a <think> block. A DeepSeek ("deepseek-") assistant
-// turn that holds no reasoning goes back with an empty reasoning_content, which
-// DeepSeek's thinking mode requires after the last user message; keep the
-// reasoning DeepSeek returned in the history, since the empty field also stops
-// DeepSeek from restoring it by the turn's tool call ID.
+// does not reason there takes none. A MiniMax M-series model named bare or under
+// minimax/ takes it on every turn inside <think> tags at the head of content, on
+// any host, unless the content already opens with a <think> block. A DeepSeek
+// ("deepseek-") assistant turn that holds no reasoning goes back with an empty
+// reasoning_content, which DeepSeek's thinking mode requires after the last user
+// message; keep the reasoning DeepSeek returned in the history, since the empty
+// field also stops DeepSeek from restoring it by the turn's tool call ID.
 func WithPreserveReasoningContent() Option {
 	return func(opts *options) {
 		opts.preserveReasoningContent = true
 	}
 }
 
+// WithThinkingBlocks keeps the signed thinking_blocks that a gateway outside the
+// public providers, such as LiteLLM, returns for a Claude model, and sends them back
+// on every assistant turn to such a gateway. Claude binds each block to everything
+// sent before it, so use this only when the history going back is the history
+// received: a block behind an edited prefix fails the request.
+func WithThinkingBlocks() Option {
+	return func(opts *options) {
+		opts.thinkingBlocks = true
+	}
+}
+
+// WithDaybreak asks OpenAI for the reduced refusals of its Daybreak program on
+// every model the approval covers and sends such a call to the Responses API, where
+// the fields only Chat Completions has are dropped with a warning. A call that API
+// cannot carry, with stop words or with tools in the extra body, fares as without
+// the option: it fails where the model refuses it, else it goes out with a warning
+// that the program was not asked for. Any other model or host is called as without
+// the option. An access_programs in the extra body replaces the option's.
+func WithDaybreak(approval Daybreak) Option {
+	return func(opts *options) {
+		opts.daybreak = approval
+	}
+}
+
 // WithStructuredOutputFallback lets a llms.WithStructuredOutput call reach a
 // model whose vendor takes no json_schema response format: DeepSeek
-// ("deepseek-" models) and Z.ai GLM ("glm-" models, not the ones Mistral serves),
-// which take json_object, and MiniMax M-series models on MiniMax's API, which
-// take no response_format at all. Instead of failing with
+// ("deepseek-" models), Z.ai GLM ("glm-" models, not the ones Mistral serves)
+// and MiniMax-M4, which take json_object, and the other models of MiniMax's API,
+// which take no response_format at all. The vendor's own host or a LiteLLM route
+// prefix names it, and on any other private host the bare model name does; a
+// public catalogue of many vendors keeps the native format. Instead of failing with
 // [llms.ErrStructuredOutputUnsupported], the call appends the JSON Schema to the
 // last user message (or adds a user message when there is none), sends
 // response_format json_object where the vendor has it, and reports an
@@ -217,5 +258,14 @@ func WithPreserveReasoningContent() Option {
 func WithStructuredOutputFallback() Option {
 	return func(opts *options) {
 		opts.structuredOutputFallback = true
+	}
+}
+
+// WithoutModelLookup keeps the client from asking the vendor's own API (xAI,
+// Moonshot, Mistral) what a model the tables do not list supports; such a model
+// then follows the tables alone.
+func WithoutModelLookup() Option {
+	return func(opts *options) {
+		opts.noModelLookup = true
 	}
 }

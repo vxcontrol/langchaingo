@@ -85,7 +85,7 @@ func TestARefusalReportsTheUncachedInputSeparately(t *testing.T) {
 			"choices":[{"index":0,"message":{"role":"assistant","content":"",
 			"refusal":"I can't help with that."},"finish_reason":"stop"}],
 			"usage":{"prompt_tokens":100,"completion_tokens":7,"total_tokens":107,
-			"prompt_tokens_details":{"cached_tokens":80}}}`)
+			"prompt_tokens_details":{"cached_tokens":80,"cache_write_tokens":8}}}`)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -95,7 +95,8 @@ func TestARefusalReportsTheUncachedInputSeparately(t *testing.T) {
 
 	var refusal *llms.ErrModelRefusal
 	require.ErrorAs(t, err, &refusal)
-	assert.Equal(t, 20, refusal.InputTokens, "InputTokens counts only the uncached input")
+	assert.Equal(t, 12, refusal.InputTokens, "InputTokens counts only the uncached input")
+	assert.Equal(t, 8, refusal.CacheCreationInputTokens)
 	assert.Equal(t, 80, refusal.CacheReadInputTokens)
 	assert.Equal(t, 100, refusal.InputTokens+refusal.CacheCreationInputTokens+refusal.CacheReadInputTokens,
 		"the three input counts must add up to the billed prompt")

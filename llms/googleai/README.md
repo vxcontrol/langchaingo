@@ -10,14 +10,7 @@ Both the `googleai` and `vertex` providers give access to Gemini-family
 multi-modal LLMs, and both now run on one SDK, `google.golang.org/genai`, which
 reaches either backend from the same client.
 
-The `vertex` package is therefore a thin wrapper: it fixes the backend to Vertex
-AI, takes the cloud project and location from options or from
-`GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION`, and refuses to start without
-them. Every capability — generation, streaming, tools, thinking, structured
-output, embeddings — comes from the `googleai` door, so the two cannot drift
-apart. The package used to carry its own copy of that adapter on the deprecated
-`cloud.google.com/go/vertexai/genai` SDK, along with a code generator; both are
-gone.
+The `vertex` package is therefore a thin wrapper: it fixes the backend to Vertex AI, takes the cloud project from the options or `GOOGLE_CLOUD_PROJECT` and refuses to start without one, and takes the location from the options, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_REGION` or `CLOUD_ML_REGION`, else `us-central1`. Every capability — generation, streaming, tools, thinking, structured output, embeddings — comes from the `googleai` door, so the two cannot drift apart. The package used to carry its own copy of that adapter on the deprecated `cloud.google.com/go/vertexai/genai` SDK, along with a code generator; both are gone.
 
 ----
 

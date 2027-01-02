@@ -22,7 +22,7 @@ type metaTextGenerationInput struct {
 	// The prompt that you want to pass to the model. Required
 	Prompt string `json:"prompt"`
 	// Used to control the randomness of the generation. Optional, default = 0.5
-	Temperature float64 `json:"temperature,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
 	// Used to lower value to ignore less probable options. Optional, default = 0.9
 	TopP float64 `json:"top_p,omitempty"`
 	// The maximum number of tokens to generate per result.
@@ -65,7 +65,7 @@ const (
 )
 
 func createMetaCompletion(ctx context.Context,
-	client *bedrockruntime.Client,
+	client legacyRuntime,
 	modelID string,
 	messages []Message,
 	options llms.CallOptions,
@@ -75,7 +75,7 @@ func createMetaCompletion(ctx context.Context,
 
 	input := &metaTextGenerationInput{
 		Prompt:      txt,
-		Temperature: options.GetTemperature(),
+		Temperature: options.Temperature,
 		TopP:        options.GetTopP(),
 		MaxGenLen:   maxTokensOnTheWire(warn, modelID, options, 512),
 	}
@@ -121,8 +121,8 @@ func createMetaCompletion(ctx context.Context,
 				StopReason: output.StopReason,
 				Truncated:  llms.IsTruncated(output.StopReason),
 				GenerationInfo: map[string]any{
-					"input_tokens":  output.PromptTokenCount,
-					"output_tokens": output.GenerationTokenCount,
+					"input_tokens":  int(output.PromptTokenCount),
+					"output_tokens": int(output.GenerationTokenCount),
 					// Standardized field names for cross-provider compatibility
 					"PromptTokens":     int(output.PromptTokenCount),
 					"CompletionTokens": int(output.GenerationTokenCount),
@@ -133,7 +133,7 @@ func createMetaCompletion(ctx context.Context,
 	}, nil
 }
 
-func parseMetaStreamingResponse(ctx context.Context, client *bedrockruntime.Client, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
+func parseMetaStreamingResponse(ctx context.Context, client legacyRuntime, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
 	output, err := client.InvokeModelWithResponseStream(ctx, modelInput)
 	if err != nil {
 		return nil, err
@@ -151,10 +151,6 @@ func parseMetaStreamingResponse(ctx context.Context, client *bedrockruntime.Clie
 
 DoStream:
 	for e := range stream.Events() {
-		if err = stream.Err(); err != nil {
-			streamErr = err
-			break DoStream
-		}
 
 		if v, ok := e.(*types.ResponseStreamMemberChunk); ok {
 			var resp metaStreamingResponseChunk
@@ -181,11 +177,11 @@ DoStream:
 
 			// Set token counts
 			if resp.PromptTokenCount > 0 {
-				contentchoices[0].GenerationInfo["input_tokens"] = resp.PromptTokenCount
+				contentchoices[0].GenerationInfo["input_tokens"] = int(resp.PromptTokenCount)
 				contentchoices[0].GenerationInfo["PromptTokens"] = int(resp.PromptTokenCount)
 			}
 			if resp.GenerationTokenCount > 0 {
-				contentchoices[0].GenerationInfo["output_tokens"] = resp.GenerationTokenCount
+				contentchoices[0].GenerationInfo["output_tokens"] = int(resp.GenerationTokenCount)
 				contentchoices[0].GenerationInfo["CompletionTokens"] = int(resp.GenerationTokenCount)
 			}
 			prompt, _ := contentchoices[0].GenerationInfo["PromptTokens"].(int)
@@ -195,8 +191,8 @@ DoStream:
 			}
 		}
 	}
-	if err = stream.Err(); err != nil {
-		streamErr = err
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, contentchoices[0].StopReason != "", stream.Err())
 	}
 
 	contentchoices[0].Content = streamedContent.String()

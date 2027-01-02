@@ -12,13 +12,6 @@ import (
 // tables only when a vendor probe says so.
 var knownDrift = map[string]string{
 	"google/gemini-2.5-flash-image":            "image route: effort is rejected by Gemini",
-	"google/gemini-3-pro-image":                "image route",
-	"google/gemini-3-pro-image-preview":        "image route",
-	"google/gemini-3.1-flash-image":            "image route",
-	"google/gemini-3.1-flash-image-preview":    "image route",
-	"google/gemini-3.1-flash-lite-image":       "image route",
-	"google-vertex/gemini-3-pro-image":         "image route",
-	"google-vertex/gemini-3.1-flash-image":     "image route",
 	"google/gemini-3.1-flash-tts-preview":      "speech route: 400 Thinking level is not supported",
 	"google/gemini-omni-flash-preview":         "not chat: vendor returns 400",
 	"google/deep-research-preview-04-2026":     "route is not served",
@@ -27,9 +20,10 @@ var knownDrift = map[string]string{
 	"openai/gpt-realtime-2.1":                  "not chat: This is not a chat model",
 	"amazon-bedrock/qwen.qwen3-32b-v1:0":       "thinks only in a stream when asked, but the predicate answers the question about a bare call",
 
+	"mistral/mistral-large-latest": "the catalogue describes Mistral Large 3; the vendor's model page lists the alias under Mistral Large 4",
+
 	"amazon-bedrock/deepseek.v3-v1:0": "name is not on Bedrock: The provided model identifier is invalid; the V3 line was measured as non-reasoning",
 
-	"alibaba/qvq-max":                                       "not measured",
 	"alibaba/qwen3-omni-flash":                              "not measured",
 	"alibaba/qwen3-vl-235b-a22b":                            "not measured",
 	"alibaba/qwen3-vl-30b-a3b":                              "not measured",

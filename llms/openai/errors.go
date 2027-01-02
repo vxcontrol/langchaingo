@@ -1,8 +1,10 @@
 package openai
 
 import (
+	"errors"
 	"strings"
 
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
 )
 
@@ -62,6 +64,10 @@ func MapError(err error) error {
 	if err == nil {
 		return nil
 	}
+	mapper := llms.NewErrorMapper("openai")
+	if mapped := mapper.MapTyped(err); mapped != nil {
+		return mapped
+	}
 
 	errStr := strings.ToLower(err.Error())
 
@@ -75,6 +81,17 @@ func MapError(err error) error {
 	}
 
 	// Use the generic error mapper for unrecognized errors
-	mapper := llms.NewErrorMapper("openai")
 	return mapper.Map(err)
+}
+
+func vendorRefusal(err error) error {
+	var statusErr *llms.APIError
+	if errors.As(err, &statusErr) {
+		return vendorerr.Classify(err, statusErr.StatusCode, statusErr.Code+" "+statusErr.Message, nil)
+	}
+	var inStream *llms.StreamError
+	if errors.As(err, &inStream) {
+		return vendorerr.Classify(err, 0, inStream.Code+" "+inStream.Message, nil)
+	}
+	return err
 }

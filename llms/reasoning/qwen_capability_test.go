@@ -71,6 +71,14 @@ func TestQwenThinkingOffByFlag(t *testing.T) {
 	}
 }
 
+func TestOpenRouterQwen4IsAReasoningModel(t *testing.T) {
+	t.Parallel()
+
+	if !IsReasoningModel("openrouter/qwen/qwen4-max") {
+		t.Error(`IsReasoningModel("openrouter/qwen/qwen4-max") = false`)
+	}
+}
+
 func TestQwenDisableWire(t *testing.T) {
 	t.Parallel()
 
@@ -88,7 +96,9 @@ func TestQwenDisableWire(t *testing.T) {
 		{"qwen3.5-35b-a3b", OffDisableDashScope},
 		{"qwen3.6-27b", OffDisableDashScope},
 		{"qwen3-8b", OffDisableDashScope},
-		{"openrouter/qwen/qwen3.7-plus", OffUnsupported},
+		{"openrouter/qwen/qwen3.7-plus", OffEffortNone},
+		{"openrouter/qwen/qwen4-max", OffEffortNone},
+		{"openrouter/qwen/qwen3.8-max-0902", OffUnsupported},
 	} {
 		if got := ResolveOff(tc.model, ProviderOpenAI); got != tc.off {
 			t.Errorf("ResolveOff(%q) = %v, want %v", tc.model, got, tc.off)

@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"slices"
 	"time"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -20,7 +21,8 @@ func WithPromptCaching() llms.CallOption {
 		if opts.Metadata == nil {
 			opts.Metadata = make(map[string]any)
 		}
-		opts.Metadata["anthropic:beta_headers"] = []string{"prompt-caching-2024-07-31"}
+		present, _ := opts.Metadata["anthropic:beta_headers"].([]string)
+		opts.Metadata["anthropic:beta_headers"] = append([]string{"prompt-caching-2024-07-31"}, present...)
 	}
 }
 
@@ -36,16 +38,16 @@ func WithPromptCaching() llms.CallOption {
 //	)
 func WithExtendedOutput() llms.CallOption {
 	return func(opts *llms.CallOptions) {
-		if opts.Metadata == nil {
-			opts.Metadata = make(map[string]any)
-		}
-		// Add to existing headers if present
-		if existing, ok := opts.Metadata["anthropic:beta_headers"].([]string); ok {
-			opts.Metadata["anthropic:beta_headers"] = append(existing, "output-128k-2025-02-19")
-		} else {
-			opts.Metadata["anthropic:beta_headers"] = []string{"output-128k-2025-02-19"}
-		}
+		addBetaHeader(opts, "output-128k-2025-02-19")
 	}
+}
+
+func addBetaHeader(opts *llms.CallOptions, header string) {
+	if opts.Metadata == nil {
+		opts.Metadata = make(map[string]any)
+	}
+	present, _ := opts.Metadata["anthropic:beta_headers"].([]string)
+	opts.Metadata["anthropic:beta_headers"] = append(slices.Clone(present), header)
 }
 
 // WithInterleavedThinking enables thinking between tool calls for Claude 3.7+.
@@ -60,15 +62,7 @@ func WithExtendedOutput() llms.CallOption {
 //	)
 func WithInterleavedThinking() llms.CallOption {
 	return func(opts *llms.CallOptions) {
-		if opts.Metadata == nil {
-			opts.Metadata = make(map[string]any)
-		}
-		// Add to existing headers if present
-		if existing, ok := opts.Metadata["anthropic:beta_headers"].([]string); ok {
-			opts.Metadata["anthropic:beta_headers"] = append(existing, anthropicInterleavedThinkingBeta)
-		} else {
-			opts.Metadata["anthropic:beta_headers"] = []string{anthropicInterleavedThinkingBeta}
-		}
+		addBetaHeader(opts, anthropicInterleavedThinkingBeta)
 	}
 }
 
@@ -82,15 +76,7 @@ func WithInterleavedThinking() llms.CallOption {
 //	)
 func WithBetaHeader(header string) llms.CallOption {
 	return func(opts *llms.CallOptions) {
-		if opts.Metadata == nil {
-			opts.Metadata = make(map[string]any)
-		}
-		// Add to existing headers if present
-		if existing, ok := opts.Metadata["anthropic:beta_headers"].([]string); ok {
-			opts.Metadata["anthropic:beta_headers"] = append(existing, header)
-		} else {
-			opts.Metadata["anthropic:beta_headers"] = []string{header}
-		}
+		addBetaHeader(opts, header)
 	}
 }
 
@@ -112,10 +98,7 @@ func EphemeralCacheOneHour() *llms.CacheControl {
 
 // CachedContent represents content with caching instructions for Anthropic.
 // This wraps any ContentPart and adds cache control metadata.
-type CachedContent struct {
-	llms.ContentPart
-	CacheControl *llms.CacheControl `json:"cache_control,omitempty"`
-}
+type CachedContent = llms.CachedContent
 
 // WithCacheControl wraps content with cache control instructions for Anthropic.
 // This allows explicit control over what content should be cached.
@@ -146,7 +129,8 @@ type CacheStrategy struct {
 }
 
 // WithCacheStrategy enables automatic cache control placement based on strategy.
-// This option applies to a single GenerateContent/Call invocation.
+// This option applies to a single GenerateContent/Call invocation and replaces
+// the client's default strategy for it: an empty strategy places no markers.
 //
 // Example for AI agent with many tools:
 //

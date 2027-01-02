@@ -12,6 +12,9 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/vxcontrol/langchaingo/httputil"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 var (
@@ -50,7 +53,7 @@ func convertFloat64ToFloat32(input []float64) []float32 {
 func (m *Model) embeddingsURL() (string, error) {
 	endpoint, err := url.Parse(m.clientOptions.endpoint)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrEmbeddingFailed, err)
+		return "", fmt.Errorf("%w: %w", ErrEmbeddingFailed, vendorerr.Unsent(err))
 	}
 	if path.Base(endpoint.Path) != apiVersionSegment {
 		endpoint.Path = path.Join(endpoint.Path, apiVersionSegment)
@@ -63,7 +66,7 @@ func (m *Model) embeddingsHTTPClient() *http.Client {
 	if m.clientOptions.embeddingHTTPClient != nil {
 		return m.clientOptions.embeddingHTTPClient
 	}
-	return &http.Client{Timeout: m.clientOptions.timeout}
+	return &http.Client{Timeout: m.clientOptions.timeout, CheckRedirect: httputil.CheckRedirect}
 }
 
 func (m *Model) postEmbeddings(ctx context.Context, endpoint string, body []byte) (*http.Response, error) {
@@ -94,7 +97,7 @@ func (m *Model) postEmbeddings(ctx context.Context, endpoint string, body []byte
 
 		resp, err := client.Do(req)
 		if err != nil {
-			lastErr = fmt.Errorf("%w: %w", ErrEmbeddingFailed, err)
+			lastErr = fmt.Errorf("%w: %w", ErrEmbeddingFailed, vendorerr.Unsent(err))
 			continue
 		}
 		if !retryEmbeddingStatus[resp.StatusCode] {

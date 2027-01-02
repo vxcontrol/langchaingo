@@ -4,13 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/vxcontrol/langchaingo/callbacks"
 	"github.com/vxcontrol/langchaingo/internal/toolcall"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/bedrock/internal/bedrockclient"
+	"github.com/vxcontrol/langchaingo/llms/reasoning"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
@@ -67,7 +69,8 @@ func newClient(ctx context.Context, opts ...Option) (*options, *bedrockclient.Cl
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		options.client = bedrockruntime.NewFromConfig(cfg)
+		// One call is one request, as on the other doors: the SDK would send it up to three times.
+		options.client = bedrockruntime.NewFromConfig(cfg, func(o *bedrockruntime.Options) { o.RetryMaxAttempts = 1 })
 	}
 
 	// Create both clients - legacy and Converse API
@@ -115,9 +118,33 @@ func (l *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	if err := opts.ValidateReasoning(); err != nil {
 		return nil, err
 	}
-
-	if err := checkAnthropicTurnLimits(&opts, messages); err != nil {
+	if err := llms.CheckToolCalls(messages); err != nil {
 		return nil, err
+	}
+
+	turn := &llms.Warnings{}
+	toolsSent, err := turn.ToolsWithAFunction(opts.GetModel(), opts.Tools)
+	if err != nil {
+		return nil, err
+	}
+	opts.Tools = toolsSent
+	onTheWire := opts
+	onTheWire.Functions, onTheWire.ExtraBody = nil, nil
+	if err := llms.CheckClaudeToolChoice(opts.GetModel(), onTheWire, true, turn); err != nil {
+		return nil, err
+	}
+
+	if !l.useConverseAPI && opts.CacheLayout == llms.CacheLayoutGrowing && l.supportsCaching(opts.GetModel()) {
+		dropped := llms.Warning{
+			Kind: llms.WarningDrop, Option: "WithCacheLayout", Model: opts.GetModel(), Asked: "growing",
+			Reason: "the InvokeModel request places only the door's own markers",
+		}
+		if l.enableAutoCaching && slices.ContainsFunc(messages, func(m llms.MessageContent) bool {
+			return m.Role == llms.ChatMessageTypeAI || m.Role == llms.ChatMessageTypeTool
+		}) {
+			dropped.Kind, dropped.Sent = llms.WarningSubstitute, "the door's own markers"
+		}
+		turn.Add(dropped)
 	}
 
 	// Use Converse API if enabled
@@ -126,9 +153,12 @@ func (l *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 	} else {
 		resp, err = l.generateContentWithLegacyAPI(ctx, messages, opts)
 	}
-	if resp != nil {
-		resp.Warnings = append(resp.Warnings, unreadBedrockOptions(opts.GetModel(), l.useConverseAPI, opts)...)
+	err = vendorerr.Unsent(err)
+	changed := slices.Concat(turn.List(), unreadBedrockOptions(opts.GetModel(), l.useConverseAPI, opts))
+	if resp == nil && err != nil {
+		return nil, explain(err, changed)
 	}
+	resp.Warnings = slices.Concat(resp.Warnings, changed)
 	if err != nil {
 		return resp, err
 	}
@@ -142,8 +172,12 @@ func (l *LLM) GenerateContent(ctx context.Context, messages []llms.MessageConten
 
 // generateContentWithConverseAPI uses the unified Converse API
 func (l *LLM) generateContentWithConverseAPI(ctx context.Context, messages []llms.MessageContent, opts llms.CallOptions) (*llms.ContentResponse, error) {
+	layout := opts.CacheLayout
+	if layout == llms.CacheLayoutGrowing && !l.supportsCaching(opts.GetModel()) {
+		layout = llms.CacheLayoutNone
+	}
 	// Apply automatic caching to bedrock messages if enabled
-	shouldAutoCache := l.enableAutoCaching && l.supportsCaching(opts.GetModel())
+	shouldAutoCache := l.enableAutoCaching && l.supportsCaching(opts.GetModel()) && layout == llms.CacheLayoutDoor
 	m, err := processMessagesWithCaching(messages, shouldAutoCache)
 	if err != nil {
 		return nil, err
@@ -153,7 +187,7 @@ func (l *LLM) generateContentWithConverseAPI(ctx context.Context, messages []llm
 	// Caching is enabled if either:
 	// 1. Automatic caching is enabled and model supports it
 	// 2. Manual cache control is present in messages
-	enableCaching := shouldAutoCache || checkIfCachingRequested(messages)
+	enableCaching := (shouldAutoCache || checkIfCachingRequested(messages)) && layout == llms.CacheLayoutDoor
 
 	// Build Converse input
 	input := &bedrockclient.ConverseInput{
@@ -164,6 +198,7 @@ func (l *LLM) generateContentWithConverseAPI(ctx context.Context, messages []llm
 		StreamingFunc:    opts.StreamingFunc,
 		ReasoningConfig:  opts.Reasoning,
 		EnableCaching:    enableCaching,
+		CacheLayout:      layout,
 		StructuredOutput: opts.StructuredOutput,
 	}
 
@@ -193,7 +228,7 @@ func (l *LLM) generateContentWithConverseAPI(ctx context.Context, messages []llm
 // generateContentWithLegacyAPI uses the original model-specific implementations
 func (l *LLM) generateContentWithLegacyAPI(ctx context.Context, messages []llms.MessageContent, opts llms.CallOptions) (*llms.ContentResponse, error) {
 	// Apply automatic caching to bedrock messages if enabled
-	shouldAutoCache := l.enableAutoCaching && l.supportsCaching(opts.GetModel())
+	shouldAutoCache := l.enableAutoCaching && l.supportsCaching(opts.GetModel()) && opts.CacheLayout != llms.CacheLayoutNone
 	m, err := processMessagesWithCaching(messages, shouldAutoCache)
 	if err != nil {
 		return nil, err
@@ -212,7 +247,8 @@ func processMessages(messages []llms.MessageContent) ([]bedrockclient.Message, e
 func processMessagesWithCaching(messages []llms.MessageContent, autoCaching bool) ([]bedrockclient.Message, error) {
 	bedrockMsgs := make([]bedrockclient.Message, 0, len(messages))
 
-	for _, m := range messages {
+	for i, m := range messages {
+		first := len(bedrockMsgs)
 		for _, part := range m.Parts {
 			switch part := part.(type) {
 			case CachedContent:
@@ -254,10 +290,7 @@ func processMessagesWithCaching(messages []llms.MessageContent, autoCaching bool
 					Type:     "image",
 				})
 			case llms.ToolCall:
-				if part.FunctionCall == nil {
-					return nil, errors.New("tool call missing function call data")
-				}
-				var arguments map[string]any
+				arguments := map[string]any{}
 				if part.FunctionCall.Arguments != "" {
 					decoded, err := decodeToolArguments(part.FunctionCall.Arguments)
 					if err != nil {
@@ -288,6 +321,9 @@ func processMessagesWithCaching(messages []llms.MessageContent, autoCaching bool
 				// Check if it's unknown type - might be a specific provider type
 				return nil, errors.New("unsupported message type")
 			}
+		}
+		for j := first; j < len(bedrockMsgs); j++ {
+			bedrockMsgs[j].MessageIndex = i
 		}
 	}
 
@@ -369,30 +405,7 @@ func checkIfCachingRequested(messages []llms.MessageContent) bool {
 
 // supportsCaching checks if the model supports prompt caching
 func (l *LLM) supportsCaching(modelID string) bool {
-	// All Claude 4.x and 5.x models support prompt caching. The 5.x line uses
-	// bare-name IDs (e.g. claude-sonnet-5, claude-fable-5) rather than the dated
-	// 4.x form, so both shapes are matched here.
-	cachingPatterns := []string{
-		"claude-opus-4",
-		"claude-sonnet-4",
-		"claude-haiku-4",
-		"claude-opus-5",
-		"claude-sonnet-5",
-		"claude-haiku-5",
-		"claude-fable-5",
-		"claude-mythos-5",
-	}
-
-	for _, pattern := range cachingPatterns {
-		if strings.Contains(modelID, pattern) {
-			return true
-		}
-	}
-	return false
+	return reasoning.ClaudeFrom(modelID, 4, 0)
 }
 
 var _ llms.Model = (*LLM)(nil)
-
-func checkAnthropicTurnLimits(opts *llms.CallOptions, messages []llms.MessageContent) error {
-	return llms.CheckClaudeTurnLimits(opts.GetModel(), *opts, messages)
-}

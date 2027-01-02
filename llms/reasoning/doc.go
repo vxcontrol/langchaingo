@@ -6,7 +6,7 @@
 //  1. Streaming mode: Uses a stateful ChunkContentSplitter to process content chunks
 //     as they arrive, separating text from reasoning blocks marked with <think> or
 //     <thinking> tags. The splitter maintains state between calls to handle cases
-//     where reasoning blocks span multiple chunks.
+//     where reasoning blocks, or the tags themselves, span multiple chunks.
 //
 //  2. Complete content mode: Uses SplitContent function to separate reasoning content
 //     from a complete response, handling cases where the LLM backend hasn't explicitly
@@ -27,11 +27,13 @@
 //     sampling rules, effort-with-budget, structured-output support),
 //     OpenAIReasoningCapsFor / ClampEffort, and the Gemini* helpers.
 //   - ResolveOff: the single, provider-aware decision of how to disable thinking
-//     (an explicit disable wire, a zero budget, or ErrReasoningOffUnsupported for
-//     models that cannot be disabled, e.g. always-on Claude or Bedrock defaults).
+//     (an explicit disable wire, a zero budget, the lowest thinking level of a
+//     model with no off switch, or ErrReasoningOffUnsupported for models that
+//     cannot be disabled, e.g. always-on Claude or Bedrock defaults).
 //
-// Unrecognized models are treated as optimistic pass-through: the provider API,
-// not a local table, is the final arbiter, so a newer model never regresses.
+// A version the tables do not list, of a line they know, answers as the newest
+// listed release below it (lines.go); a model outside every line passes through
+// and the provider API arbitrates.
 //
 // Example usage for streaming mode:
 //
@@ -39,17 +41,10 @@
 //
 //	for chunk := range responseChunks {
 //	    text, reasoning := splitter.Split(chunk)
-//
-//	    if reasoning != "" {
-//	        // Process reasoning content (e.g., display as step-by-step thinking)
-//	        fmt.Println("Reasoning:", reasoning)
-//	    }
-//
-//	    if text != "" {
-//	        // Process regular text content
-//	        fmt.Println("Content:", text)
-//	    }
+//	    show(text, reasoning)
 //	}
+//	show(splitter.Flush())      // an end that looked like the beginning of a tag
+//	show(splitter.Quoted(), "") // a tag the answer names without closing it, and all that followed
 //
 // Example usage for complete content mode:
 //

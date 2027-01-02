@@ -297,6 +297,16 @@ func TestSupportsCaching(t *testing.T) {
 			expected: true,
 		},
 		{
+			name:     "a Claude the tables do not list yet supports caching",
+			modelID:  "us.anthropic.claude-opus-6-v1:0",
+			expected: true,
+		},
+		{
+			name:     "Claude 3.7 Sonnet gets no cache points",
+			modelID:  "us.anthropic.claude-3-7-sonnet-20250219-v1:0",
+			expected: false,
+		},
+		{
 			name:     "Amazon Nova does not support caching",
 			modelID:  ModelAmazonNovaProV1,
 			expected: false,

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 type TTSRequest struct {
@@ -103,7 +105,7 @@ func (c *Client) CreateTTS(ctx context.Context, payload *TTSRequest) ([]byte, er
 	body := bytes.NewReader(payloadBytes)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.buildURL("/audio/speech", payload.Model), body)
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 
 	c.setHeaders(req)
@@ -111,12 +113,12 @@ func (c *Client) CreateTTS(ctx context.Context, payload *TTSRequest) ([]byte, er
 	// Send request
 	response, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, sanitizeHTTPError(err)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return nil, statusError(response.StatusCode, response.Body)
+		return nil, statusError(response)
 	}
 
 	responseData, err := io.ReadAll(response.Body)

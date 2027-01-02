@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -187,14 +188,13 @@ data: [DONE]`,
 	}
 }
 
-func TestUpdateToolCall_NameCaching(t *testing.T) {
+func TestUpdateToolCall(t *testing.T) {
 	t.Parallel()
 
-	t.Run("cache_name_on_first_chunk", func(t *testing.T) {
+	t.Run("name_on_first_chunk", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		index := 0
 
 		delta := &StreamedToolCall{
@@ -207,17 +207,16 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 			},
 		}
 
-		updateToolCall(message, delta, nameCache)
+		text.updateToolCall(message, delta)
 
 		assert.Equal(t, 1, len(message.ToolCalls))
 		assert.Equal(t, "testFunction", message.ToolCalls[0].Function.Name)
-		assert.Equal(t, "testFunction", nameCache["call_123"])
 	})
 
-	t.Run("restore_name_from_cache_on_subsequent_chunks", func(t *testing.T) {
+	t.Run("restore_name_on_subsequent_chunks", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{
+		text, message := &streamedText{}, &ChatMessage{
 			ToolCalls: []ToolCall{
 				{
 					ID:   "call_123",
@@ -228,9 +227,6 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 					},
 				},
 			},
-		}
-		nameCache := map[string]string{
-			"call_123": "testFunction",
 		}
 		index := 0
 
@@ -245,7 +241,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 			},
 		}
 
-		updateToolCall(message, delta, nameCache)
+		text.updateToolCall(message, delta)
 
 		// Name should be restored from the message's tool call
 		assert.Equal(t, "testFunction", delta.Function.Name)
@@ -254,11 +250,10 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 		assert.Equal(t, `{"arg":"value"}`, message.ToolCalls[0].Function.Arguments)
 	})
 
-	t.Run("handle_multiple_tool_calls_with_cache", func(t *testing.T) {
+	t.Run("handle_multiple_tool_calls", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 
 		// First tool call - first chunk
 		index0 := 0
@@ -271,7 +266,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: "",
 			},
 		}
-		updateToolCall(message, delta1, nameCache)
+		text.updateToolCall(message, delta1)
 
 		// Second tool call - first chunk
 		index1 := 1
@@ -284,11 +279,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: "",
 			},
 		}
-		updateToolCall(message, delta2, nameCache)
-
-		assert.Equal(t, 2, len(nameCache))
-		assert.Equal(t, "function1", nameCache["call_1"])
-		assert.Equal(t, "function2", nameCache["call_2"])
+		text.updateToolCall(message, delta2)
 
 		// First tool call - subsequent chunk without ID and name
 		delta3 := &StreamedToolCall{
@@ -300,7 +291,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{"a":"b"}`,
 			},
 		}
-		updateToolCall(message, delta3, nameCache)
+		text.updateToolCall(message, delta3)
 
 		assert.Equal(t, "function1", delta3.Function.Name)
 		assert.Equal(t, "call_1", delta3.ID)
@@ -310,8 +301,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 	t.Run("gpt4_style_streaming_multiple_chunks", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 
 		// First chunk: full metadata
 		index0 := 0
@@ -324,8 +314,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: "",
 			},
 		}
-		updateToolCall(message, delta1, nameCache)
-		assert.Equal(t, "getCurrentWeather", nameCache["call_123"])
+		text.updateToolCall(message, delta1)
 		assert.Equal(t, "", message.ToolCalls[0].Function.Arguments)
 
 		// Subsequent chunks: only index, type, arguments (no ID, no name)
@@ -338,7 +327,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{`,
 			},
 		}
-		updateToolCall(message, delta2, nameCache)
+		text.updateToolCall(message, delta2)
 		assert.Equal(t, "getCurrentWeather", delta2.Function.Name) // Restored from message
 		assert.Equal(t, `{`, message.ToolCalls[0].Function.Arguments)
 
@@ -349,15 +338,14 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `"location":"Boston"}`,
 			},
 		}
-		updateToolCall(message, delta3, nameCache)
+		text.updateToolCall(message, delta3)
 		assert.Equal(t, `{"location":"Boston"}`, message.ToolCalls[0].Function.Arguments)
 	})
 
 	t.Run("gemini_style_single_complete_chunk", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		index0 := 0
 
 		// Single complete chunk with all data
@@ -370,19 +358,17 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{"location":"Boston, MA"}`,
 			},
 		}
-		updateToolCall(message, delta, nameCache)
+		text.updateToolCall(message, delta)
 
 		assert.Equal(t, 1, len(message.ToolCalls))
 		assert.Equal(t, "getCurrentWeather", message.ToolCalls[0].Function.Name)
 		assert.Equal(t, `{"location":"Boston, MA"}`, message.ToolCalls[0].Function.Arguments)
-		assert.Equal(t, "getCurrentWeather", nameCache["tool_getCurrentWeather_123"])
 	})
 
 	t.Run("qwen_style_single_complete_chunk", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		index0 := 0
 
 		delta := &StreamedToolCall{
@@ -394,7 +380,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{"location": "Boston, MA", "unit": "celsius"}`,
 			},
 		}
-		updateToolCall(message, delta, nameCache)
+		text.updateToolCall(message, delta)
 
 		assert.Equal(t, 1, len(message.ToolCalls))
 		assert.Equal(t, "getCurrentWeather", message.ToolCalls[0].Function.Name)
@@ -404,8 +390,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 	t.Run("claude_style_streaming_multiple_chunks", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		index0 := 0
 
 		// First chunk
@@ -418,7 +403,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: "",
 			},
 		}
-		updateToolCall(message, delta1, nameCache)
+		text.updateToolCall(message, delta1)
 
 		// Subsequent chunks without ID and name
 		delta2 := &StreamedToolCall{
@@ -428,7 +413,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{`,
 			},
 		}
-		updateToolCall(message, delta2, nameCache)
+		text.updateToolCall(message, delta2)
 
 		delta3 := &StreamedToolCall{
 			Index: &index0,
@@ -437,20 +422,19 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `"location":"Boston, MA"}`,
 			},
 		}
-		updateToolCall(message, delta3, nameCache)
+		text.updateToolCall(message, delta3)
 
 		assert.Equal(t, `{"location":"Boston, MA"}`, message.ToolCalls[0].Function.Arguments)
 		assert.Equal(t, "getCurrentWeather", message.ToolCalls[0].Function.Name)
 	})
 
-	t.Run("edge_case_id_without_name_and_no_cache", func(t *testing.T) {
+	t.Run("edge_case_id_without_name", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		index0 := 0
 
-		// Hypothetical broken chunk: has ID but no name, and not in cache
+		// Hypothetical broken chunk: has ID but no name
 		delta := &StreamedToolCall{
 			ID:    "unknown_call",
 			Type:  "function",
@@ -460,19 +444,16 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{"arg":"value"}`,
 			},
 		}
-		updateToolCall(message, delta, nameCache)
+		text.updateToolCall(message, delta)
 
-		// Should still update arguments even without cache hit
 		assert.Equal(t, `{"arg":"value"}`, message.ToolCalls[0].Function.Arguments)
-		// Name will be empty since not in cache
 		assert.Equal(t, "", delta.Function.Name)
 	})
 
 	t.Run("parallel_tools_mixed_formats", func(t *testing.T) {
 		t.Parallel()
 
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 
 		// Tool 1: GPT-4 style (ID in first chunk, then no ID)
 		index0 := 0
@@ -485,7 +466,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: "",
 			},
 		}
-		updateToolCall(message, delta1, nameCache)
+		text.updateToolCall(message, delta1)
 
 		// Tool 2: starts before Tool 1 finishes
 		index1 := 1
@@ -498,7 +479,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: "",
 			},
 		}
-		updateToolCall(message, delta2, nameCache)
+		text.updateToolCall(message, delta2)
 
 		// Tool 1 continues (no ID)
 		delta3 := &StreamedToolCall{
@@ -508,7 +489,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{"a":"1"}`,
 			},
 		}
-		updateToolCall(message, delta3, nameCache)
+		text.updateToolCall(message, delta3)
 
 		// Tool 2 continues (no ID)
 		delta4 := &StreamedToolCall{
@@ -518,7 +499,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 				Arguments: `{"b":"2"}`,
 			},
 		}
-		updateToolCall(message, delta4, nameCache)
+		text.updateToolCall(message, delta4)
 
 		assert.Equal(t, 2, len(message.ToolCalls))
 		assert.Equal(t, "function1", message.ToolCalls[0].Function.Name)
@@ -532,11 +513,10 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 
 		// First streamed chunk carries only arguments (no index, no ID/name): must
 		// not index ToolCalls[-1]. Regression guard for OpenAI-compatible providers.
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		delta := &StreamedToolCall{Function: ToolFunction{Arguments: `{"a":`}}
 
-		assert.NotPanics(t, func() { updateToolCall(message, delta, nameCache) })
+		assert.NotPanics(t, func() { text.updateToolCall(message, delta) })
 		assert.Empty(t, message.ToolCalls, "no tool call to attach a leading argument-only chunk to")
 	})
 
@@ -545,8 +525,7 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 
 		// Some providers omit Type on the identifying chunk; the tool call and its
 		// arguments must still be recorded.
-		message := &ChatMessage{}
-		nameCache := make(map[string]string)
+		text, message := &streamedText{}, &ChatMessage{}
 		index := 0
 		delta := &StreamedToolCall{
 			ID:       "call_9",
@@ -554,12 +533,11 @@ func TestUpdateToolCall_NameCaching(t *testing.T) {
 			Function: ToolFunction{Name: "search", Arguments: `{"q":"x"}`},
 		}
 
-		updateToolCall(message, delta, nameCache)
+		text.updateToolCall(message, delta)
 
 		require.Len(t, message.ToolCalls, 1)
 		assert.Equal(t, "search", message.ToolCalls[0].Function.Name)
 		assert.Equal(t, `{"q":"x"}`, message.ToolCalls[0].Function.Arguments)
-		assert.Equal(t, "search", nameCache["call_9"])
 	})
 }
 
@@ -572,4 +550,18 @@ func TestStreamedDelta_UnmarshalsRefusal(t *testing.T) {
 	if delta.Refusal != "I cannot help with that" {
 		t.Errorf("streaming delta must carry refusal, got %q", delta.Refusal)
 	}
+}
+
+func TestAStreamThatNumbersItsToolCallsFromOneGivesNoEmptyCall(t *testing.T) {
+	t.Parallel()
+
+	resp, err := parseStream(t.Context(), t, strings.NewReader(
+		`data: {"choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":1,"id":"call_1",`+
+			`"type":"function","function":{"name":"weather","arguments":"{\"city\":\"Paris\"}"}}]}}]}`+"\n\n"+
+			`data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`+"\n\n"+
+			"data: [DONE]\n\n"))
+
+	require.NoError(t, err)
+	require.Len(t, resp.Choices[0].Message.ToolCalls, 1)
+	assert.Equal(t, "call_1", resp.Choices[0].Message.ToolCalls[0].ID)
 }

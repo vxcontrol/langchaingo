@@ -18,5 +18,5 @@ This nifty little program does the following:
 3. Run the program:
 
 ```
-go run openai_jsonformat.go
+go run openai-jsonformat.go
 ```

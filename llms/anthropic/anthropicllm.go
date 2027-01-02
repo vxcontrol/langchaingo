@@ -1,11 +1,13 @@
 package anthropic
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"slices"
@@ -14,6 +16,9 @@ import (
 
 	"github.com/vxcontrol/langchaingo/callbacks"
 	"github.com/vxcontrol/langchaingo/httputil"
+	"github.com/vxcontrol/langchaingo/internal/answer"
+	"github.com/vxcontrol/langchaingo/internal/modelinfo"
+	"github.com/vxcontrol/langchaingo/internal/toolcall"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/anthropic/internal/anthropicclient"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
@@ -29,6 +34,7 @@ var (
 	ErrInvalidContentType       = errors.New("invalid content type")
 	ErrUnsupportedMessageType   = errors.New("unsupported message type")
 	ErrUnsupportedContentType   = errors.New("unsupported content type")
+	ErrEmptySystemMessage       = errors.New("system message has no parts")
 )
 
 // ErrModelRefusal is the shared refusal error, aliased for callers of this door.
@@ -44,6 +50,7 @@ type LLM struct {
 	CallbacksHandler     callbacks.Handler
 	client               *anthropicclient.Client
 	defaultCacheStrategy *CacheStrategy
+	models               *modelinfo.Cache[reasoning.ClaudeReport]
 }
 
 var _ llms.Model = (*LLM)(nil)
@@ -65,10 +72,14 @@ func New(opts ...Option) (*LLM, error) {
 		return nil, fmt.Errorf("anthropic: failed to create client: %w", err)
 	}
 
-	return &LLM{
+	llm := &LLM{
 		client:               c,
 		defaultCacheStrategy: options.defaultCacheStrategy,
-	}, nil
+	}
+	if !options.noModelLookup {
+		llm.models = modelinfo.New[reasoning.ClaudeReport](modelinfo.DefaultTTL)
+	}
+	return llm, nil
 }
 
 func newClientFromOptions(options *options) (*anthropicclient.Client, error) {
@@ -177,10 +188,8 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 	if err := opts.ValidateReasoning(); err != nil {
 		return nil, err
 	}
-
-	chatMessages, systemPrompt, err := processMessages(messages)
-	if err != nil {
-		return nil, fmt.Errorf("anthropic: failed to process messages: %w", err)
+	if err := llms.CheckToolCalls(messages); err != nil {
+		return nil, err
 	}
 
 	// Resolve through the same chain the request uses (per-call, then client, then
@@ -188,6 +197,18 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 	// API will run — otherwise an unset model reads as unknown while the wire runs
 	// the default (an adaptive-only model that rejects budget thinking and sampling).
 	model := o.client.EffectiveModel(opts.GetModel())
+	rules := &claudeRules{model: model, lookup: func() reasoning.ClaudeReport { return o.claudeReport(ctx, model) }}
+
+	chatMessages, origins, systemPrompt, err := processMessages(messages, model)
+	if err != nil {
+		return nil, fmt.Errorf("anthropic: failed to process messages: %w", err)
+	}
+	warn := &llms.Warnings{}
+	toolsSent, err := warn.ToolsWithAFunction(model, opts.Tools)
+	if err != nil {
+		return nil, err
+	}
+	opts.Tools = toolsSent
 
 	var thinking *anthropicclient.ThinkingPayload
 	var outputConfig *anthropicclient.OutputConfig
@@ -196,61 +217,87 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 		// The wire mechanism is resolved from the model, not the raw Adaptive
 		// flag: adaptive-only generations reject budget thinking and vice versa,
 		// so honor the caller's preference only where the model accepts it.
-		if reasoning.ResolveClaudeAdaptive(model, opts.Reasoning.Adaptive) {
+		effort := string(opts.Reasoning.GetEffort(opts.GetMaxTokens()))
+		if !rules.thinks() {
+			break
+		}
+		adaptive := rules.adaptive(opts.Reasoning.Adaptive)
+		budget := rules.clampBudget(opts.Reasoning.GetTokens(opts.GetMaxTokens()))
+		if !adaptive && budget <= 0 {
+			refusal := &reasoning.ErrEffortHasNoBudget{Model: model, Effort: effort}
+			if rules.keepRefusal(warn, "WithReasoning", effort, rules.clampEffort(effort), refusal) {
+				return nil, refusal
+			}
+			adaptive = true
+		}
+		if adaptive {
 			thinking = &anthropicclient.ThinkingPayload{
 				Type:    "adaptive",
 				Display: "summarized",
 			}
-			outputConfig = &anthropicclient.OutputConfig{
-				Effort: reasoning.ClaudeClampEffort(model, string(opts.Reasoning.GetEffort(opts.GetMaxTokens())), reasoning.ProviderAnthropic),
+			if !opts.Reasoning.DelegatesDepth() {
+				if sent := rules.effort(effort, warn); sent != "" {
+					outputConfig = &anthropicclient.OutputConfig{Effort: sent}
+				}
 			}
-		} else if budget := reasoning.ClaudeClampBudget(model,
-			opts.Reasoning.GetTokens(opts.GetMaxTokens())); budget > 0 {
+		} else {
 			thinking = &anthropicclient.ThinkingPayload{
 				Type:   "enabled",
 				Budget: budget,
 			}
 			// Some budget-thinking models (Opus 4.5) also honor effort; without this
 			// the caller's effort is silently dropped on the budget path.
-			if reasoning.ClaudeSupportsEffortWithBudget(model, reasoning.ProviderAnthropic) {
-				outputConfig = &anthropicclient.OutputConfig{
-					Effort: reasoning.ClaudeClampEffort(model, string(opts.Reasoning.GetEffort(opts.GetMaxTokens())), reasoning.ProviderAnthropic),
-				}
-			}
-		} else {
-			return nil, &reasoning.ErrEffortHasNoBudget{
-				Model:  model,
-				Effort: string(opts.Reasoning.GetEffort(opts.GetMaxTokens())),
+			if rules.effortWithBudget() {
+				outputConfig = &anthropicclient.OutputConfig{Effort: rules.clampEffort(effort)}
 			}
 		}
 	case llms.ReasoningOff:
-		switch reasoning.ResolveOff(model, reasoning.ProviderAnthropic) { //nolint:exhaustive // only Claude-relevant wires are handled; others are a no-op
+		off, err := rules.off(warn)
+		if err != nil {
+			return nil, err
+		}
+		switch off { //nolint:exhaustive // only Claude-relevant wires are handled; others are a no-op
 		case reasoning.OffDisableClaude:
 			thinking = &anthropicclient.ThinkingPayload{Type: "disabled"}
-		case reasoning.OffUnsupported:
-			return nil, &reasoning.ErrReasoningOffUnsupported{Model: model}
+		case reasoning.OffBetweenToolsClaude:
+			thinking = &anthropicclient.ThinkingPayload{Type: "between_tools"}
 		}
 	}
 
-	if thinking != nil && thinking.Type == "enabled" && llms.ForcesToolUse(opts.ToolChoice) {
+	if thinking != nil && thinking.Type == "enabled" && llms.ForcesToolUse(opts.ToolChoice) && len(opts.Tools) > 0 {
 		return nil, &ErrForcedToolUseWithThinking{Model: model}
 	}
+	onTheWire := *opts
+	onTheWire.Functions, onTheWire.ExtraBody = nil, nil
+	if err := llms.CheckForcedToolUse(model, onTheWire, warn); err != nil {
+		return nil, err
+	}
 
-	if reasoning.ClaudeRejectsAssistantPrefill(model) && llms.HasAssistantPrefill(messages) {
-		return nil, &ErrAssistantPrefillUnsupported{Model: model}
+	endsOnAssistant := len(chatMessages) > 0 && chatMessages[len(chatMessages)-1].Role == RoleAssistant
+	if err := llms.CheckClaudePrefill(model, endsOnAssistant); err != nil {
+		return nil, err
 	}
 
 	// Structured output rides in output_config.format, merged with any effort set
 	// above (the two are independent). The schema constrains the final text only.
-	if outputConfig, err = applyAnthropicStructuredOutput(opts, model, messages, outputConfig); err != nil {
+	if outputConfig, err = applyAnthropicStructuredOutput(opts, rules, endsOnAssistant, outputConfig, warn); err != nil {
 		return nil, err
 	}
 
 	tools := toolsToTools(opts.Tools)
+	if len(tools) == 0 {
+		warn.AddToolChoiceWithoutTools(model, opts.ToolChoice)
+	}
 
-	// Merge client-level and call-level cache strategies
-	if mergedStrategy := mergeCacheStrategies(o.defaultCacheStrategy, opts); mergedStrategy != nil {
-		applyCacheStrategy(&tools, &systemPrompt, &chatMessages, *mergedStrategy)
+	switch opts.CacheLayout {
+	case llms.CacheLayoutNone:
+	case llms.CacheLayoutGrowing:
+		warn.AddDroppedCacheMarkers(model, dropCacheMarkers(systemPrompt, chatMessages))
+		placeGrowingCacheMarkers(tools, &systemPrompt, chatMessages)
+	default:
+		if strategy := cacheStrategyFor(o.defaultCacheStrategy, opts); strategy != nil {
+			applyCacheStrategy(&tools, &systemPrompt, &chatMessages, *strategy)
+		}
 	}
 
 	betaHeaders := extractBetaHeaders(opts, thinking)
@@ -274,12 +321,13 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 		}
 	}
 
-	warn := &llms.Warnings{}
 	temperature, topP, topK, maxTokens := opts.Temperature, opts.TopP, opts.TopK, opts.GetMaxTokens()
 	switch {
 	case thinking != nil && thinking.Type == "adaptive":
+		if topP == nil || !reasoning.ClaudeKeepsTopPWhileThinking(model, *topP) {
+			topP = nil
+		}
 		temperature = nil
-		topP = nil
 		topK = nil
 	case thinking != nil && thinking.Type == "enabled" && thinking.Budget > 0:
 		keepTopP := topP != nil && opts.Temperature == nil &&
@@ -308,7 +356,9 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 	}
 
 	reportAnthropicSampling(warn, model, *opts, thinking, outputConfig, temperature, topP, topK, maxTokens)
+	temperature = warn.ClampClaudeTemperature(model, temperature)
 
+	rules.addInherited(warn)
 	result, err := o.client.CreateMessage(ctx, &anthropicclient.MessageRequest{
 		Model:         opts.GetModel(),
 		Messages:      chatMessages,
@@ -320,7 +370,7 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 		TopK:          topK,
 		Speed:         opts.InferenceSpeed,
 		Tools:         tools,
-		ToolChoice:    anthropicToolChoice(opts.ToolChoice),
+		ToolChoice:    anthropicToolChoiceWith(tools, opts.ToolChoice),
 		Thinking:      thinking,
 		OutputConfig:  outputConfig,
 		BetaHeaders:   betaHeaders,
@@ -328,20 +378,24 @@ func generateMessagesContent(ctx context.Context, o *LLM, messages []llms.Messag
 	})
 	if err != nil {
 		// The closing callback is emitted once by GenerateContent's deferred handler.
-		wrapped := fmt.Errorf("anthropic: failed to create message: %w", err)
+		wrapped := fmt.Errorf("anthropic: failed to create message: %w", vendorRefusal(err, origins))
 		if result == nil {
-			return nil, wrapped
+			return nil, warn.Explain(wrapped)
 		}
-		partial, buildErr := processAnthropicResponse(result, warn)
+		result.DropUnfinishedToolUses()
+		if result.StopReason == "" {
+			warn.AddUsageLost(model, "the stream ended before the count of its output tokens")
+		}
+		partial, buildErr := processAnthropicResponse(result, model, warn)
 		if buildErr != nil {
-			return nil, wrapped
+			return nil, warn.Explain(wrapped)
 		}
 		if truncated := llms.CheckTruncation(partial, *opts); truncated != nil {
 			return partial, errors.Join(wrapped, truncated)
 		}
 		return partial, wrapped
 	}
-	response, err := processAnthropicResponse(result, warn)
+	response, err := processAnthropicResponse(result, model, warn)
 	if err != nil {
 		return response, err
 	}
@@ -368,6 +422,17 @@ func anthropicTextContent(contents []anthropicclient.Content) string {
 	return b.String()
 }
 
+func lastAnthropicText(contents []anthropicclient.Content) string {
+	for _, c := range slices.Backward(contents) {
+		if tc, ok := c.(*anthropicclient.TextContent); ok && tc.Text != "" {
+			return tc.Text
+		}
+	}
+	return ""
+}
+
+var errSchemaMissed = errors.New("the model ended the answer without matching the schema")
+
 func anthropicRefusal(result *anthropicclient.MessageResponsePayload) *ErrModelRefusal {
 	refusal := &ErrModelRefusal{
 		Provider:                 "anthropic",
@@ -386,7 +451,7 @@ func anthropicRefusal(result *anthropicclient.MessageResponsePayload) *ErrModelR
 
 // processAnthropicResponse converts Anthropic API response to standard ContentResponse
 func processAnthropicResponse(
-	result *anthropicclient.MessageResponsePayload, warn *llms.Warnings,
+	result *anthropicclient.MessageResponsePayload, model string, warn *llms.Warnings,
 ) (*llms.ContentResponse, error) {
 	if result == nil {
 		return nil, ErrEmptyResponse
@@ -398,6 +463,7 @@ func processAnthropicResponse(
 	var thoughts reasoning.Collector
 	var toolCalls []llms.ToolCall
 	var textContent strings.Builder
+	var parts answer.Parts
 
 	for _, content := range result.Content {
 		switch cv := content.(type) {
@@ -407,8 +473,12 @@ func processAnthropicResponse(
 			thoughts.Encrypted([]byte(cv.Data))
 		case *anthropicclient.TextContent:
 			textContent.WriteString(cv.Text)
+			parts.Text(cv.Text)
+			if cv.Text != "" {
+				thoughts.Text()
+			}
 		case *anthropicclient.ToolUseContent:
-			argumentsJSON, err := json.Marshal(cv.Input)
+			arguments, err := cv.Arguments()
 			if err != nil {
 				return nil, fmt.Errorf("anthropic: failed to marshal tool use arguments: %w", err)
 			}
@@ -417,20 +487,22 @@ func processAnthropicResponse(
 				Type: "function",
 				FunctionCall: &llms.FunctionCall{
 					Name:      cv.Name,
-					Arguments: string(argumentsJSON),
+					Arguments: toolcall.Normalize(arguments),
 				},
 			}
 			toolCalls = append(toolCalls, toolCall)
+			parts.ToolCall(toolCall)
 			thoughts.ToolCall()
 		}
 	}
-	contentReasoning := thoughts.Reasoning()
+	contentReasoning := thoughts.Reasoning().WrittenBy(model)
 
 	// Build response choice - reasoning ALWAYS goes to choice, not tool calls
 	choice := &llms.ContentChoice{
 		Content:    textContent.String(),
 		Reasoning:  contentReasoning, // Always in choice for Anthropic
 		ToolCalls:  toolCalls,
+		Parts:      parts.With(contentReasoning),
 		StopReason: result.StopReason,
 		Truncated:  llms.IsTruncated(result.StopReason),
 		GenerationInfo: map[string]any{
@@ -457,7 +529,21 @@ func processAnthropicResponse(
 	if result.StopReason == "refusal" {
 		return response, anthropicRefusal(result)
 	}
+	if unknown := unreadableAnswer(result.Content); unknown != "" {
+		return response, fmt.Errorf("%w: the answer holds nothing but %s", ErrUnsupportedContentType, unknown)
+	}
 	return response, nil
+}
+
+func unreadableAnswer(blocks []anthropicclient.Content) string {
+	var kinds []string
+	for _, block := range blocks {
+		if _, unknown := block.(*anthropicclient.UnknownContent); !unknown {
+			return ""
+		}
+		kinds = append(kinds, cmp.Or(block.GetType(), "a block without a type"))
+	}
+	return strings.Join(kinds, ", ")
 }
 
 func toolsToTools(tools []llms.Tool) []anthropicclient.Tool {
@@ -466,10 +552,25 @@ func toolsToTools(tools []llms.Tool) []anthropicclient.Tool {
 		toolReq[i] = anthropicclient.Tool{
 			Name:        tool.Function.Name,
 			Description: tool.Function.Description,
-			InputSchema: tool.Function.Parameters,
+			InputSchema: toolcall.Schema(tool.Function.Parameters),
 		}
 	}
 	return toolReq
+}
+
+func imageSource(url string) (anthropicclient.ImageSource, error) {
+	if hasPrefixFold(url, "https://") || hasPrefixFold(url, "http://") {
+		return anthropicclient.ImageSource{Type: "url", URL: url}, nil
+	}
+	if data, mediaType, err := parseBase64URI(url); err == nil {
+		return anthropicclient.ImageSource{Type: "base64", MediaType: mediaType, Data: data}, nil
+	}
+	return anthropicclient.ImageSource{}, fmt.Errorf("%w: image URL is neither base64 data nor http(s)",
+		ErrUnsupportedContentType)
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
 
 // parseBase64URI returns values data, media type from a base64 URI and error if invalid.
@@ -483,54 +584,11 @@ func parseBase64URI(uri string) (string, string, error) {
 	return matches[2], matches[1], nil
 }
 
-// mergeCacheStrategies merges client-level and call-level cache strategies.
-// Call-level strategy takes precedence on a per-field basis.
-//
-// Merge logic:
-// - If call-level has a field set to true, use it (overrides client-level)
-// - If call-level field is false, check client-level field
-// - TTL: call-level takes precedence if set, otherwise use client-level
-//
-// Returns nil if no strategy is defined at either level.
-func mergeCacheStrategies(clientStrategy *CacheStrategy, opts *llms.CallOptions) *CacheStrategy {
-	// Extract call-level strategy from metadata
-	var callStrategy *CacheStrategy
-	if opts.Metadata != nil {
-		if cs, ok := opts.Metadata["anthropic:cache_strategy"].(CacheStrategy); ok {
-			callStrategy = &cs
-		}
+func cacheStrategyFor(clientStrategy *CacheStrategy, opts *llms.CallOptions) *CacheStrategy {
+	if strategy, ok := opts.Metadata["anthropic:cache_strategy"].(CacheStrategy); ok {
+		return &strategy
 	}
-
-	// No strategies defined at any level
-	if clientStrategy == nil && callStrategy == nil {
-		return nil
-	}
-
-	// Only call-level defined
-	if clientStrategy == nil {
-		return callStrategy
-	}
-
-	// Only client-level defined
-	if callStrategy == nil {
-		return clientStrategy
-	}
-
-	// Both defined - merge with call-level priority
-	merged := CacheStrategy{
-		CacheTools:    callStrategy.CacheTools || clientStrategy.CacheTools,
-		CacheSystem:   callStrategy.CacheSystem || clientStrategy.CacheSystem,
-		CacheMessages: callStrategy.CacheMessages || clientStrategy.CacheMessages,
-	}
-
-	// TTL: call-level takes precedence
-	if callStrategy.TTL != "" {
-		merged.TTL = callStrategy.TTL
-	} else {
-		merged.TTL = clientStrategy.TTL
-	}
-
-	return &merged
+	return clientStrategy
 }
 
 // convertCacheControl converts shared llms.CacheControl to Anthropic-specific format
@@ -647,112 +705,93 @@ func markLastContentBlockForCaching(contents []anthropicclient.Content, cacheCon
 	}
 }
 
-func processMessages(messages []llms.MessageContent) ([]anthropicclient.ChatMessage, any, error) {
+// processMessages also returns, for each message it renders, the index in
+// messages of the message it came from.
+func processMessages(messages []llms.MessageContent, target string) ([]anthropicclient.ChatMessage, []int, any, error) {
 	chatMessages := make([]anthropicclient.ChatMessage, 0, len(messages))
-	var systemPrompt any = ""
+	origins := make([]int, 0, len(messages))
 	var systemBlocks []anthropicclient.Content
+	leftOutAfter := -1
 
-	for _, msg := range messages {
+	for i, msg := range messages {
+		var chatMessage anthropicclient.ChatMessage
+		var err error
 		switch msg.Role {
 		case llms.ChatMessageTypeSystem:
-			var err error
-			systemPrompt, systemBlocks, err = processSystemParts(msg, systemPrompt, systemBlocks)
-			if err != nil {
-				return nil, "", err
+			var blocks []anthropicclient.Content
+			if blocks, err = systemTextBlocks(msg); err != nil {
+				return nil, nil, "", err
 			}
+			systemBlocks = append(systemBlocks, blocks...)
+			continue
 		case llms.ChatMessageTypeHuman:
-			chatMessage, err := handleHumanMessage(msg)
-			if err != nil {
-				return nil, "", fmt.Errorf("anthropic: failed to handle human message: %w", err)
+			if chatMessage, err = handleHumanMessage(msg); err != nil {
+				return nil, nil, "", fmt.Errorf("anthropic: failed to handle human message: %w", err)
 			}
-			chatMessages = append(chatMessages, chatMessage)
 		case llms.ChatMessageTypeAI:
-			chatMessage, err := handleAIMessage(msg)
-			if err != nil {
-				return nil, "", fmt.Errorf("anthropic: failed to handle AI message: %w", err)
+			if chatMessage, err = handleAIMessage(msg, target); err != nil {
+				return nil, nil, "", fmt.Errorf("anthropic: failed to handle AI message: %w", err)
 			}
-			chatMessages = append(chatMessages, chatMessage)
+			if saysNothing(chatMessage.Content) {
+				leftOutAfter = len(chatMessages) - 1
+				continue
+			}
 		case llms.ChatMessageTypeTool:
-			chatMessage, err := handleToolMessage(msg)
-			if err != nil {
-				return nil, "", fmt.Errorf("anthropic: failed to handle tool message: %w", err)
+			if chatMessage, err = handleToolMessage(msg); err != nil {
+				return nil, nil, "", fmt.Errorf("anthropic: failed to handle tool message: %w", err)
 			}
-			chatMessages = append(chatMessages, chatMessage)
+			if last := len(origins) - 1; last >= 0 && messages[origins[last]].Role == llms.ChatMessageTypeTool {
+				joinToolResults(&chatMessages[last], chatMessage)
+				continue
+			}
 		case llms.ChatMessageTypeGeneric, llms.ChatMessageTypeFunction:
-			return nil, "", fmt.Errorf("anthropic: %w: %v", ErrUnsupportedMessageType, msg.Role)
+			return nil, nil, "", fmt.Errorf("anthropic: %w: %v", ErrUnsupportedMessageType, msg.Role)
 		default:
-			return nil, "", fmt.Errorf("anthropic: %w: %v", ErrUnsupportedMessageType, msg.Role)
+			return nil, nil, "", fmt.Errorf("anthropic: %w: %v", ErrUnsupportedMessageType, msg.Role)
 		}
+		if last := len(chatMessages) - 1; last >= 0 && last == leftOutAfter && chatMessages[last].Role == chatMessage.Role {
+			chatMessages[last].Content = append(chatMessages[last].Content, chatMessage.Content...)
+			continue
+		}
+		chatMessages = append(chatMessages, chatMessage)
+		origins = append(origins, i)
 	}
 
-	// If we collected system blocks, use them instead of string
-	if len(systemBlocks) > 0 {
-		systemPrompt = systemBlocks
-	}
-
-	return chatMessages, systemPrompt, nil
+	return chatMessages, origins, systemParam(systemBlocks), nil
 }
 
-func processSystemParts(msg llms.MessageContent, systemPrompt any, systemBlocks []anthropicclient.Content) (any, []anthropicclient.Content, error) {
-	hasCacheControl := false
+func systemParam(blocks []anthropicclient.Content) any {
+	switch len(blocks) {
+	case 0:
+		return ""
+	case 1:
+		if text, ok := blocks[0].(*anthropicclient.TextContent); ok && text.CacheControl == nil {
+			return text.Text
+		}
+	}
+	return blocks
+}
+
+func systemTextBlocks(msg llms.MessageContent) ([]anthropicclient.Content, error) {
+	if len(msg.Parts) == 0 {
+		return nil, fmt.Errorf("anthropic: %w", ErrEmptySystemMessage)
+	}
+	blocks := make([]anthropicclient.Content, 0, len(msg.Parts))
 	for _, part := range msg.Parts {
-		if _, ok := part.(CachedContent); ok {
-			hasCacheControl = true
-			break
+		var cacheControl *anthropicclient.CacheControl
+		if cached, ok := part.(CachedContent); ok {
+			part, cacheControl = cached.ContentPart, convertCacheControl(cached.CacheControl)
 		}
-	}
-
-	if hasCacheControl {
-		for _, part := range msg.Parts {
-			switch p := part.(type) {
-			case CachedContent:
-				cacheControl := convertCacheControl(p.CacheControl)
-				if textContent, ok := p.ContentPart.(llms.TextContent); ok {
-					systemBlocks = append(systemBlocks, &anthropicclient.TextContent{
-						Type:         "text",
-						Text:         textContent.Text,
-						CacheControl: cacheControl,
-					})
-				}
-			case llms.TextContent:
-				systemBlocks = append(systemBlocks, &anthropicclient.TextContent{
-					Type: "text",
-					Text: p.Text,
-				})
-			}
+		text, ok := part.(llms.TextContent)
+		if !ok {
+			return nil, fmt.Errorf("anthropic: %w for system message", ErrInvalidContentType)
 		}
-	} else {
-		content, err := handleSystemMessage(msg)
-		if err != nil {
-			return nil, nil, fmt.Errorf("anthropic: failed to handle system message: %w", err)
+		if text.Text == "" && cacheControl == nil {
+			continue
 		}
-		if sysStr, ok := systemPrompt.(string); ok {
-			systemPrompt = sysStr + content
-		}
+		blocks = append(blocks, &anthropicclient.TextContent{Type: "text", Text: text.Text, CacheControl: cacheControl})
 	}
-
-	return systemPrompt, systemBlocks, nil
-}
-
-func handleSystemMessage(msg llms.MessageContent) (string, error) {
-	// System message in Anthropic doesn't support cache_control directly
-	// Cache control for system messages is handled via system parameter
-	// For now, just extract text and ignore cache control
-	// TODO: Handle system message caching via array format if needed
-
-	part := msg.Parts[0]
-
-	// If it's cached content, unwrap it
-	if cached, ok := part.(CachedContent); ok {
-		part = cached.ContentPart
-	}
-
-	// Extract text from the part
-	if textContent, ok := part.(llms.TextContent); ok {
-		return textContent.Text, nil
-	}
-
-	return "", fmt.Errorf("anthropic: %w for system message", ErrInvalidContentType)
+	return blocks, nil
 }
 
 func handleHumanMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, error) {
@@ -800,18 +839,11 @@ func handleHumanMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, e
 				},
 			})
 		case llms.ImageURLContent:
-			data, mediaType, err := parseBase64URI(p.URL)
+			source, err := imageSource(p.URL)
 			if err != nil {
 				return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w for human message", err)
 			}
-			contents = append(contents, anthropicclient.ImageContent{
-				Type: "image",
-				Source: anthropicclient.ImageSource{
-					Type:      "base64",
-					MediaType: mediaType,
-					Data:      data,
-				},
-			})
+			contents = append(contents, &anthropicclient.ImageContent{Type: "image", Source: source})
 		default:
 			return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: unsupported human message part type: %T", part)
 		}
@@ -827,67 +859,69 @@ func handleHumanMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, e
 	}, nil
 }
 
-func handleAIMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, error) {
+func handleAIMessage(msg llms.MessageContent, target string) (anthropicclient.ChatMessage, error) {
 	var thoughts []reasoning.Block
-	toolCalls := 0
 	for _, part := range msg.Parts {
-		switch p := part.(type) {
-		case llms.TextContent:
-			thoughts = append(thoughts, p.Reasoning.Sequence()...)
-		case llms.ToolCall:
-			if p.FunctionCall != nil {
-				toolCalls++
-			}
+		if p, ok := part.(llms.TextContent); ok {
+			thoughts = append(thoughts, replayedReasoning(p.Reasoning, target).Sequence()...)
 		}
 	}
-	placed := reasoning.GroupByToolCalls(thoughts, toolCalls)
+	placed := reasoning.Place(thoughts)
 
 	message := anthropicclient.ChatMessage{
 		Role:    RoleAssistant,
-		Content: thinkingContents(placed[0]),
+		Content: []anthropicclient.Content{},
 	}
 
-	emitted := 0
 	for _, part := range msg.Parts {
 		switch p := part.(type) {
 		case llms.TextContent:
-			// Thinking is already emitted above; add text only if not empty (an
-			// interleaved-thinking turn may have thinking with no text).
 			if p.Text != "" {
-				textContent := &anthropicclient.TextContent{
-					Type: "text",
-					Text: p.Text,
-				}
-				message.Content = append(message.Content, textContent)
+				message.Content = append(message.Content, thinkingContents(placed.BeforeText())...)
+				message.Content = append(message.Content, &anthropicclient.TextContent{Type: "text", Text: p.Text})
 			}
 		case llms.ToolCall:
-			if p.FunctionCall == nil {
-				continue
-			}
-
 			var inputStruct map[string]interface{}
-			dec := json.NewDecoder(strings.NewReader(p.FunctionCall.Arguments))
+			dec := json.NewDecoder(strings.NewReader(toolcall.Normalize(p.FunctionCall.Arguments)))
 			dec.UseNumber()
 			if err := dec.Decode(&inputStruct); err != nil {
-				err = fmt.Errorf("anthropic: failed to unmarshal tool call arguments: %w", err)
-				return anthropicclient.ChatMessage{}, err
+				return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: tool call %q: %w: %s", p.ID,
+					toolcall.ErrNotAnObject, err.Error())
+			}
+			if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+				return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w: data follows the object: %s",
+					toolcall.ErrNotAnObject, p.FunctionCall.Arguments)
 			}
 
 			toolUse := &anthropicclient.ToolUseContent{
 				Type:  "tool_use",
-				ID:    p.ID,
+				ID:    toolcall.SpelledID(p.ID),
 				Name:  p.FunctionCall.Name,
 				Input: inputStruct,
 			}
+			message.Content = append(message.Content, thinkingContents(placed.BeforeToolCall())...)
 			message.Content = append(message.Content, toolUse)
-			emitted++
-			message.Content = append(message.Content, thinkingContents(placed[emitted])...)
 		default:
 			return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w for AI message", ErrInvalidContentType)
 		}
 	}
+	message.Content = append(message.Content, thinkingContents(placed.Rest())...)
 
 	return message, nil
+}
+
+func saysNothing(contents []anthropicclient.Content) bool {
+	return !slices.ContainsFunc(contents, func(content anthropicclient.Content) bool {
+		text, ok := content.(*anthropicclient.TextContent)
+		return !ok || strings.TrimSpace(text.Text) != ""
+	})
+}
+
+func replayedReasoning(r *reasoning.ContentReasoning, target string) *reasoning.ContentReasoning {
+	if reasoning.IsClaude(target) {
+		return reasoning.ForClaude(r, target)
+	}
+	return r
 }
 
 func thinkingContents(blocks []reasoning.Block) []anthropicclient.Content {
@@ -917,21 +951,41 @@ type ToolResult struct {
 
 func handleToolMessage(msg llms.MessageContent) (anthropicclient.ChatMessage, error) {
 	results := make([]anthropicclient.Content, 0, len(msg.Parts))
+	var texts []anthropicclient.Content
 	for _, part := range msg.Parts {
-		toolCallResponse, ok := part.(llms.ToolCallResponse)
-		if !ok {
+		switch p := part.(type) {
+		case llms.ToolCallResponse:
+			results = append(results, &anthropicclient.ToolResultContent{
+				Type:      "tool_result",
+				ToolUseID: toolcall.SpelledID(p.ToolCallID),
+				Content:   p.Content,
+			})
+		case llms.TextContent:
+			texts = append(texts, &anthropicclient.TextContent{Type: "text", Text: p.Text})
+		default:
 			return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w for tool message", ErrInvalidContentType)
 		}
-		results = append(results, &anthropicclient.ToolResultContent{
-			Type:      "tool_result",
-			ToolUseID: toolCallResponse.ToolCallID,
-			Content:   toolCallResponse.Content,
-		})
 	}
 	if len(results) == 0 {
 		return anthropicclient.ChatMessage{}, fmt.Errorf("anthropic: %w for tool message", ErrInvalidContentType)
 	}
-	return anthropicclient.ChatMessage{Role: RoleUser, Content: results}, nil
+	return anthropicclient.ChatMessage{Role: RoleUser, Content: append(results, texts...)}, nil
+}
+
+// joinToolResults keeps the results of one turn in one user message, ahead of any
+// text: Claude stops calling tools in parallel when the history splits them.
+func joinToolResults(turn *anthropicclient.ChatMessage, next anthropicclient.ChatMessage) {
+	turn.Content = append(turn.Content, next.Content...)
+	slices.SortStableFunc(turn.Content, func(a, b anthropicclient.Content) int {
+		return cmp.Compare(textAfterResults(a), textAfterResults(b))
+	})
+}
+
+func textAfterResults(part anthropicclient.Content) int {
+	if _, isResult := part.(*anthropicclient.ToolResultContent); isResult {
+		return 0
+	}
+	return 1
 }
 
 const (
@@ -970,15 +1024,18 @@ func extractBetaHeaders(opts *llms.CallOptions, thinking *anthropicclient.Thinki
 	return betaHeaders
 }
 
+var schemaLimits = structuredoutput.Limits{Vendor: "Anthropic", OptionalProperties: 24, UnionTypedProperties: 16}
+
 // applyAnthropicStructuredOutput folds a per-call structured-output schema into
 // output_config.format, preserving any effort already set on cfg. It rejects a
 // known-unsupported model and message prefilling (a trailing assistant message)
 // with typed errors before the request is sent.
 func applyAnthropicStructuredOutput(
 	opts *llms.CallOptions,
-	model string,
-	messages []llms.MessageContent,
+	rules *claudeRules,
+	endsOnAssistant bool,
 	cfg *anthropicclient.OutputConfig,
+	warn *llms.Warnings,
 ) (*anthropicclient.OutputConfig, error) {
 	so := opts.StructuredOutput
 	if so == nil {
@@ -987,14 +1044,19 @@ func applyAnthropicStructuredOutput(
 	if err := opts.ValidateStructuredOutput(); err != nil {
 		return nil, err
 	}
-	if !reasoning.ClaudeSupportsStructuredOutput(model) {
-		return nil, &llms.ErrStructuredOutputUnsupported{
+	model := rules.model
+	if !rules.structuredOutput() {
+		refusal := &llms.ErrStructuredOutputUnsupported{
 			Provider: providerAnthropic,
 			Model:    model,
 			Reason:   "model predates the output_config.format JSON Schema mode",
 		}
+		asked := cmp.Or(so.Name, "a JSON Schema")
+		if rules.keepRefusal(warn, "WithStructuredOutput", asked, asked, refusal) {
+			return nil, refusal
+		}
 	}
-	if llms.HasAssistantPrefill(messages) {
+	if endsOnAssistant {
 		return nil, &llms.ErrStructuredOutputConflict{
 			Provider: providerAnthropic,
 			Detail:   "structured output is incompatible with assistant message prefilling",
@@ -1004,6 +1066,11 @@ func applyAnthropicStructuredOutput(
 	// turn that documented, locally-detectable requirement into a typed error.
 	if err := structuredoutput.RequireClosedObjects(so.Schema); err != nil {
 		return nil, err
+	}
+	if reasoning.IsClaude(model) && reasoning.ClaudeGrammarHoldsSchema(model) {
+		if err := structuredoutput.RequireWithinLimits(so.Schema, schemaLimits); err != nil {
+			return nil, err
+		}
 	}
 	if cfg == nil {
 		cfg = &anthropicclient.OutputConfig{}
@@ -1015,11 +1082,10 @@ func applyAnthropicStructuredOutput(
 	return cfg, nil
 }
 
-// validateAnthropicStructuredOutput validates the concatenation of all final text
-// blocks against the original schema, but only for a normal-final turn. A tool_use
-// or max_tokens/refusal turn is intermediate/aborted and is not validated. On a
-// structured call the returned content is the full concatenation (a schema answer
-// may legitimately span several text blocks).
+// validateAnthropicStructuredOutput validates the final text against the original
+// schema, but only for a normal-final turn: a tool_use, max_tokens or refusal turn is
+// intermediate or aborted. The answer may legitimately span several text blocks, except
+// on a model no grammar holds to the schema, where only the last block is the answer.
 func validateAnthropicStructuredOutput(
 	opts *llms.CallOptions,
 	model string,
@@ -1032,10 +1098,17 @@ func validateAnthropicStructuredOutput(
 	}
 	switch result.StopReason {
 	case "end_turn", "stop_sequence":
+	case "schema_enforcement_failed":
+		return &llms.ErrStructuredOutputValidation{
+			Provider: providerAnthropic, Model: model, StopReason: result.StopReason, Cause: errSchemaMissed,
+		}
 	default:
 		return nil
 	}
 	text := anthropicTextContent(result.Content)
+	if !reasoning.ClaudeGrammarHoldsSchema(model) {
+		text = lastAnthropicText(result.Content)
+	}
 	if len(resp.Choices) > 0 {
 		resp.Choices[0].Content = text
 	}
@@ -1056,14 +1129,22 @@ func getFloatPointer(f float64) *float64 {
 	return &f
 }
 
+func anthropicToolChoiceWith(tools []anthropicclient.Tool, choice any) any {
+	if len(tools) == 0 {
+		return nil
+	}
+	return anthropicToolChoice(choice)
+}
+
 func anthropicToolChoice(choice any) any {
+	oneCall := llms.DisablesParallelToolUse(choice)
 	switch kind, name := llms.ClassifyToolChoice(choice); kind {
 	case llms.ToolChoiceNamed:
-		return anthropicclient.ToolChoice{Type: "tool", Name: name}
+		return anthropicclient.ToolChoice{Type: "tool", Name: name, DisableParallelToolUse: oneCall}
 	case llms.ToolChoiceAny:
-		return anthropicclient.ToolChoice{Type: "any"}
+		return anthropicclient.ToolChoice{Type: "any", DisableParallelToolUse: oneCall}
 	case llms.ToolChoiceAuto:
-		return anthropicclient.ToolChoice{Type: "auto"}
+		return anthropicclient.ToolChoice{Type: "auto", DisableParallelToolUse: oneCall}
 	case llms.ToolChoiceNone:
 		return anthropicclient.ToolChoice{Type: "none"}
 	default:

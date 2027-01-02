@@ -34,9 +34,9 @@ const (
 	OffDisableClaude
 	// OffZeroBudget → Google thinkingBudget:0.
 	OffZeroBudget
-	// OffMinimalLevel → Google thinking_level:"minimal".
+	// OffMinimalLevel → the lowest level: Google thinking_level:"minimal", Ollama think:false.
 	OffMinimalLevel
-	// OffEffortNone → OpenAI reasoning_effort:"none".
+	// OffEffortNone → the effort "none": OpenAI reasoning_effort, Bedrock Converse reasoning.effort.
 	OffEffortNone
 	// OffDisableDashScope → DashScope enable_thinking:false.
 	OffDisableDashScope
@@ -44,13 +44,17 @@ const (
 	OffDisableThinkingObject
 	// OffDisableThinkBool → Ollama think:false.
 	OffDisableThinkBool
+	OffBetweenToolsClaude
 	// OffUnsupported: a known mandatory-thinking model that cannot be disabled
 	// (adaptive-only Claude, OpenAI o-series). The adapter returns a typed error.
 	OffUnsupported
+	// OffChatTemplate → chat_template_kwargs:{<ChatTemplateOffSwitch>:<ChatTemplateSwitchValue>}.
+	OffChatTemplate
 )
 
 // ErrReasoningOffUnsupported is returned when reasoning is explicitly disabled
-// (WithReasoningDisabled) on a model whose thinking cannot be turned off.
+// (WithReasoningDisabled) on a model whose thinking the serving host can neither
+// turn off nor lower to the model's lowest level.
 type ErrReasoningOffUnsupported struct{ Model string }
 
 func (e *ErrReasoningOffUnsupported) Error() string {
@@ -62,10 +66,21 @@ func (e *ErrReasoningOffUnsupported) Error() string {
 // best-effort disable wire rather than a silent omit, so a caller's explicit
 // "off" is honored wherever the provider can honor it.
 func ResolveOff(model string, p Provider) OffWire {
+	if p == ProviderOpenAI && OnOpenRouter(model) {
+		if openRouterKeepsThinkingOn(model) {
+			return OffUnsupported
+		}
+		return OffEffortNone
+	}
 	if isClaudeModel(model) {
 		switch {
 		case ClaudeThinkingAlwaysOn(model):
 			return OffUnsupported // Fable 5 / Mythos 5: thinking cannot be disabled
+		case ClaudeTurnsOffBetweenTools(model):
+			if p == ProviderOpenAI && !ClaudeThinkingObjectRoute(model) {
+				return OffUnsupported
+			}
+			return OffBetweenToolsClaude
 		case ClaudeThinkingDefaultsOn(model):
 			if p == ProviderOpenAI {
 				if !ClaudeThinkingObjectRoute(model) {
@@ -81,8 +96,8 @@ func ResolveOff(model string, p Provider) OffWire {
 
 	switch p {
 	case ProviderOllama:
-		if takesOnlyOllamaLevels(model) {
-			return OffUnsupported
+		if IsGptOssModel(model) || ollamaThinksAlways(model) {
+			return OffMinimalLevel
 		}
 		return OffDisableThinkBool
 	case ProviderGoogleAI:
@@ -100,17 +115,22 @@ func ResolveOff(model string, p Provider) OffWire {
 		return OffZeroBudget
 	case ProviderOpenAI:
 		return openAIOffWire(model)
+	case ProviderBedrock:
+		return bedrockOffWire(model)
 	default:
-		if mandatoryThinking(model) || IsGptOssModel(model) {
-			return OffUnsupported
-		}
-		// Bedrock non-Claude and everything else: no clean disable signal — omit.
-		return OffOmit
+		return omitUnlessMandatory(model)
 	}
 }
 
+func omitUnlessMandatory(model string) OffWire {
+	if mandatoryThinking(model) {
+		return OffUnsupported
+	}
+	return OffOmit
+}
+
 func isClaudeModel(model string) bool {
-	return strings.Contains(baseModelName(model), "claude")
+	return strings.Contains(claudeName(baseModelName(model)), "claude")
 }
 
 // openAIMandatoryReasoning reports the OpenAI reasoning families that cannot be
@@ -127,7 +147,9 @@ func openAIMandatoryReasoning(model string) bool {
 	return false
 }
 
-func offByOmission(model string) bool {
+// OffByOmission reports whether leaving the reasoning fields off the request is
+// how the model's own API turns its thinking off.
+func OffByOmission(model string) bool {
 	if QwenThinkingEnabledByFlag(model) {
 		return true
 	}
@@ -146,7 +168,7 @@ var magistralSpellings = []string{"magistral", "mistral-medium", "mistral-small"
 
 func disablesByThinkingObject(model string) bool {
 	for _, form := range modelSpellings(model) {
-		if hasGeneration(form, "minimax-m3") {
+		if hasGeneration(form, "minimax-m3") && !hasGeneration(form, "minimax-m3.1-flash") {
 			return true
 		}
 		for _, generation := range []string{
@@ -172,16 +194,25 @@ func thinkingObjectOffOnHost(model string) OffWire {
 }
 
 func openAIOffWire(model string) OffWire {
+	if template, ok := chatTemplateOf(model); ok {
+		if template.argument == "" {
+			return OffUnsupported
+		}
+		return OffChatTemplate
+	}
 	if !IsReasoningModel(model) {
 		return OffOmit // non-reasoning model does not think
 	}
-	if mandatoryThinking(model) {
+	if dashScopeKimiDisablesThinking(model) {
+		return OffDisableDashScope
+	}
+	if mandatoryThinking(model) || GeminiThinksAlways(model) {
 		return OffUnsupported
 	}
-	if offByOmission(model) {
+	if OffByOmission(model) {
 		return OffOmit
 	}
-	if QwenThinkingRequiresStream(model) || QwenThinkingOffByFlag(model) {
+	if QwenThinkingRequiresStream(model) || QwenThinkingOffByFlag(model) || dashScopeDeepSeekV3(model) {
 		return OffDisableDashScope
 	}
 	if disablesByThinkingObject(model) {
@@ -198,18 +229,46 @@ func openAIOffWire(model string) OffWire {
 	return OffEffortNone
 }
 
-// OllamaEffortsFor returns the think levels a model takes on the ollama door; nil
-// when Ollama documents no level set for that model.
-func OllamaEffortsFor(model string) []string {
-	if takesOnlyOllamaLevels(model) {
-		return []string{"low", "medium", "high"}
+func dashScopeKimiDisablesThinking(model string) bool {
+	route := dashScopeGuestRoute(model)
+	if route == "" || strings.HasPrefix(route, "kimi/") {
+		return false
 	}
-	return nil
+	return hasGeneration(route, "kimi-k3")
 }
 
-func takesOnlyOllamaLevels(model string) bool {
+// openRouterKeepsThinkingOn mirrors "mandatory" of OpenRouter's model records (testdata/openrouter_models.json).
+func openRouterKeepsThinkingOn(model string) bool {
 	for _, form := range modelSpellings(model) {
-		if strings.HasPrefix(form, "gpt-oss") {
+		switch {
+		case strings.HasPrefix(form, "qwen3.8-max"), hasGeneration(form, "qwen3.8-2.4t-a95b"),
+			strings.HasPrefix(form, "grok-4.20-multi-agent"), strings.HasPrefix(form, "ergo-"),
+			hasFamily(form, "gemini-3.5"), hasFamily(form, "gemini-3.6"), gemini4Product(form) == "helium",
+			hasGeneration(form, "kimi-k3.2-flash"):
+			return true
+		case strings.HasPrefix(form, "qwen"), strings.HasPrefix(form, "qwq"), strings.HasPrefix(form, "qvq"),
+			hasGeneration(form, "kimi-k3"), hasGeneration(form, "grok-4.20"), hasGeneration(form, "gpt-6.2-cyber"):
+			return false
+		}
+	}
+	if isClaudeModel(model) {
+		return ClaudeThinkingAlwaysOn(model) || ClaudeTurnsOffBetweenTools(model)
+	}
+	return AlwaysThinks(model)
+}
+
+func AlwaysThinks(model string) bool {
+	caps := OpenAIReasoningCapsFor(model)
+	return mandatoryThinking(model) || caps.Known && !caps.CanDisable || GeminiThinksAlways(model)
+}
+
+func GeminiThinksAlways(model string) bool {
+	return GeminiSupportsThinking(model) && !GeminiCanDisable(model)
+}
+
+func ollamaThinksAlways(model string) bool {
+	for _, form := range modelSpellings(model) {
+		if strings.HasPrefix(form, "glm-5.3") || strings.HasPrefix(form, "glm-5.4") || strings.HasPrefix(form, "minimax-m2.7") {
 			return true
 		}
 	}
@@ -219,7 +278,12 @@ func takesOnlyOllamaLevels(model string) bool {
 func mandatoryThinking(model string) bool {
 	for _, form := range modelSpellings(model) {
 		if strings.HasPrefix(form, "glm-5.3") ||
+			strings.HasPrefix(form, "qvq") ||
 			hasGeneration(form, "glm-5-3") ||
+			hasGeneration(form, "glm-5.4") ||
+			hasGeneration(form, "glm-5-4") ||
+			hasGeneration(form, "minimax-m3.1-flash") ||
+			hasGeneration(form, "minimax-m4") ||
 			form == "grok-build-latest" ||
 			strings.HasPrefix(form, "grok-4.5") ||
 			strings.HasPrefix(form, "grok-4.6") ||
@@ -231,7 +295,9 @@ func mandatoryThinking(model string) bool {
 			strings.HasPrefix(form, "kimi-k2.7-code") ||
 			hasGeneration(form, "kimi-k3") ||
 			hasGeneration(form, "qwen3.8-2.4t-a95b") ||
+			form == "qwen3.7-max-2026-05-17" ||
 			strings.HasPrefix(form, "gpt-oss") ||
+			hasGeneration(form, "amazon-ergo-1.0") ||
 			strings.HasPrefix(form, "aion-") ||
 			strings.HasPrefix(form, "step-3") ||
 			strings.HasPrefix(form, "reka-flash-3") ||
@@ -240,6 +306,8 @@ func mandatoryThinking(model string) bool {
 			strings.HasPrefix(form, "lfm-2.5") ||
 			strings.HasPrefix(form, "deepseek-r1") ||
 			strings.HasPrefix(form, "deepseek-reasoner") ||
+			strings.HasPrefix(form, "mistral-large-4") ||
+			strings.HasPrefix(form, "mistral-5-") ||
 			strings.Contains(form, "trinity-large-thinking") {
 			return true
 		}

@@ -52,3 +52,15 @@ func TestOneEmbeddingPerInputIsTheHappyPath(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.InDelta(t, float32(0.3), got[1][0], 1e-6)
 }
+
+func TestAFailedRequestKeepsTheSecretsOfItsAddress(t *testing.T) {
+	t.Parallel()
+
+	for _, address := range []string{"http://user:pass@127.0.0.1:1/?token=secret", "http://user:secret%Pass@host"} {
+		j, err := NewJina(WithAPIBaseURL(address), WithAPIKey("k"))
+		require.NoError(t, err)
+		_, err = j.CreateEmbedding(t.Context(), []string{"hi"})
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "secret")
+	}
+}

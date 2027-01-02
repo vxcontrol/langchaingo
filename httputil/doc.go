@@ -24,6 +24,14 @@
 //
 //	resp, err := httputil.DefaultClient.Get("https://api.example.com/data")
 //
+// # Redirects
+//
+// The clients of this package follow CheckRedirect: a key, a token or a cookie
+// goes to the host it was sent to and to its subdomains, never to another host a
+// redirect names. Give the same policy to a client of your own:
+//
+//	client := &http.Client{CheckRedirect: httputil.CheckRedirect}
+//
 // # Logging and Debugging
 //
 // For development and debugging, the package provides logging clients:

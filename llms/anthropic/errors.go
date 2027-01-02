@@ -1,8 +1,10 @@
 package anthropic
 
 import (
+	"errors"
 	"strings"
 
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
@@ -63,6 +65,10 @@ func MapError(err error) error {
 	if err == nil {
 		return nil
 	}
+	mapper := llms.NewErrorMapper("anthropic")
+	if mapped := mapper.MapTyped(err); mapped != nil {
+		return mapped
+	}
 
 	errStr := strings.ToLower(err.Error())
 
@@ -76,7 +82,6 @@ func MapError(err error) error {
 	}
 
 	// Use the generic error mapper for unrecognized errors
-	mapper := llms.NewErrorMapper("anthropic")
 	return mapper.Map(err)
 }
 
@@ -85,3 +90,11 @@ func MapError(err error) error {
 type ErrAssistantPrefillUnsupported = reasoning.ErrAssistantPrefillUnsupported
 
 type ErrForcedToolUseWithThinking = reasoning.ErrForcedToolUseWithThinking
+
+func vendorRefusal(err error, origins []int) error {
+	var apiErr *llms.APIError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	return vendorerr.Classify(err, apiErr.StatusCode, apiErr.Message, origins)
+}

@@ -44,6 +44,8 @@ type options struct {
 
 	// Default cache strategy to apply to all requests unless overridden at call-time.
 	defaultCacheStrategy *CacheStrategy
+
+	noModelLookup bool
 }
 
 type Option func(*options)
@@ -72,7 +74,8 @@ func WithModel(model string) Option {
 	}
 }
 
-// WithBaseUrl passes the Anthropic base URL to the client.
+// WithBaseURL passes the Anthropic base URL to the client, with the version in it, unlike
+// the ANTHROPIC_BASE_URL of Anthropic's own SDKs: https://gateway.example.com/v1.
 // If not set, the default base URL is used.
 func WithBaseURL(baseURL string) Option {
 	return func(opts *options) {
@@ -81,7 +84,8 @@ func WithBaseURL(baseURL string) Option {
 }
 
 // WithHTTPClient allows setting a custom HTTP client. If not set, the default value
-// is http.DefaultClient.
+// is httputil.DefaultClient. Give a client of your own httputil.CheckRedirect: net/http
+// alone carries the API key to whatever host a redirect names.
 func WithHTTPClient(client anthropicclient.Doer) Option {
 	return func(opts *options) {
 		opts.httpClient = client
@@ -120,9 +124,17 @@ func WithAnthropicBetaHeader(value string) Option {
 //	    }),
 //	)
 //
-// Call-level strategies override client-level on a per-field basis.
+// A call-level WithCacheStrategy replaces it for that call.
 func WithDefaultCacheStrategy(strategy CacheStrategy) Option {
 	return func(opts *options) {
 		opts.defaultCacheStrategy = &strategy
+	}
+}
+
+// WithoutModelLookup keeps the door from asking the API what a model the tables
+// do not list supports; such a model then follows the tables alone.
+func WithoutModelLookup() Option {
+	return func(opts *options) {
+		opts.noModelLookup = true
 	}
 }

@@ -3,12 +3,16 @@
 package googleai
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
 	"github.com/vxcontrol/langchaingo/callbacks"
+	"github.com/vxcontrol/langchaingo/httputil"
+	"github.com/vxcontrol/langchaingo/internal/modelinfo"
 	"github.com/vxcontrol/langchaingo/llms"
 
 	"google.golang.org/genai"
@@ -19,11 +23,13 @@ type GoogleAI struct {
 	CallbacksHandler callbacks.Handler
 	client           *genai.Client
 	opts             Options
+	models           *modelinfo.Cache[geminiReport]
 }
 
 var _ llms.Model = &GoogleAI{}
 
-// New creates a new GoogleAI client.
+// New creates a new GoogleAI client. Unless an option says otherwise its calls ask for at most
+// 16384 output tokens and switch the four adjustable safety filters off (HarmBlockNone).
 func New(ctx context.Context, opts ...Option) (*GoogleAI, error) {
 	clientOptions := DefaultOptions()
 	for _, opt := range opts {
@@ -33,6 +39,9 @@ func New(ctx context.Context, opts ...Option) (*GoogleAI, error) {
 
 	gi := &GoogleAI{
 		opts: clientOptions,
+	}
+	if !clientOptions.noModelLookup {
+		gi.models = modelinfo.New[geminiReport](modelinfo.DefaultTTL)
 	}
 
 	config := &genai.ClientConfig{}
@@ -44,6 +53,12 @@ func New(ctx context.Context, opts ...Option) (*GoogleAI, error) {
 
 	// Determine if we should use Vertex AI or Gemini API
 	if clientOptions.CloudProject != "" && clientOptions.CloudLocation != "" {
+		if clientOptions.APIKey != "" && !clientOptions.apiKeyFromEnvironment {
+			return gi, &ErrOptionNotHonored{
+				Options: []string{"WithAPIKey"},
+				Reason:  "WithCloudProject and WithCloudLocation select the Vertex AI backend, which takes Google credentials, not an API key",
+			}
+		}
 		config.Backend = genai.BackendVertexAI
 		config.Project = clientOptions.CloudProject
 		config.Location = clientOptions.CloudLocation
@@ -59,18 +74,32 @@ func New(ctx context.Context, opts ...Option) (*GoogleAI, error) {
 				config.APIKey = apiKey
 			}
 		}
+		if config.APIKey != "" && config.HTTPClient == nil {
+			config.HTTPClient = &http.Client{CheckRedirect: httputil.CheckRedirect}
+		}
 	}
 
+	if len(clientOptions.ClientOptions) > clientOptions.ownClientOptions {
+		clientOptions.unhonoredOnREST = append(clientOptions.unhonoredOnREST, "ClientOptions")
+	}
 	if len(clientOptions.unhonoredOnREST) > 0 {
 		return gi, &ErrOptionNotHonored{Options: clientOptions.unhonoredOnREST}
 	}
-	credentials, err := clientOptions.detectCredentials()
-	if err != nil {
-		return gi, err
+	if config.Backend == genai.BackendVertexAI || config.APIKey == "" {
+		credentials, err := clientOptions.detectCredentials()
+		if err != nil {
+			return gi, err
+		}
+		config.Credentials = credentials
 	}
-	config.Credentials = credentials
-	if clientOptions.BaseURL != "" {
-		config.HTTPOptions.BaseURL = clientOptions.BaseURL
+	if baseURL := clientOptions.BaseURL; baseURL != "" {
+		if !strings.Contains(baseURL, "://") {
+			baseURL = "https://" + baseURL
+		}
+		config.HTTPOptions.BaseURL = baseURL
+	}
+	if config.Backend == genai.BackendGeminiAPI {
+		config.HTTPOptions.APIVersion = "v1beta"
 	}
 
 	client, err := genai.NewClient(ctx, config)
@@ -82,14 +111,13 @@ func New(ctx context.Context, opts ...Option) (*GoogleAI, error) {
 	return gi, nil
 }
 
-// ErrOptionNotHonored reports options this door cannot carry. Shape the
-// transport with WithHTTPClient.
+// ErrOptionNotHonored reports options this door cannot carry.
 type ErrOptionNotHonored struct {
 	Options []string
+	Reason  string
 }
 
 func (e *ErrOptionNotHonored) Error() string {
-	return fmt.Sprintf(
-		"googleai: this client cannot honor %s; shape the transport with WithHTTPClient instead",
-		strings.Join(e.Options, ", "))
+	return fmt.Sprintf("googleai: this client cannot honor %s; %s",
+		strings.Join(e.Options, ", "), cmp.Or(e.Reason, "shape the transport with WithHTTPClient instead"))
 }

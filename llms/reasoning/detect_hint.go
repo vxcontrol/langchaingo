@@ -1,6 +1,9 @@
 package reasoning
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // LikelyReasoningModel reports whether a model probably reasons: everything
 // IsReasoningModel knows, plus any name from a family whose current generations
@@ -18,6 +21,22 @@ func LikelyReasoningModel(model string) bool {
 		}
 	}
 	return false
+}
+
+// PredatesThinking reports a name of a generation, or a variant, its vendor lists as one
+// that does not think.
+func PredatesThinking(model string) bool {
+	return slices.ContainsFunc(modelSpellings(model), func(form string) bool {
+		return openAIPreReasoning(form) || openAIChatVariant(form) || qwenPreReasoning(form) || geminiKnownNonThinking(form) ||
+			strings.HasPrefix(form, "claude-") && claudePreThinking(form) || mistralWithoutReasoning(form) ||
+			strings.HasPrefix(form, "moonshot-v1") || strings.HasPrefix(form, "grok-") && strings.Contains(form, "-non-reasoning")
+	})
+}
+
+// NamedForThinking reports weights that hold no switch: QwQ and every release its maker names
+// after thinking.
+func NamedForThinking(model string) bool {
+	return ThinkingMarkedInName(model) || strings.Contains(strings.ToLower(model), "qwq")
 }
 
 func likelyReasoningFamily(m string) bool {

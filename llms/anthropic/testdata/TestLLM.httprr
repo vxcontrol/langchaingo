@@ -1,0 +1,370 @@
+httprr trace v1
+424 1885
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 204
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"test"}]}],"max_tokens":1,"tools":[{"name":"test_tool","description":"Test tool","input_schema":{"type":"object"}}]}HTTP/2.0 200 OK
+Content-Length: 515
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9999
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:11Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Request-Id: req_011Cid7UwpA1pmTDwXCoGJrZ
+Server: nginx
+Server-Timing: x-originResponse;dur=311
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-c8afa2038ac327e87155945b2036dda4-a2dd24aad38f045d-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7Ux4Y7Y7PKgEz2UxzS","type":"message","role":"assistant","content":[{"type":"text","text":"I"}],"container":null,"stop_reason":"max_tokens","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":535,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":1,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}366 1886
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 146
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Reply with 'Hello' and nothing else"}]}],"max_tokens":10}HTTP/2.0 200 OK
+Content-Length: 516
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9998
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:11Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Request-Id: req_011Cid7Uwp9w3FLUYB6Vsidd
+Server: nginx
+Server-Timing: x-originResponse;dur=304
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-9eae6c5b25e2544a97ebcb5404687f08-5511845a11fc8c22-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7Ux6GrR2x3AJpgnck3","type":"message","role":"assistant","content":[{"type":"text","text":"Hello"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":16,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":4,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}363 1883
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 143
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Reply with 'OK' and nothing else"}]}],"max_tokens":10}HTTP/2.0 200 OK
+Content-Length: 513
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:12Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9997
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:11Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:11Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Request-Id: req_011Cid7Uwnfvqore62cBkkpM
+Server: nginx
+Server-Timing: x-originResponse;dur=357
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-05c3b7dc55904baef29c84e0fbbe30ff-075c388d5ef310d5-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7Ux5XcgdbZ1VDGEzf5","type":"message","role":"assistant","content":[{"type":"text","text":"OK"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":16,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":4,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}362 2752
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 142
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Count from 1 to 3"}]}],"max_tokens":50,"stream":true}HTTP/2.0 200 OK
+Content-Length: 1364
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9999
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:13Z
+Cache-Control: no-cache
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: text/event-stream; charset=utf-8
+Date: Sat, 02 Jan 2027 06:25:13 GMT
+Request-Id: req_011Cid7V5NaTt2UmsGjnxDZq
+Server: nginx
+Server-Timing: x-originResponse;dur=68
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-f3559a710edd52101b241dae8581e3e7-81b43b084ffa93d4-01
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7V5V2R9iUZ2emLLKTC","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":15,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":1,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}         }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"1"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\n2\n3"}           }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0        }
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":15,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":9}           }
+
+event: message_stop
+data: {"type":"message_stop" }
+
+341 1895
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 121
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Count to 5"}]}],"max_tokens":50}HTTP/2.0 200 OK
+Content-Length: 525
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9999
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:13Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:13 GMT
+Request-Id: req_011Cid7V5QZCbNQtQJrVczE4
+Server: nginx
+Server-Timing: x-originResponse;dur=318
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-0060bb09ff5897ddb4553042744b2888-54321a67769c6e46-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7V5XW4CF2zXo419pjA","type":"message","role":"assistant","content":[{"type":"text","text":"1\n2\n3\n4\n5"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":11,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":13,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}1552 1884
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 1331
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Say 'OK'"}]}],"system":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. ","max_tokens":10}HTTP/2.0 200 OK
+Content-Length: 514
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9999
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:13Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:13 GMT
+Request-Id: req_011Cid7V5tLU49xFRUhtTPVs
+Server: nginx
+Server-Timing: x-originResponse;dur=253
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-1046ac7326a49a73f7dcab340cbe0ac7-9260c53750530af2-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7V64Fdkz6Xy51BmnHL","type":"message","role":"assistant","content":[{"type":"text","text":"OK"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":263,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":4,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}586 2015
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 366
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"What's the weather in San Francisco?"}]}],"max_tokens":100,"tools":[{"name":"get_weather","description":"Get the weather for a location","input_schema":{"properties":{"location":{"description":"The city and country","type":"string"}},"required":["location"],"type":"object"}}]}HTTP/2.0 200 OK
+Content-Length: 645
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:14Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9999
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:13Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:13Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:14 GMT
+Request-Id: req_011Cid7V5KbsDpK6twC5LeUn
+Server: nginx
+Server-Timing: x-originResponse;dur=617
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-059390c0204c7930dcb5a2cecf389385-731ecd9a80cb1288-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7V5SYRdSpeXDVzsKMc","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01Sf3fX8gf8dUmR2DFcsw75S","name":"get_weather","input":{"location":"San Francisco, United States"},"caller":{"type":"direct"}}],"container":null,"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":574,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":58,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}1552 1884
+POST https://api.anthropic.com/v1/messages HTTP/1.1
+Host: api.anthropic.com
+User-Agent: langchaingo-httprr
+Content-Length: 1331
+Anthropic-Version: 2023-06-01
+Content-Type: application/json
+X-Api-Key: test-api-key
+
+{"model":"claude-haiku-4-5","messages":[{"role":"user","content":[{"type":"text","text":"Say 'OK'"}]}],"system":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. ","max_tokens":10}HTTP/2.0 200 OK
+Content-Length: 514
+Accept-Encoding: gzip, identity
+Anthropic-Ratelimit-Input-Tokens-Limit: 10000000
+Anthropic-Ratelimit-Input-Tokens-Remaining: 10000000
+Anthropic-Ratelimit-Input-Tokens-Reset: 2027-01-02T06:25:15Z
+Anthropic-Ratelimit-Output-Tokens-Limit: 2000000
+Anthropic-Ratelimit-Output-Tokens-Remaining: 2000000
+Anthropic-Ratelimit-Output-Tokens-Reset: 2027-01-02T06:25:15Z
+Anthropic-Ratelimit-Requests-Limit: 10000
+Anthropic-Ratelimit-Requests-Remaining: 9999
+Anthropic-Ratelimit-Requests-Reset: 2027-01-02T06:25:15Z
+Anthropic-Ratelimit-Tokens-Limit: 12000000
+Anthropic-Ratelimit-Tokens-Remaining: 12000000
+Anthropic-Ratelimit-Tokens-Reset: 2027-01-02T06:25:15Z
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:15 GMT
+Request-Id: req_011Cid7VD6vAcYqrLK8Swh5k
+Server: nginx
+Server-Timing: x-originResponse;dur=250
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Traceresponse: 00-3dca5d1323b2149bc7eec76545165b43-946512533c25a496-01
+Vary: Accept-Encoding
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Robots-Tag: none
+X-Xss-Protection: 1; mode=block
+
+{"model":"claude-haiku-4-5-20251001","id":"msg_011Cid7VDDcYFTL618NnZjix","type":"message","role":"assistant","content":[{"type":"text","text":"OK"}],"container":null,"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":263,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":4,"service_tier":"standard","inference_geo":"not_available","speed":"standard"},"diagnostics":null}

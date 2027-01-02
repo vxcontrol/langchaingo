@@ -29,8 +29,18 @@ func replayedReasoning(t *testing.T, model string) []any {
 func assistantTurnsSent(t *testing.T, model string) []map[string]any {
 	t.Helper()
 
+	return assistantTurnsSentVia(t, "", model, replayHistory())
+}
+
+func assistantTurnsSentTo(t *testing.T, baseURL, model string) []map[string]any {
+	t.Helper()
+
+	return assistantTurnsSentVia(t, baseURL, model, replayHistory())
+}
+
+func replayHistory() []llms.MessageContent {
 	thought := func(text string) *reasoning.ContentReasoning { return &reasoning.ContentReasoning{Content: text} }
-	return assistantTurnsSentFor(t, model, []llms.MessageContent{
+	return []llms.MessageContent{
 		llms.TextParts(llms.ChatMessageTypeHuman, "first"),
 		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
 			llms.TextPartWithReasoning("answered in text", thought("text turn thought")),
@@ -43,10 +53,16 @@ func assistantTurnsSent(t *testing.T, model string) []map[string]any {
 		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
 			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "done"},
 		}},
-	})
+	}
 }
 
 func assistantTurnsSentFor(t *testing.T, model string, history []llms.MessageContent) []map[string]any {
+	t.Helper()
+
+	return assistantTurnsSentVia(t, "", model, history)
+}
+
+func assistantTurnsSentVia(t *testing.T, baseURL, model string, history []llms.MessageContent) []map[string]any {
 	t.Helper()
 
 	var body map[string]any
@@ -67,7 +83,11 @@ func assistantTurnsSentFor(t *testing.T, model string, history []llms.MessageCon
 	}))
 	defer server.Close()
 
-	llm, err := New(WithBaseURL(server.URL), WithToken("token"), WithModel(model), WithPreserveReasoningContent())
+	opts := []Option{WithBaseURL(server.URL), WithToken("token"), WithModel(model), WithPreserveReasoningContent()}
+	if baseURL != "" {
+		opts = append(opts, WithBaseURL(baseURL), WithHTTPClient(clientDialing(t, server)))
+	}
+	llm, err := New(opts...)
 	require.NoError(t, err)
 
 	tools := []llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{
@@ -99,10 +119,21 @@ func TestPreservedThinkingGetsBackTheReasoningOfEveryAssistantTurn(t *testing.T)
 	}
 }
 
+func TestAKimiTurnThatCalledAToolNeverGoesBackWithoutReasoning(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"kimi-k3.1-pro", "kimi-k2.6", "moonshot/kimi-k3", "kimi/kimi-k2.5", "moonshotai/Kimi-K2.6"} {
+		turns := assistantTurnsSentFor(t, model, loopWithoutReasoning())
+		require.Len(t, turns, 2, model)
+		assert.NotContains(t, turns[0], "reasoning_content", "%s: a turn in text", model)
+		assert.Equal(t, " ", turns[1]["reasoning_content"], model)
+	}
+}
+
 func TestMiniMaxGetsBackTheReasoningOfEveryAssistantTurnInThinkTags(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M2.7"} {
+	for _, model := range []string{"MiniMax-M2.7"} {
 		turns := assistantTurnsSent(t, model)
 		require.Len(t, turns, 2, model)
 
@@ -115,6 +146,14 @@ func TestMiniMaxGetsBackTheReasoningOfEveryAssistantTurnInThinkTags(t *testing.T
 	}
 }
 
+func TestMiniMaxM3GetsBackTheReasoningOfEveryAssistantTurnInReasoningContent(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M3"} {
+		assert.Equal(t, []any{"text turn thought", "tool turn thought"}, replayedReasoning(t, model), model)
+	}
+}
+
 func TestMiniMaxTurnThatAlreadyHoldsItsThinkBlockGoesBackAsItIs(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +162,7 @@ func TestMiniMaxTurnThatAlreadyHoldsItsThinkBlockGoesBackAsItIs(t *testing.T) {
 	textContent := "<think>\n" + textThought + "\n</think>\n\nPONG"
 	toolContent := "<think>\n" + toolThought + "\n</think>\n\nI'll get the current weather for Paris for you."
 
-	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M2.7"} {
+	for _, model := range []string{"MiniMax-M2.7"} {
 		turns := assistantTurnsSentFor(t, model, []llms.MessageContent{
 			llms.TextParts(llms.ChatMessageTypeHuman, "Reply with the single word PONG."),
 			{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
@@ -146,12 +185,31 @@ func TestMiniMaxTurnThatAlreadyHoldsItsThinkBlockGoesBackAsItIs(t *testing.T) {
 			assert.NotContains(t, turn, "reasoning_content", model)
 		}
 	}
+
+	turns := assistantTurnsSentFor(t, "minimax/MiniMax-M3", []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "Reply with the single word PONG."),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.TextPartWithReasoning(textContent, &reasoning.ContentReasoning{Content: textThought}),
+		}},
+		llms.TextParts(llms.ChatMessageTypeHuman, "Call get_weather for Paris."),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.TextPartWithReasoning(toolContent, &reasoning.ContentReasoning{Content: toolThought}),
+			llms.ToolCall{ID: "c1", Type: "function", FunctionCall: &llms.FunctionCall{Name: "f", Arguments: "{}"}},
+		}},
+		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "done"},
+		}},
+	})
+	require.Len(t, turns, 2)
+	assert.Equal(t, textContent, turns[0]["content"])
+	assert.Equal(t, textThought, turns[0]["reasoning_content"])
+	assert.Equal(t, toolThought, turns[1]["reasoning_content"])
 }
 
 func TestMiniMaxTurnWithoutReasoningGoesBackWithoutThinkTags(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"minimax/MiniMax-M3", "MiniMax-M2.7"} {
+	for _, model := range []string{"MiniMax-M2.7"} {
 		turns := assistantTurnsSentFor(t, model, []llms.MessageContent{
 			llms.TextParts(llms.ChatMessageTypeHuman, "first"),
 			llms.TextParts(llms.ChatMessageTypeAI, "summary without reasoning"),
@@ -172,6 +230,22 @@ func TestMiniMaxTurnWithoutReasoningGoesBackWithoutThinkTags(t *testing.T) {
 			assert.NotContains(t, turn, "reasoning_content", model)
 		}
 	}
+
+	turns := assistantTurnsSentFor(t, "minimax/MiniMax-M3", []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "first"),
+		llms.TextParts(llms.ChatMessageTypeAI, "summary without reasoning"),
+		llms.TextParts(llms.ChatMessageTypeHuman, "second"),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.ToolCall{ID: "c1", Type: "function", FunctionCall: &llms.FunctionCall{Name: "f", Arguments: "{}"}},
+		}},
+		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "done"},
+		}},
+	})
+	require.Len(t, turns, 2)
+	assert.Equal(t, "summary without reasoning", turns[0]["content"])
+	assert.Equal(t, "", turns[1]["content"])
+	assert.NotContains(t, turns[0]["content"], "<think>")
 }
 
 func TestOtherVendorsGetBackOnlyTheReasoningOfToolTurns(t *testing.T) {
@@ -182,5 +256,39 @@ func TestOtherVendorsGetBackOnlyTheReasoningOfToolTurns(t *testing.T) {
 		"mistral-ai/mistral-small-2603",
 	} {
 		assert.Equal(t, []any{nil, "tool turn thought"}, replayedReasoning(t, model), model)
+	}
+}
+
+func TestGeminiThoughtKeptOnAToolCallGoesBackAsReadableReasoning(t *testing.T) {
+	t.Parallel()
+
+	call := func(id string, thought *reasoning.ContentReasoning) llms.ToolCall {
+		return llms.ToolCall{
+			ID: id, Type: "function", FunctionCall: &llms.FunctionCall{Name: "f", Arguments: "{}"}, Reasoning: thought,
+		}
+	}
+	history := []llms.MessageContent{
+		llms.TextParts(llms.ChatMessageTypeHuman, "look both up"),
+		{Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+			llms.TextPart("checking"),
+			call("c1", &reasoning.ContentReasoning{Content: "need both", Signature: []byte("gemini"), Model: "gemini-3.8-flash"}),
+			call("c2", nil),
+		}},
+		{Role: llms.ChatMessageTypeTool, Parts: []llms.ContentPart{
+			llms.ToolCallResponse{ToolCallID: "c1", Name: "f", Content: "1"},
+			llms.ToolCallResponse{ToolCallID: "c2", Name: "f", Content: "2"},
+		}},
+	}
+
+	for _, model := range []string{"deepseek-v4-pro", "kimi-k3", "glm-5.4"} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
+
+			turns := assistantTurnsSentFor(t, model, history)
+			require.Len(t, turns, 1)
+			assert.Equal(t, "need both", turns[0]["reasoning_content"])
+			assert.Equal(t, "checking", turns[0]["content"])
+			assert.NotContains(t, turns[0], "signature")
+		})
 	}
 }

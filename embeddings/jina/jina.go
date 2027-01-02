@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/vxcontrol/langchaingo/embeddings"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 var (
@@ -100,7 +101,7 @@ func (j *Jina) CreateEmbedding(ctx context.Context, texts []string) ([][]float32
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, j.APIBaseURL, bytes.NewBuffer(jsonData))
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -108,7 +109,7 @@ func (j *Jina) CreateEmbedding(ctx context.Context, texts []string) ([][]float32
 
 	resp, err := j.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 	defer resp.Body.Close()
 

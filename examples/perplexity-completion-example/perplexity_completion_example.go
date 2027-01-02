@@ -35,7 +35,7 @@ func main() {
 		llm,
 		"What is a prime number?",
 		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
-			fmt.Println(chunk.String())
+			fmt.Print(chunk.Content)
 			return nil
 		}),
 	)

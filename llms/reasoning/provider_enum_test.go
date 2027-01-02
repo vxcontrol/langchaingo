@@ -100,22 +100,24 @@ func TestOllamaDisablesByBooleanEvenForNamesOtherVendorsServeAsMandatory(t *test
 	}
 }
 
-func TestOllamaRefusesToDisableTheFamilyThatIgnoresBooleans(t *testing.T) {
+func TestOllamaLowersTheFamiliesThatCannotStopThinking(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"gpt-oss:120b", "gpt-oss:20b", "library/gpt-oss:120b"} {
-		if got := ResolveOff(model, ProviderOllama); got != OffUnsupported {
-			t.Errorf("ResolveOff(%q, ProviderOllama) = %v, want OffUnsupported", model, got)
+	for _, model := range []string{
+		"gpt-oss:120b", "gpt-oss:20b", "library/gpt-oss:120b", "glm-5.3", "glm-5.3:cloud", "minimax-m2.7",
+	} {
+		if got := ResolveOff(model, ProviderOllama); got != OffMinimalLevel {
+			t.Errorf("ResolveOff(%q, ProviderOllama) = %v, want OffMinimalLevel", model, got)
 		}
 	}
 }
 
-func TestEveryMistralModelDisablesByOmission(t *testing.T) {
+func TestMistralModelsThatThinkOnlyWhenAskedDisableByOmission(t *testing.T) {
 	t.Parallel()
 
 	for _, model := range []string{
 		"mistral-small-latest", "mistral-medium-latest",
-		"mistral-large-latest", "magistral-medium-latest",
+		"mistral-large-2512", "magistral-medium-latest",
 	} {
 		if got := ResolveOff(model, ProviderUnknown); got != OffOmit {
 			t.Errorf("ResolveOff(%q) = %v, want OffOmit", model, got)

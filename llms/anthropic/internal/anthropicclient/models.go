@@ -15,7 +15,7 @@ type ModelCapability struct {
 }
 
 type ModelEffortCapability struct {
-	Supported bool            `json:"supported"`
+	Supported *bool           `json:"supported"`
 	Low       ModelCapability `json:"low"`
 	Medium    ModelCapability `json:"medium"`
 	High      ModelCapability `json:"high"`
@@ -24,12 +24,14 @@ type ModelEffortCapability struct {
 }
 
 type ModelThinkingTypes struct {
-	Enabled  ModelCapability `json:"enabled"`
-	Adaptive ModelCapability `json:"adaptive"`
+	Enabled      ModelCapability  `json:"enabled"`
+	Adaptive     ModelCapability  `json:"adaptive"`
+	Disabled     *ModelCapability `json:"disabled"`
+	BetweenTools *ModelCapability `json:"between_tools"`
 }
 
 type ModelThinkingCapability struct {
-	Supported bool               `json:"supported"`
+	Supported *bool              `json:"supported"`
 	Types     ModelThinkingTypes `json:"types"`
 }
 
@@ -41,8 +43,10 @@ type ModelCapabilities struct {
 	Effort            ModelEffortCapability   `json:"effort"`
 	ImageInput        ModelCapability         `json:"image_input"`
 	PDFInput          ModelCapability         `json:"pdf_input"`
-	StructuredOutputs ModelCapability         `json:"structured_outputs"`
 	Thinking          ModelThinkingCapability `json:"thinking"`
+	StructuredOutputs struct {
+		Supported *bool `json:"supported"`
+	} `json:"structured_outputs"`
 }
 
 type ModelInfo struct {
@@ -97,4 +101,22 @@ func (c *Client) ListModels(ctx context.Context, r *ModelsRequest) (*ModelsRespo
 		return nil, fmt.Errorf("decode models response: %w", err)
 	}
 	return &payload, nil
+}
+
+func (c *Client) GetModel(ctx context.Context, id string) (*ModelInfo, error) {
+	resp, err := c.request(ctx, http.MethodGet, "/models/"+url.PathEscape(id), http.NoBody, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.decodeError(resp)
+	}
+
+	var info ModelInfo
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return nil, fmt.Errorf("decode model response: %w", err)
+	}
+	return &info, nil
 }

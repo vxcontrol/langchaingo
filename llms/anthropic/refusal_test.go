@@ -53,16 +53,31 @@ func TestAStreamedRefusalAlsoTravelsWithItsResponse(t *testing.T) {
 data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-4-5","content":[],"stop_reason":null,"usage":{"input_tokens":11,"output_tokens":1}}}
 
 event: content_block_start
-data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
 
 event: content_block_delta
-data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"I can't help with that."}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"why ask"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"se"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"al"}}
 
 event: content_block_stop
 data: {"type":"content_block_stop","index":0}
 
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"I can't help with that."}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1}
+
 event: message_delta
-data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null},"usage":{"output_tokens":7}}
+data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"cyber","explanation":"no exploits"}},"usage":{"output_tokens":7}}
 
 event: message_stop
 data: {"type":"message_stop"}
@@ -86,10 +101,14 @@ data: {"type":"message_stop"}
 	var refusal *llms.ErrModelRefusal
 	require.ErrorAs(t, err, &refusal)
 	assert.Equal(t, "I can't help with that.", refusal.Message)
+	assert.Equal(t, "cyber", refusal.Category)
+	assert.Equal(t, "no exploits", refusal.Explanation)
 
 	require.NotNil(t, resp, "the streamed door must answer a refusal the same way")
 	require.NotEmpty(t, resp.Choices)
 	assert.Equal(t, "refusal", resp.Choices[0].StopReason)
+	assert.Equal(t, "why ask", resp.Choices[0].Reasoning.Content)
+	assert.Equal(t, "seal", string(resp.Choices[0].Reasoning.Signature), "a seal that came in two deltas")
 }
 
 func TestARefusalKeepsTheCacheBreakdownAndTheServiceTier(t *testing.T) {

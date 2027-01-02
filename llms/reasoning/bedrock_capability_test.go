@@ -1,6 +1,9 @@
 package reasoning
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestOnlyNovaLiteTakesReasoningConfig(t *testing.T) {
 	for _, model := range []string{
@@ -72,21 +75,29 @@ func TestGrokEffortFollowsTheGeneration(t *testing.T) {
 	}
 }
 
-func TestGptOssIsRecognisedOnlyByItsBedrockNames(t *testing.T) {
+func TestGptOssIsOneRowInEveryHostsSpelling(t *testing.T) {
 	for _, model := range []string{
 		"openai.gpt-oss-120b-1:0", "openai.gpt-oss-20b-1:0",
 		"openai.gpt-oss-safeguard-120b", "openai.gpt-oss-safeguard-20b",
+		"gpt-oss-120b", "openai/gpt-oss-20b", "gpt-oss:120b", "groq/openai/gpt-oss-120b",
 	} {
 		if !IsGptOssModel(model) {
 			t.Errorf("%s is gpt-oss", model)
 		}
-	}
-	for _, model := range []string{
-		"gpt-oss-120b", "openai/gpt-oss-20b", "gpt-oss:120b", "us.amazon.nova-2-lite-v1:0",
-	} {
-		if IsGptOssModel(model) {
-			t.Errorf("%s does not take the Bedrock gpt-oss effort field", model)
+		caps := OpenAIReasoningCapsFor(model)
+		if !caps.Known || caps.CanDisable || !slices.Equal(caps.Efforts, []string{"low", "medium", "high"}) {
+			t.Errorf("%s caps = %+v, want low, medium and high with no disable", model, caps)
 		}
+		for p, want := range map[Provider]OffWire{
+			ProviderOpenAI: OffUnsupported, ProviderBedrock: OffUnsupported, ProviderOllama: OffMinimalLevel,
+		} {
+			if off := ResolveOff(model, p); off != want {
+				t.Errorf("%s on %v: off = %v, want %v", model, p, off, want)
+			}
+		}
+	}
+	if IsGptOssModel("us.amazon.nova-2-lite-v1:0") {
+		t.Error("nova is not gpt-oss")
 	}
 }
 
@@ -103,7 +114,7 @@ func TestGptOssEffortCollapsesOntoThreeLevels(t *testing.T) {
 }
 
 func TestAlwaysReasoningModelCannotExpressOffOnAnyDoor(t *testing.T) {
-	for _, model := range []string{"us.xai.grok-4.6", "xai.grok-4.6"} {
+	for _, model := range []string{"us.xai.grok-4.6", "xai.grok-4.6", "us.amazon.ergo-1.0", "global.amazon.ergo-1.0"} {
 		for _, p := range []Provider{ProviderBedrock, ProviderOpenAI} {
 			if got := ResolveOff(model, p); got != OffUnsupported {
 				t.Errorf("ResolveOff(%s, %v) = %v, want OffUnsupported — omitting leaves thinking on",
@@ -135,6 +146,10 @@ func TestMechanismSeparatesTheBedrockFamilies(t *testing.T) {
 		{"zai.glm-4.7", false, MechanismNone},
 		{"zai.glm-4.7-flash", false, MechanismNone},
 		{"zai.glm-5", false, MechanismNone},
+		{"us.zai.glm-5.3", false, MechanismGLMEffort},
+		{"us.zai.glm-5.4", false, MechanismGLMEffort},
+		{"us.moonshotai.kimi-k3.1", false, MechanismNone},
+		{"us.amazon.ergo-1.0", false, MechanismNone},
 		{"minimax.minimax-m2", false, MechanismNone},
 		{"minimax.minimax-m2.1", false, MechanismNone},
 		{"minimax.minimax-m2.5", false, MechanismNone},

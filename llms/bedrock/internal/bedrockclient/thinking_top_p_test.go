@@ -1,6 +1,7 @@
 package bedrockclient
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,33 +9,7 @@ import (
 	"github.com/vxcontrol/langchaingo/llms"
 )
 
-func TestLegacyThinkingKeepsTopPAboveTheFloor(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name  string
-		model string
-		topP  float64
-		temp  float64
-		want  float64
-	}{
-		{"above the floor reaches the wire", "anthropic.claude-sonnet-4-5-v1:0", 0.97, 0, 0.97},
-		{"caller set both — top_p is dropped", "anthropic.claude-sonnet-4-5-v1:0", 0.97, 0.3, 0},
-		{"exactly at the floor reaches the wire", "anthropic.claude-sonnet-4-5-v1:0", 0.95, 0, 0.95},
-		{"below the floor is stripped", "anthropic.claude-sonnet-4-5-v1:0", 0.5, 0, 0},
-		{"model without sampling does not get it", "anthropic.claude-sonnet-5-v1:0", 0.97, 0, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			input := anthropicTextGenerationInput{MaxTokens: 4096, TopP: tc.topP, Temperature: tc.temp}
-			require.NoError(t, applyAnthropicReasoning(&input,
-				&llms.ReasoningConfig{Tokens: 1024}, tc.model, 4096))
-			assert.InDelta(t, tc.want, input.TopP, 1e-9)
-		})
-	}
-}
-
-func TestConverseThinkingKeepsTopPAboveTheFloor(t *testing.T) {
+func TestLegacyThinkingSendsNoTopP(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -42,21 +17,41 @@ func TestConverseThinkingKeepsTopPAboveTheFloor(t *testing.T) {
 		model string
 		topP  float64
 		temp  *float64
-		want  *float32
 	}{
-		{"above the floor reaches the wire", "anthropic.claude-sonnet-4-5-v1:0", 0.97, nil, ptr(float32(0.97))},
-		{"caller set both — top_p is dropped", "anthropic.claude-sonnet-4-5-v1:0", 0.97, ptr(0.3), nil},
-		{"below the floor is stripped", "anthropic.claude-sonnet-4-5-v1:0", 0.5, nil, nil},
-		{
-			"below the floor is stripped where both params may travel together",
-			"anthropic.claude-sonnet-4-20250514-v1:0", 0.5, nil, nil,
-		},
-		{"model without sampling does not get it", "anthropic.claude-sonnet-5-v1:0", 0.97, nil, nil},
+		{"above Anthropic's floor", "anthropic.claude-sonnet-4-5-v1:0", 0.97, nil},
+		{"with a caller's temperature", "anthropic.claude-sonnet-4-5-v1:0", 0.97, ptr(0.3)},
+		{"below Anthropic's floor", "anthropic.claude-sonnet-4-5-v1:0", 0.5, nil},
+		{"a model without sampling", "anthropic.claude-sonnet-5-v1:0", 0.97, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			input := anthropicTextGenerationInput{MaxTokens: 4096, TopP: tc.topP, Temperature: tc.temp}
+			require.NoError(t, applyAnthropicReasoning(&input,
+				&llms.ReasoningConfig{Tokens: 1024}, tc.model, 4096, nil))
+			assert.Zero(t, input.TopP)
+		})
+	}
+}
+
+func TestConverseThinkingSendsNoTopP(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		model string
+		topP  float64
+		temp  *float64
+	}{
+		{"above Anthropic's floor", "anthropic.claude-sonnet-4-5-v1:0", 0.97, nil},
+		{"with a caller's temperature", "anthropic.claude-sonnet-4-5-v1:0", 0.97, ptr(0.3)},
+		{"below Anthropic's floor", "anthropic.claude-sonnet-4-5-v1:0", 0.5, nil},
+		{"where both params may travel together", "anthropic.claude-sonnet-4-20250514-v1:0", 0.5, nil},
+		{"a model without sampling", "anthropic.claude-sonnet-5-v1:0", 0.97, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			client := NewConverseClient(&MockBedrockRuntimeClient{})
-			built, err := client.buildConverseInput(&ConverseInput{
+			built, _, err := client.buildConverseInput(&ConverseInput{
 				ModelID:         tc.model,
 				Messages:        []Message{{Role: llms.ChatMessageTypeHuman, Content: "hi", Type: "text"}},
 				MaxTokens:       ptr(4096),
@@ -65,12 +60,29 @@ func TestConverseThinkingKeepsTopPAboveTheFloor(t *testing.T) {
 				ReasoningConfig: &llms.ReasoningConfig{Tokens: 1024},
 			})
 			require.NoError(t, err)
-			if tc.want == nil {
-				assert.Nil(t, built.InferenceConfig.TopP)
-				return
-			}
-			require.NotNil(t, built.InferenceConfig.TopP)
-			assert.InDelta(t, *tc.want, *built.InferenceConfig.TopP, 1e-6)
+			assert.Nil(t, built.InferenceConfig.TopP)
 		})
+	}
+}
+
+func TestLegacyClaudeSendsNoToolChoiceWithoutTools(t *testing.T) {
+	t.Parallel()
+
+	named := map[string]any{"type": "function", "function": map[string]any{"name": "echo"}}
+	for _, choice := range []any{"none", "auto", "required", named} {
+		assert.Nil(t, anthropicToolChoiceOnWire(choice, false), "%v with no tools", choice)
+		assert.NotNil(t, anthropicToolChoiceOnWire(choice, true), "%v with tools", choice)
+	}
+}
+
+func TestLegacyClaudeKeepsOneCallPerTurn(t *testing.T) {
+	t.Parallel()
+
+	for _, choice := range []any{
+		map[string]any{"type": "auto", "disable_parallel_tool_use": true},
+		json.RawMessage(`{"type":"auto","disable_parallel_tool_use":true}`),
+	} {
+		got := anthropicToolChoiceOnWire(choice, true)
+		assert.Equal(t, map[string]any{"type": "auto", "disable_parallel_tool_use": true}, got, "%v", choice)
 	}
 }

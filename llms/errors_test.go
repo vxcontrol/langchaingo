@@ -132,6 +132,12 @@ func TestErrorHelpers(t *testing.T) {
 			check: llms.IsContentFilterError,
 			want:  true,
 		},
+		{
+			name:  "IsContentFilterError model refusal",
+			err:   fmt.Errorf("provider error: %w", &llms.ErrModelRefusal{Provider: "anthropic", Category: "cyber"}),
+			check: llms.IsContentFilterError,
+			want:  true,
+		},
 	}
 
 	for _, tt := range tests {

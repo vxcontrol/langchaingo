@@ -22,7 +22,7 @@ func main() {
 			llms.TextParts(llms.ChatMessageTypeHuman, "What is the weather like in Boston?"),
 		},
 		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
-			fmt.Println(chunk.String())
+			fmt.Print(chunk.Content)
 			return nil
 		}),
 		llms.WithTools(tools))
@@ -30,9 +30,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	choice1 := resp.Choices[0]
-	if choice1.FuncCall != nil {
-		fmt.Printf("Function call: %v\n", choice1.FuncCall)
+	for _, call := range resp.Choices[0].ToolCalls {
+		fmt.Printf("Function call: %v\n", call.FunctionCall)
 	}
 }
 

@@ -51,12 +51,15 @@ func TestOptionsWithNoFieldOnThisDoorAreReported(t *testing.T) {
 		llms.WithN(2), llms.WithCandidateCount(3),
 		llms.WithToolChoice(llms.ToolChoice{
 			Type: "function", Function: &llms.FunctionReference{Name: "get_weather"},
-		}))
+		}),
+		llms.WithFunctions([]llms.FunctionDefinition{{Name: "now"}}))
 
 	got := ollamaWarningsByOption(resp.Warnings)
+	require.NotContains(t, got, "WithMinP", "min_p reaches the wire")
 	for option, asked := range map[string]string{
-		"WithMinP": "0.05", "WithLogProbs": "true", "WithTopLogProbs": "2",
+		"WithLogProbs": "true", "WithTopLogProbs": "2",
 		"WithN": "2", "WithCandidateCount": "3", "WithToolChoice": "get_weather",
+		"WithFunctions": "1 functions",
 	} {
 		w, ok := got[option]
 		require.True(t, ok, "no %s warning in %v", option, resp.Warnings)
@@ -106,11 +109,38 @@ func TestAToolChoiceOfAutoIsNotALoss(t *testing.T) {
 func TestADroppedToolChoiceIsNamedNotNumbered(t *testing.T) {
 	t.Parallel()
 
-	resp := generateForWarnings(t, llms.WithToolChoice("none"))
+	resp := generateForWarnings(t, llms.WithToolChoice("none"), llms.WithTools([]llms.Tool{{
+		Type: "function", Function: &llms.FunctionDefinition{Name: "lookup", Parameters: map[string]any{"type": "object"}},
+	}}))
 
 	w, ok := ollamaWarningsByOption(resp.Warnings)["WithToolChoice"]
 	require.True(t, ok, "no tool-choice warning in %v", resp.Warnings)
 	require.Equal(t, "none", w.Asked)
+	require.Equal(t, "the door builds no field for it", w.Reason)
+}
+
+func TestAToolChoiceWithoutToolsIsReportedAsOnEveryDoor(t *testing.T) {
+	t.Parallel()
+
+	named := llms.ToolChoice{Type: "function", Function: &llms.FunctionReference{Name: "lookup"}}
+	for _, tc := range []struct {
+		choice any
+		asked  string
+	}{
+		{"required", "any"},
+		{named, "lookup"},
+	} {
+		resp := generateForWarnings(t, llms.WithToolChoice(tc.choice))
+		require.Equal(t, []llms.Warning{{
+			Kind: llms.WarningDrop, Option: "WithToolChoice", Model: "glm-5",
+			Asked: tc.asked, Reason: "the request carries no tools to choose from",
+		}}, resp.Warnings, "%v", tc.choice)
+	}
+
+	for _, choice := range []any{"auto", "none"} {
+		resp := generateForWarnings(t, llms.WithToolChoice(choice))
+		require.Empty(t, resp.Warnings, "%v: nothing to choose from changes nothing", choice)
+	}
 }
 
 func TestAZeroTopKIsNotALoss(t *testing.T) {
@@ -148,7 +178,7 @@ func TestTheOllamaDoorReportsEachOptionOnce(t *testing.T) {
 	t.Parallel()
 
 	resp := generateForWarnings(t,
-		llms.WithMinP(0.05), llms.WithN(2), llms.WithCandidateCount(3),
+		llms.WithN(2), llms.WithCandidateCount(3),
 		llms.WithLogProbs(true), llms.WithTopLogProbs(5),
 		llms.WithMinLength(10), llms.WithMaxLength(20),
 		llms.WithVerbosity("low"), llms.WithResponseMIMEType("application/json"))
@@ -157,10 +187,10 @@ func TestTheOllamaDoorReportsEachOptionOnce(t *testing.T) {
 	for _, w := range resp.Warnings {
 		seen[w.Option]++
 	}
-	for option, count := range seen {
-		require.Equal(t, 1, count, "%s reported %d times: %v", option, count, resp.Warnings)
-	}
-	require.Contains(t, seen, "WithMinP", "the door sends only the client's min-p")
+	require.Equal(t, map[string]int{
+		"WithN": 1, "WithCandidateCount": 1, "WithLogProbs": 1, "WithTopLogProbs": 1,
+		"WithMinLength": 1, "WithMaxLength": 1, "WithVerbosity": 1, "WithResponseMIMEType": 1,
+	}, seen, "%v", resp.Warnings)
 }
 
 func TestTheCloudReportsTheFormatItCannotSend(t *testing.T) {
@@ -205,4 +235,37 @@ func TestTheCloudReportsTheFormatItCannotSend(t *testing.T) {
 			t.Errorf("%s: want one %s of %s asked %q sent %q, got %v", tc.name, tc.kind, tc.option, tc.asked, tc.sent, got)
 		}
 	}
+}
+
+func TestABudgetWithoutAnEffortIsReportedAsTheLevelItBecame(t *testing.T) {
+	t.Parallel()
+
+	for model, level := range map[string]string{"glm-5": "low", "gpt-oss:20b": "low"} {
+		resp := generateForWarningsOn(t, model, llms.WithMaxTokens(4096), llms.WithReasoning(llms.ReasoningNone, 800))
+
+		w, ok := ollamaWarningsByOption(resp.Warnings)["WithReasoning"]
+		require.True(t, ok, model)
+		require.Equal(t, llms.WarningSubstitute, w.Kind, "%s: a level went out, so nothing was dropped", model)
+		require.Equal(t, "800", w.Asked, model)
+		require.Equal(t, level, w.Sent, model)
+	}
+}
+
+func TestABudgetWithoutAnEffortReachesTheWireAsItsLevel(t *testing.T) {
+	t.Parallel()
+
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write([]byte(`{"model":"glm-5","message":{"role":"assistant","content":"hi"},"done":true,"done_reason":"stop"}` + "\n"))
+	}))
+	t.Cleanup(srv.Close)
+
+	llm, err := New(WithServerURL(srv.URL), WithModel("glm-5"))
+	require.NoError(t, err)
+	_, err = llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hi")},
+		llms.WithMaxTokens(4096), llms.WithReasoning(llms.ReasoningNone, 800))
+	require.NoError(t, err)
+	require.Equal(t, "low", body["think"], "800 of 4096 tokens is the low level")
 }

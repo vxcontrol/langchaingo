@@ -90,8 +90,8 @@ type Error struct {
     Cause    error                    // Underlying error, if any
 }
 
-// Check for specific error types
-if errors.Is(err, llms.ErrRateLimit) {
+// MapError of the provider's package gives its error one of these codes
+if errors.Is(openai.MapError(err), llms.ErrRateLimit) {
     // Handle rate limiting
 }
 ```
@@ -151,9 +151,9 @@ The models layer provides abstractions for different types of language models:
 ```
 
 Each model type implements specific interfaces:
-- `Model`: Unified interface for all language models
-- `EmbeddingModel`: Specialized for generating embeddings
-- `ChatModel`: Optimized for conversational interactions
+- `llms.Model`: Unified interface for all language models, chat models included
+- `embeddings.EmbedderClient`: What a provider implements to generate embeddings
+- `embeddings.Embedder`: Embeds documents and queries for vector stores; `embeddings.NewEmbedder` makes one from an `EmbedderClient`
 
 ### 2. Prompt management
 
@@ -179,10 +179,10 @@ Memory provides stateful conversation management:
 ┌─────────────────────────────────────────────────────────┐
 │                  Memory Subsystem                       │
 ├─────────────────┬─────────────────┬─────────────────────┤
-│  Buffer Memory  │ Window Memory   │  Summary Memory     │
+│  Buffer Memory  │ Window Memory   │  Token Buffer       │
 ├─────────────────┼─────────────────┼─────────────────────┤
-│ • Simple buffer │ • Sliding window│ • Auto-summarization│
-│ • Full history  │ • Fixed size    │ • Token management  │
+│ • Simple buffer │ • Sliding window│ • Token limit       │
+│ • Full history  │ • Fixed size    │ • Drops the oldest  │
 │ • Fast access   │ • Recent focus  │ • Long conversations│
 └─────────────────┴─────────────────┴─────────────────────┘
 ```
@@ -392,6 +392,8 @@ type CachingLLM struct {
 3. **Application Level**: Handle business logic errors
 
 ### Retry logic
+The library does not repeat a `GenerateContent` call the provider refused. Wrap the call in a retry of your own:
+
 ```go
 func retryableCall(ctx context.Context, fn func() error) error {
     backoff := time.Second

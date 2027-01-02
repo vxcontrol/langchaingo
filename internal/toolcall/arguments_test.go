@@ -1,6 +1,7 @@
 package toolcall_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/vxcontrol/langchaingo/internal/toolcall"
@@ -44,4 +45,55 @@ func TestDecodeKeepsFractionsAndStrings(t *testing.T) {
 	assert.Equal(t, "x", args["name"])
 	assert.Equal(t, true, args["flag"])
 	assert.Equal(t, []any{int64(1), int64(2)}, args["list"])
+}
+
+func TestNullArgumentsDecodeAsNoArguments(t *testing.T) {
+	t.Parallel()
+
+	fields, err := toolcall.DecodeFields(`null`)
+	require.NoError(t, err)
+	assert.Empty(t, fields)
+
+	args, err := toolcall.Decode(` null `)
+	require.NoError(t, err)
+	assert.Empty(t, args)
+}
+
+func TestDataAfterTheArgumentsObjectIsRefused(t *testing.T) {
+	t.Parallel()
+
+	_, err := toolcall.DecodeFields(`{"city":"Paris"}{"city":"London"}`)
+	require.ErrorIs(t, err, toolcall.ErrNotAnObject, "a second object is another call's arguments, not something to drop")
+}
+
+func TestBlankArgumentsDecodeAsNoArguments(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"", "  ", "\n"} {
+		fields, err := toolcall.DecodeFields(raw)
+		require.NoError(t, err, "%q", raw)
+		assert.Empty(t, fields, "%q", raw)
+	}
+}
+
+func TestNormalizeGivesACallWithoutArgumentsAnEmptyObject(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"", "  ", "null", " null "} {
+		assert.Equal(t, "{}", toolcall.Normalize(raw), "%q", raw)
+	}
+	for _, raw := range []string{`{"city":"Paris"}`, `{}`, `[1,2]`} {
+		assert.Equal(t, raw, toolcall.Normalize(raw), "%q", raw)
+	}
+}
+
+func TestASchemaThatNamesNothingIsNoParameters(t *testing.T) {
+	t.Parallel()
+
+	var none map[string]any
+	for _, parameters := range []any{nil, none, map[string]any{}, json.RawMessage(" {} "), json.RawMessage("null")} {
+		assert.Equal(t, map[string]any{"type": "object", "properties": map[string]any{}}, toolcall.Schema(parameters), "%#v", parameters)
+	}
+	asked := map[string]any{"type": "object"}
+	assert.Equal(t, asked, toolcall.Schema(asked))
 }

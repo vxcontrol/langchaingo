@@ -4,7 +4,7 @@ Welcome to this cheerful example of using OpenAI's function calling capabilities
 
 ## What does this example do?
 
-This example demonstrates how to use OpenAI's GPT-3.5-turbo model to generate responses and make function calls based on user input. It's like having a smart assistant that can not only answer questions but also fetch real-time information for you! 🤖💬
+This example demonstrates how to use OpenAI's GPT-4o model to generate responses and make function calls based on user input. It's like having a smart assistant that can not only answer questions but also fetch real-time information for you! 🤖💬
 
 Here's a breakdown of what happens in this exciting journey:
 
@@ -17,7 +17,7 @@ Here's a breakdown of what happens in this exciting journey:
 
 ## Key Features
 
-- 🌟 Uses OpenAI's GPT-3.5-turbo model
+- 🌟 Uses OpenAI's GPT-4o model
 - 🛠️ Demonstrates function calling capabilities
 - 🌤️ Simulates weather data retrieval
 - 🔄 Shows how to manage conversation context and message history

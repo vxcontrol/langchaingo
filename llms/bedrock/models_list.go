@@ -36,7 +36,7 @@ const (
 
 	// Claude Fable 5 is Anthropic's most capable widely released model, built for the most demanding
 	// reasoning and long-horizon agentic work. Thinking is always on (adaptive); the raw chain of thought
-	// is never returned. On Bedrock it requires opting into the provider data-share retention mode, and
+	// is never returned. On Bedrock the account must set its data retention mode to aws_review, and
 	// temperature must be 1.0 or unset.
 	//
 	// Max tokens: 1M
@@ -131,7 +131,7 @@ const (
 	// the supported context length to an industry leading 10 million tokens, opening up possibilities for
 	// multi-document summarization, parsing extensive user activity, and reasoning over vast codebases.
 	//
-	// Max tokens: 3.5M
+	// Max tokens: 10M
 	// Languages: English, French, German, Hindi, Italian, Portuguese, Spanish, Thai, Arabic, Indonesian, Tagalog, Vietnamese.
 	ModelMetaLlama4ScoutInstructV1 = "us.meta.llama4-scout-17b-instruct-v1:0"
 
@@ -234,7 +234,7 @@ const (
 	// reasoning, coding, and research use cases. Its balance of capability, cost efficiency, and operational
 	// simplicity has made it one of the most practical and widely deployable models in the Qwen3 family.
 	//
-	// Max tokens: 16384
+	// Max tokens: 32k
 	// Languages: English, Chinese.
 	ModelQwen332BV1 = "qwen.qwen3-32b-v1:0"
 
@@ -362,7 +362,7 @@ const (
 	// performance at competitive cost. Suited for general-purpose chat/coding, tool-using agents,
 	// multilingual assistants, and high-throughput inference.
 	//
-	// Max tokens: 400k
+	// Max tokens: 1M
 	// Languages: English, Chinese.
 	ModelMiniMaxM2 = "minimax.minimax-m2"
 

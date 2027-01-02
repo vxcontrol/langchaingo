@@ -62,6 +62,10 @@ func MapError(err error) error {
 	if err == nil {
 		return nil
 	}
+	mapper := llms.NewErrorMapper("mistral")
+	if mapped := mapper.MapTyped(err); mapped != nil {
+		return mapped
+	}
 
 	errStr := strings.ToLower(err.Error())
 
@@ -75,6 +79,5 @@ func MapError(err error) error {
 	}
 
 	// Use the generic error mapper for unrecognized errors
-	mapper := llms.NewErrorMapper("mistral")
 	return mapper.Map(err)
 }

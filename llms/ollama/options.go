@@ -1,12 +1,15 @@
 package ollama
 
 import (
-	"log"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/ollama/ollama/api"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 type options struct {
@@ -21,8 +24,16 @@ type options struct {
 	format                        string
 	cloudStructuredOutputFallback bool
 	keepAlive                     *time.Duration
+	truncate                      *bool
 	pullModel                     bool
 	pullTimeout                   time.Duration
+	err                           error
+}
+
+func (o *options) fail(err error) {
+	if o.err == nil {
+		o.err = err
+	}
 }
 
 type Option func(*options)
@@ -72,13 +83,29 @@ func WithCloudStructuredOutputFallback() Option {
 //	If set to a negative duration (e.g. -1), the model will stay loaded indefinitely
 //	If set to 0, the model will be unloaded immediately once finished
 //	If not set, the model will stay loaded for 5 minutes by default
+//
+// A bare number counts seconds. New returns an error for any other text that is not a duration.
 func WithKeepAlive(keepAlive string) Option {
 	return func(opts *options) {
-		ka, err := time.ParseDuration(keepAlive)
+		text := keepAlive
+		if seconds, err := strconv.Atoi(text); err == nil {
+			text = strconv.Itoa(seconds) + "s"
+		}
+		ka, err := time.ParseDuration(text)
 		if err != nil {
-			log.Fatal(err)
+			opts.fail(fmt.Errorf("ollama: keep alive: %w", err))
+			return
 		}
 		opts.keepAlive = &ka
+	}
+}
+
+// WithTruncate says whether the server may cut a prompt over the window of the model and
+// answer what is left of it, which it does without a word by default. With false it refuses
+// the prompt. A model of Ollama Cloud keeps the default.
+func WithTruncate(truncate bool) Option {
+	return func(opts *options) {
+		opts.truncate = &truncate
 	}
 }
 
@@ -105,14 +132,15 @@ func WithCustomTemplate(template string) Option {
 // WithServerURL sets the base URL of the Ollama server instance to connect to.
 // Use this to connect to a remote Ollama server or when running Ollama on a non-default port.
 // The URL should include the protocol and port (e.g., "http://localhost:11434", "https://my-ollama-server.com").
-// Defaults to "http://localhost:11434" if not specified.
+// Defaults to "http://localhost:11434" if not specified. New returns an error for a URL it cannot read.
 func WithServerURL(rawURL string) Option {
 	return func(opts *options) {
-		var err error
-		opts.ollamaServerURL, err = url.Parse(rawURL)
+		serverURL, err := url.Parse(rawURL)
 		if err != nil {
-			log.Fatal(err)
+			opts.fail(fmt.Errorf("ollama: server URL: %w", vendorerr.Unsent(err)))
+			return
 		}
+		opts.ollamaServerURL = serverURL
 	}
 }
 
@@ -209,8 +237,9 @@ func WithSeed(seed int) Option {
 }
 
 // WithNumPredict sets the maximum number of tokens to predict when generating text.
-// This parameter controls the maximum length of the response. Use -1 for infinite generation,
-// -2 to fill context, or a positive number to limit tokens (default: -1).
+// This parameter controls the maximum length of the response. Use -1 for infinite generation
+// or a positive number to limit tokens. llms.WithMaxTokens on a call overrides it; with
+// neither set, the door sends llms.DefaultMaxTokens.
 func WithNumPredict(num int) Option {
 	return func(opts *options) {
 		opts.ollamaOptions.NumPredict = num

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	"github.com/vxcontrol/langchaingo/llms"
@@ -55,5 +56,5 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(completion.Choices[0].Content)
+	fmt.Println(completion.Choices[0].Content)
 }

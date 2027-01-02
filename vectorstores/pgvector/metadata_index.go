@@ -12,12 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// metadataKeyPattern gates every metadata key that reaches the statement text.
-// A key that travels as a bind parameter makes `cmetadata ->> $n` a different
-// expression from the `cmetadata ->> 'key'` an index was built over, so the
-// index becomes unreachable as soon as the planner chooses a generic plan.
-// Inlining the key is what keeps the index in play, and nothing this pattern
-// admits needs quoting.
+// metadataKeyPattern gates the keys a MetadataIndex declares: they become part
+// of the index name as well as its expression.
 var metadataKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
 
 // maxIdentifierLen is PostgreSQL's NAMEDATALEN-1: a longer name is silently
@@ -39,9 +35,10 @@ type MetadataIndex struct {
 	// first. At least one is required.
 	Keys []string
 
-	// Exclude restricts the index to rows whose key does NOT hold the given
-	// value. It earns its place when the interesting rows are a small minority
-	// of the table: the index then spans that minority rather than every row.
+	// Exclude restricts the index to rows whose key holds a value other than the
+	// given one; a row without the key stays out of the index as well. It earns
+	// its place when the interesting rows are a small minority of the table: the
+	// index then spans that minority rather than every row.
 	Exclude map[string]string
 }
 
@@ -65,20 +62,36 @@ func (m MetadataIndex) validate() error {
 	return nil
 }
 
-func (m MetadataIndex) indexName(table string) string {
+func (m MetadataIndex) indexName(relation string) string {
 	if m.Name != "" {
-		return m.Name
+		return foldIdentifier(m.Name)
 	}
 
 	parts := make([]string, 0, len(m.Keys)+3)
-	parts = append(parts, strings.ReplaceAll(table, ".", "_"), "meta")
-	parts = append(parts, m.Keys...)
+	parts = append(parts, relation, "meta")
+	for _, key := range m.Keys {
+		parts = append(parts, foldIdentifier(key))
+	}
 	if len(m.Exclude) > 0 {
 		parts = append(parts, "partial")
 	}
 	name := strings.Join(parts, "_")
 	prefix := strings.ToValidUTF8(name[:min(len(name), maxIdentifierLen-9)], "")
-	return fmt.Sprintf("%s_%08x", prefix, m.fingerprint(table))
+	return fmt.Sprintf("%s_%08x", prefix, m.fingerprint(relation))
+}
+
+func foldIdentifier(name string) string {
+	folded := []byte(name)
+	for i, c := range folded {
+		if 'A' <= c && c <= 'Z' {
+			folded[i] = c + 'a' - 'A'
+		}
+	}
+	return string(folded)
+}
+
+func indexIdentifier(name string) string {
+	return pgx.Identifier{name}.Sanitize()
 }
 
 func (m MetadataIndex) fingerprint(table string) uint32 {
@@ -94,7 +107,7 @@ func (m MetadataIndex) definition(table string) string {
 		_, _ = fmt.Fprintf(&b, " k%q", key)
 	}
 	for _, key := range m.excludedKeys() {
-		_, _ = fmt.Fprintf(&b, " x%q=%q", key, m.Exclude[key])
+		_, _ = fmt.Fprintf(&b, " x%q<>%q", key, m.Exclude[key])
 	}
 	return b.String()
 }
@@ -106,7 +119,7 @@ func (m MetadataIndex) excludedKeys() []string {
 // ddl renders the CREATE INDEX for this declaration. Index expressions and
 // predicates admit no bind parameters, so every part is rendered as literal
 // text; validate must pass first.
-func (m MetadataIndex) ddl(table string) (string, error) {
+func (m MetadataIndex) ddl(table, relation string) (string, error) {
 	if err := m.validate(); err != nil {
 		return "", err
 	}
@@ -117,7 +130,7 @@ func (m MetadataIndex) ddl(table string) (string, error) {
 	}
 
 	statement := fmt.Sprintf("CREATE INDEX IF NOT EXISTS %s ON %s (%s)",
-		m.indexName(table), table, strings.Join(columns, ", "))
+		indexIdentifier(m.indexName(relation)), table, strings.Join(columns, ", "))
 
 	if len(m.Exclude) == 0 {
 		return statement, nil
@@ -130,10 +143,7 @@ func (m MetadataIndex) ddl(table string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		// IS DISTINCT FROM rather than <>, so a row without the key is indexed
-		// instead of being dropped by a NULL comparison.
-		predicates = append(predicates,
-			fmt.Sprintf("(cmetadata ->> '%s') IS DISTINCT FROM %s", key, literal))
+		predicates = append(predicates, fmt.Sprintf("(cmetadata ->> '%s') <> %s", key, literal))
 	}
 
 	return statement + " WHERE " + strings.Join(predicates, " AND "), nil
@@ -151,13 +161,22 @@ func quoteLiteral(value string) (string, error) {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'", nil
 }
 
+func (s Store) indexExists(ctx context.Context, tx pgx.Tx, name string) (bool, error) {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+		WHERE i.indrelid = $1::regclass AND c.relname = $2)`, s.embeddingTableName, name).Scan(&exists); err != nil {
+		return false, fmt.Errorf("look up index %s: %w", name, err)
+	}
+	return exists, nil
+}
+
 // createMetadataIndexesIfNotExist brings the declared indexes into existence.
 //
 // It runs inside init's transaction, which already holds the embedding table's
 // advisory lock, so concurrent stores opening against one table serialise here
 // rather than racing. That also rules out CREATE INDEX CONCURRENTLY, which
 // cannot run inside a transaction: the first build takes a ShareLock and blocks
-// writers for its duration, and every start afterwards is a catalog lookup.
+// writers for its duration.
 func (s Store) createMetadataIndexesIfNotExist(ctx context.Context, tx pgx.Tx) error {
 	if len(s.metadataIndexes) == 0 {
 		return nil
@@ -168,29 +187,38 @@ func (s Store) createMetadataIndexesIfNotExist(ctx context.Context, tx pgx.Tx) e
 	}
 
 	definitions := make(map[string]string, len(s.metadataIndexes))
+	built := false
 	for _, index := range s.metadataIndexes {
-		statement, err := index.ddl(s.embeddingTableName)
+		statement, err := index.ddl(s.embeddingTableName, s.embeddingRelation)
 		if err != nil {
 			return err
 		}
-		name := index.indexName(s.embeddingTableName)
-		folded := strings.ToLower(name)
-		definition := index.definition(s.embeddingTableName)
-		if declared, ok := definitions[folded]; ok && declared != definition {
+		name := index.indexName(s.embeddingRelation)
+		definition := index.definition(s.embeddingRelation)
+		if declared, ok := definitions[name]; ok && declared != definition {
 			return fmt.Errorf("%w: two declarations share the index name %s", ErrInvalidMetadataIndex, name)
 		}
-		definitions[folded] = definition
+		definitions[name] = definition
+
+		exists, err := s.indexExists(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
 		if _, err := tx.Exec(ctx, statement); err != nil {
 			return fmt.Errorf("create metadata index %s: %w", name, err)
 		}
+		built = true
+	}
+	if !built {
+		return nil
 	}
 
 	// An expression index carries no statistics of its own until the table is
 	// analysed, and until then the planner costs it off the column's own
 	// distribution and can reject it outright.
-	if _, err := tx.Exec(ctx, "ANALYZE "+s.embeddingTableName); err != nil {
-		return err
-	}
-
-	return nil
+	_, err := tx.Exec(ctx, "ANALYZE "+s.embeddingTableName)
+	return err
 }

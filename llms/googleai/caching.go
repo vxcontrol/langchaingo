@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
 
 	"google.golang.org/genai"
@@ -73,14 +74,26 @@ func (ch *CachingHelper) CreateCachedContent(
 	ttl time.Duration,
 	displayName string,
 ) (*genai.CachedContent, error) {
+	messages = llms.WithoutCacheMarkers(messages)
+	if err := llms.CheckToolCalls(messages); err != nil {
+		return nil, err
+	}
 	// Convert langchain messages to genai content
 	contents := make([]*genai.Content, 0, len(messages))
 	var systemInstruction *genai.Content
 
-	for _, msg := range messages {
-		parts, err := convertParts(msg.Parts)
+	history := withReasoningFor(messages, modelName)
+	for i, msg := range history {
+		parts, err := convertParts(ctx, msg.Parts)
 		if err != nil {
-			return nil, err
+			return nil, vendorerr.Unsent(err)
+		}
+		if len(parts) == 0 {
+			continue
+		}
+		if last := len(contents) - 1; last >= 0 && isNextResult(history, i) && contents[last].Role == RoleUser {
+			contents[last].Parts = append(contents[last].Parts, parts...)
+			continue
 		}
 
 		content := &genai.Content{
@@ -91,7 +104,7 @@ func (ch *CachingHelper) CreateCachedContent(
 		switch msg.Role {
 		case llms.ChatMessageTypeSystem:
 			content.Role = RoleSystem
-			systemInstruction = content
+			systemInstruction = withSystemParts(systemInstruction, content)
 		case llms.ChatMessageTypeHuman:
 			content.Role = RoleUser
 			contents = append(contents, content)
@@ -112,25 +125,28 @@ func (ch *CachingHelper) CreateCachedContent(
 		SystemInstruction: systemInstruction,
 	}
 
-	return ch.client.Caches.Create(ctx, modelName, config)
+	cached, err := ch.client.Caches.Create(ctx, modelName, config)
+	return cached, vendorerr.Unsent(err)
 }
 
 // GetCachedContent retrieves existing cached content by name.
 func (ch *CachingHelper) GetCachedContent(ctx context.Context, name string) (*genai.CachedContent, error) {
-	return ch.client.Caches.Get(ctx, name, &genai.GetCachedContentConfig{})
+	cached, err := ch.client.Caches.Get(ctx, name, &genai.GetCachedContentConfig{})
+	return cached, vendorerr.Unsent(err)
 }
 
 // DeleteCachedContent removes cached content.
 func (ch *CachingHelper) DeleteCachedContent(ctx context.Context, name string) error {
 	_, err := ch.client.Caches.Delete(ctx, name, &genai.DeleteCachedContentConfig{})
-	return err
+	return vendorerr.Unsent(err)
 }
 
 // UpdateCachedContent updates the TTL or expiration time of cached content.
 func (ch *CachingHelper) UpdateCachedContent(ctx context.Context, name string, ttl time.Duration) (*genai.CachedContent, error) {
-	return ch.client.Caches.Update(ctx, name, &genai.UpdateCachedContentConfig{
+	cached, err := ch.client.Caches.Update(ctx, name, &genai.UpdateCachedContentConfig{
 		TTL: ttl,
 	})
+	return cached, vendorerr.Unsent(err)
 }
 
 // ListCachedContents lists all cached content with pagination support.
@@ -139,7 +155,8 @@ func (ch *CachingHelper) ListCachedContents(ctx context.Context, pageSize int32)
 	config := &genai.ListCachedContentsConfig{
 		PageSize: pageSize,
 	}
-	return ch.client.Caches.List(ctx, config)
+	page, err := ch.client.Caches.List(ctx, config)
+	return page, vendorerr.Unsent(err)
 }
 
 // AllCachedContents returns an iterator that yields all cached contents.

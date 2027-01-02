@@ -1,0 +1,590 @@
+httprr trace v1
+417 1283
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 215
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"test"}],"max_completion_tokens":1,"tools":[{"type":"function","function":{"name":"test_tool","description":"Test tool","parameters":{"type":"object"}}}]}HTTP/2.0 400 Bad Request
+Content-Length: 235
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 419
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999997
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_f4f65734a021435a9687fd6de79c938b
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u61
+X-Xss-Protection: 1; mode=block
+
+{
+  "error": {
+    "message": "Could not finish the message because max_tokens or model output limit was reached. Please try again with higher max_tokens.",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": null
+  }
+}330 1873
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 128
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"Reply with 'Hello' and nothing else"}],"max_completion_tokens":10}HTTP/2.0 200 OK
+Content-Length: 812
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 529
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999990
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_349fbbee62df43cbb13631056a0d8847
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u4
+X-Xss-Protection: 1; mode=block
+
+{
+  "id": "chatcmpl-F1mq7TxTNyt3jDs3D3N8cTeTO1mPW",
+  "object": "chat.completion",
+  "created": 1798871111,
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hello",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 15,
+    "completion_tokens": 1,
+    "total_tokens": 16,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_dfa01ec77f"
+}
+327 1871
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 125
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"Reply with 'OK' and nothing else"}],"max_completion_tokens":10}HTTP/2.0 200 OK
+Content-Length: 809
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 582
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999990
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_ae810d9dd22745c7ba369f1f2cc790de
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u62
+X-Xss-Protection: 1; mode=block
+
+{
+  "id": "chatcmpl-F1mq7nWNPGK57MNpJopz3kDdGzjgR",
+  "object": "chat.completion",
+  "created": 1798871111,
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "OK",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 15,
+    "completion_tokens": 1,
+    "total_tokens": 16,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_ad5a50f024"
+}
+366 4552
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 164
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"Count from 1 to 3"}],"max_completion_tokens":50,"stream":true,"stream_options":{"include_usage":true}}HTTP/2.0 200 OK
+Content-Length: 3496
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: text/event-stream; charset=utf-8
+Date: Sat, 02 Jan 2027 06:25:13 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 230
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999992
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_68023ace81c842cfb1c909cafa678818
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u17
+X-Xss-Protection: 1; mode=block
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"role":"assistant","content":"","refusal":null},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"ELQqfUm6"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":"1"},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"X0Pl4qNaL"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":","},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"PxeMVsF6U"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":" "},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"sojrr51hc"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":"2"},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"nMZPlJ7zE"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":","},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"0EUUfvQX2"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":" "},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"EppZdPpjz"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{"content":"3"},"logprobs":null,"finish_reason":null}],"usage":null,"obfuscation":"yO7wLPdBU"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"stop"}],"usage":null,"obfuscation":"kedb"}
+
+data: {"id":"chatcmpl-F1mq98qaRXejoYS3E6OIwxTxYQFju","object":"chat.completion.chunk","created":1798871113,"model":"gpt-4.1-mini-2025-04-14","service_tier":"default","system_fingerprint":"fp_7675f7167b","choices":[],"usage":{"prompt_tokens":14,"completion_tokens":7,"total_tokens":21,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":0,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0}},"obfuscation":"ujzGVDqqtR"}
+
+data: [DONE]
+
+305 1883
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 103
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"Count to 5"}],"max_completion_tokens":50}HTTP/2.0 200 OK
+Content-Length: 821
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:14 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 556
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999995
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_42ca751f551e4e329daa295b36d67d9e
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u16
+X-Xss-Protection: 1; mode=block
+
+{
+  "id": "chatcmpl-F1mq9kCjXvPFqCH8VMHHeD1uzjtqs",
+  "object": "chat.completion",
+  "created": 1798871113,
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "1, 2, 3, 4, 5",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 11,
+    "completion_tokens": 13,
+    "total_tokens": 24,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_f115bb4b54"
+}
+1535 1872
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 1332
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"system","content":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. "},{"role":"user","content":"Say 'OK'"}],"max_completion_tokens":10}HTTP/2.0 200 OK
+Content-Length: 811
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:14 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 592
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999695
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_20f491687fd04924810d59ec4f92e98a
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u5
+X-Xss-Protection: 1; mode=block
+
+{
+  "id": "chatcmpl-F1mq9maXxZUZ2h1lbZqWYv3o5HckE",
+  "object": "chat.completion",
+  "created": 1798871113,
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "OK",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 266,
+    "completion_tokens": 1,
+    "total_tokens": 267,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_be94f5e8c6"
+}
+579 2164
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 377
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"user","content":"What's the weather in San Francisco?"}],"max_completion_tokens":100,"tools":[{"type":"function","function":{"name":"get_weather","description":"Get the weather for a location","parameters":{"properties":{"location":{"description":"The city and country","type":"string"}},"required":["location"],"type":"object"}}}]}HTTP/2.0 200 OK
+Content-Length: 1102
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:14 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 634
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999990
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_759073553af34525ac5263fec5661ed3
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u5
+X-Xss-Protection: 1; mode=block
+
+{
+  "id": "chatcmpl-F1mq99FB7XJF7SmU2JeBRzsrwMPau",
+  "object": "chat.completion",
+  "created": 1798871113,
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_h5IeC7E0jnVCa2EirsAnXmMH",
+            "type": "function",
+            "function": {
+              "name": "get_weather",
+              "arguments": "{\"location\":\"San Francisco, USA\"}"
+            }
+          }
+        ],
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 57,
+    "completion_tokens": 17,
+    "total_tokens": 74,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_a2a09e9141"
+}
+1535 1873
+POST https://api.openai.com/v1/chat/completions HTTP/1.1
+Host: api.openai.com
+User-Agent: langchaingo-httprr
+Content-Length: 1332
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"model":"gpt-4.1-mini","messages":[{"role":"system","content":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. "},{"role":"user","content":"Say 'OK'"}],"max_completion_tokens":10}HTTP/2.0 200 OK
+Content-Length: 811
+Access-Control-Expose-Headers: X-Request-ID, CF-Ray, CF-Ray
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:25:16 GMT
+Openai-Organization: lcgo-tst
+Openai-Processing-Ms: 814
+Openai-Project: proj_lcgo-tst
+Openai-Version: 2020-10-01
+Server: nginx
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Openai-Proxy-Wasm: v0.1
+X-Ratelimit-Limit-Requests: 30000
+X-Ratelimit-Limit-Tokens: 150000000
+X-Ratelimit-Remaining-Requests: 29999
+X-Ratelimit-Remaining-Tokens: 149999695
+X-Ratelimit-Reset-Requests: 2ms
+X-Ratelimit-Reset-Tokens: 0s
+X-Request-Id: req_a593d926714142558d3842407c998381
+X-Sd-Band: 0
+X-Sd-Route-Type: 1
+X-Sd-Routed-To: u18
+X-Xss-Protection: 1; mode=block
+
+{
+  "id": "chatcmpl-F1mqBKr0KdJK9SJ7R0hRfM6ucRbZD",
+  "object": "chat.completion",
+  "created": 1798871115,
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "OK",
+        "refusal": null,
+        "annotations": []
+      },
+      "logprobs": null,
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 266,
+    "completion_tokens": 1,
+    "total_tokens": 267,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "service_tier": "default",
+  "system_fingerprint": "fp_be94f5e8c6"
+}

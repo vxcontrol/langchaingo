@@ -59,7 +59,7 @@ llm, err := anthropic.New(anthropic.WithToken("your-api-key"))
 
 ```go
 llm, err := anthropic.New(
-    anthropic.WithModel("claude-sonnet-4-5-20250929"),
+    anthropic.WithModel("claude-sonnet-5-5"),
     anthropic.WithToken("your-api-key"),
 )
 ```
@@ -89,7 +89,7 @@ llm, err := googleai.New(
 ```go
 llm, err := googleai.New(
     context.Background(),
-    googleai.WithDefaultModel("gemini-2.5-flash"),
+    googleai.WithDefaultModel("gemini-3.8-flash"),
     googleai.WithAPIKey("your-api-key"),
 )
 ```
@@ -169,6 +169,19 @@ llm, err := huggingface.New(
 )
 ```
 
+## Base URLs
+
+A gateway or a server of your own takes the place of the vendor's address. The packages differ in what the address holds:
+
+| Package | Option | Form |
+|---------|--------|------|
+| `openai` | `openai.WithBaseURL` | with the version: `https://gateway.example.com/v1` |
+| `anthropic` | `anthropic.WithBaseURL` | with the version, unlike `ANTHROPIC_BASE_URL` of Anthropic's own SDKs: `https://gateway.example.com/v1` |
+| `googleai` | `googleai.WithEndpoint` | without the version: `https://gateway.example.com` |
+| `ollama` | `ollama.WithServerURL` | the server itself: `http://localhost:11434` |
+
+An address of the wrong form answers with a 404.
+
 ## Environment variables
 
 Set up your environment with the appropriate API keys:
@@ -229,10 +242,7 @@ messages := []llms.MessageContent{
 
 ### Reasoning (thinking)
 
-Reasoning-capable models (OpenAI o-series/GPT-5, Anthropic Claude extended thinking,
-Gemini 2.5/3.x, and others) are controlled with provider-neutral options. The adapter
-resolves the correct wire form for the target model, so a request is never sent in a
-shape the model rejects:
+Reasoning-capable models (OpenAI o-series/GPT-5, Anthropic Claude extended thinking, Gemini 2.5/3.x, and others) are controlled with provider-neutral options. The adapter resolves the wire form the vendor documents for the target model:
 
 ```go
 // Effort-based reasoning (token budget of 0 lets the model choose).
@@ -247,6 +257,59 @@ resp, err = llm.GenerateContent(ctx, messages,
 
 // Turn thinking off where the model allows disabling it.
 resp, err = llm.GenerateContent(ctx, messages, llms.WithReasoningDisabled())
+```
+
+A version the adapter does not list takes the rules of the newest listed release below it, and `resp.Warnings` names that release. Where the vendor's API reports what the version takes, that comes first. A call with an option that only the release refuses still goes out, so the vendor may refuse it.
+
+### What the model did not take
+
+An option the model does not take is dropped, clamped or replaced, and the call goes on. `resp.Warnings` lists each of them:
+
+```go
+resp, err := llm.GenerateContent(ctx, messages, llms.WithTemperature(0.2))
+if err != nil {
+    log.Fatal(llms.WarningsOf(err), err)
+}
+for _, warning := range resp.Warnings {
+    log.Println(warning) // drop: WithTemperature asked 0.2, WithTemperature sent nothing on …
+}
+```
+
+### A loop with tools
+
+`ContentChoice.Message()` is the model's turn as the history needs it, the thinking a vendor wants back included. The results follow, one message each:
+
+```go
+choice := resp.Choices[0]
+if choice.Truncated && len(choice.ToolCalls) > 0 {
+    log.Fatal("the answer was cut inside a call: ask again with a higher llms.WithMaxTokens")
+}
+messages = append(messages, choice.Message())
+for _, call := range choice.ToolCalls {
+    messages = append(messages, llms.MessageContent{
+        Role: llms.ChatMessageTypeTool,
+        Parts: []llms.ContentPart{llms.ToolCallResponse{
+            ToolCallID: call.ID,
+            Name:       call.FunctionCall.Name,
+            Content:    runTool(call.FunctionCall.Name, call.FunctionCall.Arguments),
+        }},
+    })
+}
+```
+
+DeepSeek, Kimi, GLM, Qwen, MiniMax and Mistral read their earlier thinking from the history only when the client is built with `openai.WithPreserveReasoningContent()`; without it the turns go back without their thinking, and DeepSeek refuses a tool loop another vendor's model began.
+
+An answer cut by the output limit ends inside its last tool call, and some vendors close the JSON of that call: `choice.Truncated` tells it, and such a turn is neither run nor kept in the history.
+
+### Saving a conversation and changing the vendor
+
+`[]llms.MessageContent` goes through `json.Marshal` and back whole, and any vendor continues it: each door sends its own thinking back and leaves out what only another vendor can read: signatures and encrypted blocks. The readable thinking of another model goes on where the target takes one back: through the ollama door, to a model other than Claude through the Bedrock Converse door, and through the openai door with `WithPreserveReasoningContent()`; `llms.WithoutReasoning` takes it out. Newer Claude models bind their thinking to the system prompt, the tools and every earlier message, and the reasoning of the Responses API is encrypted for the organization or the Azure resource that made it. When one of them changes, the call may fail with `*llms.ErrHistoryRejected`, and the history without its thinking goes through:
+
+```go
+var rejected *llms.ErrHistoryRejected
+if errors.As(err, &rejected) {
+    resp, err = llm.GenerateContent(ctx, llms.WithoutReasoning(messages), options...)
+}
 ```
 
 ### Structured output
@@ -280,7 +343,12 @@ response, err := llm.GenerateContent(
     ctx,
     messages,
     llms.WithStreamingFunc(func(ctx context.Context, chunk streaming.Chunk) error {
-        fmt.Print(chunk.String())
+        switch chunk.Type {
+        case streaming.ChunkTypeText:
+            fmt.Print(chunk.Content)
+        case streaming.ChunkTypeReasoning:
+            fmt.Print(chunk.Reasoning.Content)
+        }
         return nil
     }),
 )
@@ -288,23 +356,29 @@ response, err := llm.GenerateContent(
 
 ## Error handling
 
+`llms.ErrorCodeOf` reads what went wrong from the error a call returns, the same way for `openai`, `anthropic` and `googleai`:
+
 ```go
 response, err := llm.GenerateContent(ctx, messages)
-if err != nil {
-    // Check for specific error types
-    if errors.Is(err, llms.ErrRateLimit) {
-        // Handle rate limiting
-        time.Sleep(time.Second * 60)
-        // Retry...
-    } else if errors.Is(err, llms.ErrQuotaExceeded) {
-        // Handle quota exceeded
-        log.Fatal("API quota exceeded")
-    } else {
-        // Handle other errors
-        log.Printf("LLM error: %v", err)
+switch llms.ErrorCodeOf(err) {
+case llms.ErrCodeRateLimit:
+    var answer *llms.APIError
+    if errors.As(err, &answer) && answer.RetryAfter > 0 {
+        time.Sleep(answer.RetryAfter) // the pause the vendor asks for
     }
+    // Retry...
+case llms.ErrCodeQuotaExceeded:
+    log.Fatal("no money or quota left, a retry does not help: ", err)
+case llms.ErrCodeTokenLimit:
+    // Shorten the conversation...
+case llms.ErrCodeContentFilter:
+    // The model or its filter refused...
 }
 ```
+
+A stream that breaks off returns an error that wraps `llms.ErrIncompleteStream`, or `llms.ErrStreamFailed` when the vendor reported a failure inside it; the response beside the error holds what arrived. `llms.ErrToolCallUnparsed` is a tool call the vendor failed to read and left in the text, as MiniMax-M3 does now and then: ask again. An answer cut by the output limit is no error: see `ContentChoice.Truncated` or ask for one with `llms.WithFailOnTruncation()`.
+
+`MapError` of the provider's package (`openai`, `anthropic`, `bedrock`, `googleai`, `mistral`) also reads the texts of errors without a type and returns an error for `errors.Is(err, llms.ErrRateLimit)`.
 
 ## Best practices
 

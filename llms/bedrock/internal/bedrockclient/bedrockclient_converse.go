@@ -1,7 +1,7 @@
 package bedrockclient
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +10,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/vxcontrol/langchaingo/internal/answer"
 	"github.com/vxcontrol/langchaingo/internal/numutil"
+	"github.com/vxcontrol/langchaingo/internal/toolcall"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
@@ -19,6 +22,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime/document"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockruntime/types"
+	"github.com/aws/smithy-go"
 )
 
 // ConverseClient wraps the Bedrock Converse API client
@@ -35,31 +39,43 @@ type BedrockRuntimeClientInterface interface {
 // NewConverseClient creates a new Converse API client
 func NewConverseClient(client BedrockRuntimeClientInterface) *ConverseClient {
 	return &ConverseClient{
-		client: client,
+		client: converseReadOnlyBodies{client},
 	}
 }
 
 // CreateCompletionConverse creates a completion using the Converse API
 func (c *ConverseClient) CreateCompletionConverse(ctx context.Context, input *ConverseInput) (*llms.ContentResponse, error) {
-	converseInput, err := c.buildConverseInput(input)
+	warn := &llms.Warnings{}
+	warn.AddInherited(input.ModelID)
+	input.Warnings = warn
+	converseInput, origins, err := c.buildConverseInput(input)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build converse input: %w", err)
 	}
 
-	warn := &llms.Warnings{}
 	reportConverseInput(warn, input, converseInput)
 
+	streamed := input.StreamingFunc != nil
+	if streamed && converseInput.ToolConfig != nil && reasoning.BedrockTakesToolsOnlyUnstreamed(input.ModelID) {
+		streamed = false
+		warn.Add(llms.Warning{
+			Kind: llms.WarningSubstitute, Option: "WithStreamingFunc", Model: input.ModelID,
+			Asked: "a stream", Sent: "a whole answer",
+			Reason: "Amazon Bedrock takes tools for this model only without a stream",
+		})
+	}
 	var resp *llms.ContentResponse
-	if input.StreamingFunc != nil {
-		resp, err = c.handleStreamingResponse(ctx, converseInput, input.StreamingFunc)
-	} else {
-		resp, err = c.handleNonStreamingResponse(ctx, converseInput)
+	if streamed {
+		resp, err = c.handleStreamingResponse(ctx, converseInput, input.StreamingFunc, warn)
+	} else if resp, err = c.handleNonStreamingResponse(ctx, converseInput); err == nil {
+		err = callWithWholeAnswer(ctx, input.StreamingFunc, resp)
 	}
-	if resp != nil {
-		resp.Warnings = warn.List()
+	if resp == nil {
+		return nil, warn.Explain(vendorRefusal(err, origins))
 	}
+	resp.Warnings = warn.List()
 	if err != nil {
-		return resp, err
+		return resp, vendorRefusal(err, origins)
 	}
 	if err := validateConverseStructuredOutput(input, resp); err != nil {
 		return resp, err
@@ -81,7 +97,9 @@ type ConverseInput struct {
 	StreamingFunc    streaming.Callback
 	ReasoningConfig  *llms.ReasoningConfig
 	EnableCaching    bool
+	CacheLayout      llms.CacheLayout
 	StructuredOutput *llms.StructuredOutputConfig
+	Warnings         *llms.Warnings
 }
 
 type converseThinkingPayload struct {
@@ -109,8 +127,13 @@ type converseNovaReasoningConfig struct {
 	MaxReasoningEffort string `json:"maxReasoningEffort,omitempty" document:"maxReasoningEffort,omitempty"`
 }
 
+type converseNovaInferenceConfig struct {
+	TopK *int `json:"topK,omitempty" document:"topK,omitempty"`
+}
+
 type converseNovaFields struct {
 	ReasoningConfig *converseNovaReasoningConfig `json:"reasoningConfig,omitempty" document:"reasoningConfig,omitempty"`
+	InferenceConfig *converseNovaInferenceConfig `json:"inferenceConfig,omitempty" document:"inferenceConfig,omitempty"`
 }
 
 type converseGrokReasoning struct {
@@ -126,30 +149,51 @@ type converseGptOssFields struct {
 }
 
 // buildConverseInput converts our input to AWS Converse format
-func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockruntime.ConverseInput, error) {
-	// Convert messages
-	converseMessages, systemPrompts, err := c.convertMessages(input.Messages)
+func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockruntime.ConverseInput, []int, error) {
+	messages := input.Messages
+	switch {
+	case reasoning.BedrockRejectsReasoningReplay(input.ModelID):
+		messages = withoutReasoning(messages)
+	case reasoning.IsClaude(input.ModelID):
+		messages = withReasoning(messages, input.ModelID, reasoning.ForClaude)
+	default:
+		messages = withReasoning(messages, input.ModelID, reasoning.ForConverse)
+	}
+	converseMessages, origins, systemPrompts, err := c.convertMessages(messages)
 	if err != nil {
-		return nil, fmt.Errorf("failed to convert messages: %w", err)
+		return nil, nil, fmt.Errorf("failed to convert messages: %w", err)
+	}
+	last := len(converseMessages) - 1
+	if err := llms.CheckClaudePrefill(input.ModelID, last >= 0 && converseMessages[last].Role == types.ConversationRoleAssistant); err != nil {
+		return nil, nil, err
 	}
 
 	// Build inference configuration
 	inferenceConfig := &types.InferenceConfiguration{}
 	if input.MaxTokens != nil && *input.MaxTokens > 0 {
-		inferenceConfig.MaxTokens = aws.Int32(numutil.SaturateInt32(*input.MaxTokens))
+		maxTokens := *input.MaxTokens
+		if ceiling := answerCeiling(input.ModelID); ceiling != 0 && GetProvider(input.ModelID) == "nova" {
+			maxTokens = min(maxTokens, ceiling)
+		}
+		inferenceConfig.MaxTokens = aws.Int32(numutil.SaturateInt32(maxTokens))
 	}
 	if input.Temperature != nil {
-		inferenceConfig.Temperature = aws.Float32(float32(*input.Temperature))
+		temperature := unitRange(clampTemperature(input.ModelID, *input.Temperature))
+		inferenceConfig.Temperature = aws.Float32(float32(temperature))
 	}
 	if input.TopP != nil {
-		inferenceConfig.TopP = aws.Float32(float32(*input.TopP))
+		topP := unitRange(reasoning.NovaClampTopP(input.ModelID, *input.TopP))
+		inferenceConfig.TopP = aws.Float32(float32(topP))
 	}
-	if len(input.StopSequences) > 0 {
-		inferenceConfig.StopSequences = input.StopSequences
+	if stops := converseStopSequences(input.StopSequences); len(stops) > 0 {
+		inferenceConfig.StopSequences = stops
 	}
 
-	// Add cachePoint to messages if caching is enabled
-	if input.EnableCaching && len(converseMessages) > 0 {
+	switch {
+	case input.CacheLayout == llms.CacheLayoutGrowing:
+		input.Warnings.AddDroppedCacheMarkers(input.ModelID, dropCachePoints(&systemPrompts, converseMessages))
+		placeGrowingCachePoints(&systemPrompts, converseMessages, !reasoning.BedrockCachesFiveMinutesOnly(input.ModelID))
+	case input.EnableCaching && len(converseMessages) > 0:
 		c.addCachePointToMessages(converseMessages)
 	}
 
@@ -157,6 +201,9 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 		ModelId:         aws.String(input.ModelID),
 		Messages:        converseMessages,
 		InferenceConfig: inferenceConfig,
+	}
+	if reasoning.BedrockExplainsRefusals(input.ModelID) {
+		converseInput.AdditionalModelResponseFieldPaths = []string{"/stop_details"}
 	}
 
 	// Add system prompts if any
@@ -173,11 +220,14 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 		converseInput.System = systemPrompts
 	}
 
-	kind, _ := llms.ClassifyToolChoice(input.ToolChoice)
+	kind, toolName := llms.ClassifyToolChoice(input.ToolChoice)
+	if kind == llms.ToolChoiceNamed && len(input.Tools) > 0 && !converseTakesNamedToolChoice(input.ModelID) {
+		return nil, nil, &reasoning.ErrForcedToolChoiceUnsupported{Model: input.ModelID, Choice: toolName}
+	}
 	if len(input.Tools) > 0 && (kind != llms.ToolChoiceNone || carriesToolBlocks(converseMessages)) {
 		toolConfig, err := c.convertToolsToToolConfig(input.Tools, input.ToolChoice)
 		if err != nil {
-			return nil, fmt.Errorf("failed to convert tools: %w", err)
+			return nil, nil, fmt.Errorf("failed to convert tools: %w", err)
 		}
 		converseInput.ToolConfig = toolConfig
 	}
@@ -185,6 +235,7 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 	// Add additional model fields
 	additionalModelFields := converseAdditionalModelRequestFields{}
 	var familyFields any
+	novaClearsSampling := false
 	switch input.ReasoningConfig.ResolveMode() {
 	case llms.ReasoningOn:
 		maxTokens := 0 // Use 0 to let it use default maxTokens
@@ -192,9 +243,11 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 			maxTokens = *input.MaxTokens
 		}
 		setAdaptive := func() {
-			effort := reasoning.ClaudeClampEffort(input.ModelID, string(input.ReasoningConfig.GetEffort(maxTokens)), reasoning.ProviderBedrock)
 			additionalModelFields.Thinking = &converseThinkingPayload{Type: "adaptive", Display: "summarized"}
-			additionalModelFields.OutputConfig = &converseOutputConfig{Effort: effort}
+			if !input.ReasoningConfig.DelegatesDepth() {
+				effort := reasoning.ClaudeClampEffort(input.ModelID, string(input.ReasoningConfig.GetEffort(maxTokens)), reasoning.ProviderBedrock)
+				additionalModelFields.OutputConfig = &converseOutputConfig{Effort: effort}
+			}
 			// Adaptive models reject sampling params.
 			inferenceConfig.Temperature = nil
 			inferenceConfig.TopP = nil
@@ -213,21 +266,17 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 				additionalModelFields.OutputConfig = &converseOutputConfig{Effort: effort}
 			}
 			if isAnthropicModelID(input.ModelID) {
-				keepTopP := input.Temperature == nil && inferenceConfig.TopP != nil &&
-					reasoning.ClaudeKeepsTopPWhileThinking(input.ModelID, float64(*inferenceConfig.TopP))
 				inferenceConfig.Temperature = aws.Float32(1.0)
-				if keepTopP {
-					inferenceConfig.Temperature = nil
-				} else {
-					inferenceConfig.TopP = nil
-				}
+				inferenceConfig.TopP = nil
 			}
 			return nil
 		}
 		setNova := func() {
 			if input.ReasoningConfig.DelegatesDepth() {
 				familyFields = converseNovaFields{
-					ReasoningConfig: &converseNovaReasoningConfig{Type: "enabled"},
+					ReasoningConfig: &converseNovaReasoningConfig{
+						Type: "enabled", MaxReasoningEffort: reasoning.NovaDelegatedEffort,
+					},
 				}
 				return
 			}
@@ -239,6 +288,7 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 				inferenceConfig.MaxTokens = nil
 				inferenceConfig.Temperature = nil
 				inferenceConfig.TopP = nil
+				novaClearsSampling = true
 			}
 		}
 		setGrok := func() {
@@ -257,13 +307,25 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 				familyFields = converseGptOssFields{ReasoningEffort: effort}
 			}
 		}
+		setGLM := func() {
+			if input.ReasoningConfig.DelegatesDepth() {
+				return
+			}
+			effort := reasoning.BedrockGLMEffort(input.ModelID, string(input.ReasoningConfig.GetEffort(maxTokens)))
+			familyFields = converseGptOssFields{ReasoningEffort: effort}
+		}
 		switch reasoning.ResolveMechanism(input.ModelID, input.ReasoningConfig.Adaptive,
 			isAnthropicModelID(input.ModelID), c.supportsReasoning(input.ModelID)) {
 		case reasoning.MechanismAdaptive:
 			setAdaptive()
 		case reasoning.MechanismBudget:
 			if err := setBudget(); err != nil {
-				return nil, err
+				var noBudget *reasoning.ErrEffortHasNoBudget
+				if !errors.As(err, &noBudget) || input.Warnings.KeepRefusal(input.ModelID, "WithReasoning", noBudget.Effort,
+					reasoning.ClaudeClampEffort(input.ModelID, noBudget.Effort, reasoning.ProviderBedrock), err) {
+					return nil, nil, err
+				}
+				setAdaptive()
 			}
 		case reasoning.MechanismNovaReasoningConfig:
 			setNova()
@@ -271,6 +333,8 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 			setGrok()
 		case reasoning.MechanismGptOssEffort:
 			setGptOss()
+		case reasoning.MechanismGLMEffort:
+			setGLM()
 		}
 		if additionalModelFields.Thinking != nil {
 			if budget := additionalModelFields.Thinking.BudgetTokens; budget > 0 {
@@ -279,11 +343,20 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 			}
 		}
 	case llms.ReasoningOff:
-		switch reasoning.ResolveOff(input.ModelID, reasoning.ProviderBedrock) {
+		off := reasoning.ResolveOff(input.ModelID, reasoning.ProviderBedrock)
+		if off == reasoning.OffUnsupported {
+			off = reasoning.InheritedOffWire(input.ModelID, reasoning.ProviderBedrock)
+			if input.Warnings.KeepOffRefusal(input.ModelID, off) {
+				return nil, nil, &reasoning.ErrReasoningOffUnsupported{Model: input.ModelID}
+			}
+		}
+		switch off { //nolint:exhaustive // only the wires Bedrock has are handled; others are a no-op
 		case reasoning.OffDisableClaude:
 			additionalModelFields.Thinking = &converseThinkingPayload{Type: "disabled"}
-		case reasoning.OffUnsupported:
-			return nil, &reasoning.ErrReasoningOffUnsupported{Model: input.ModelID}
+		case reasoning.OffBetweenToolsClaude:
+			additionalModelFields.Thinking = &converseThinkingPayload{Type: "between_tools"}
+		case reasoning.OffEffortNone:
+			familyFields = converseGrokFields{Reasoning: &converseGrokReasoning{Effort: reasoning.OpenAIDisableEffort}}
 		}
 	}
 
@@ -300,7 +373,14 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 	if input.TopK != nil && isAnthropicModelID(input.ModelID) &&
 		additionalModelFields.Thinking == nil &&
 		!reasoning.ClaudeRejectsSampling(input.ModelID) {
-		additionalModelFields.TopK = input.TopK
+		topK := claudeTopK(*input.TopK)
+		additionalModelFields.TopK = &topK
+	}
+	if input.TopK != nil && GetProvider(input.ModelID) == "nova" && !novaClearsSampling {
+		topK := novaTopK(*input.TopK)
+		fields, _ := familyFields.(converseNovaFields)
+		fields.InferenceConfig = &converseNovaInferenceConfig{TopK: &topK}
+		familyFields = fields
 	}
 	switch {
 	case familyFields != nil:
@@ -312,27 +392,49 @@ func (c *ConverseClient) buildConverseInput(input *ConverseInput) (*bedrockrunti
 	// Native AWS structured output rides on the top-level OutputConfig.TextFormat,
 	// independent of the provider-specific reasoning fields above.
 	if err := applyConverseStructuredOutput(input, converseInput); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	fitConverseCacheTTLs(input.Warnings, input.ModelID, converseInput)
 
-	return converseInput, nil
+	return converseInput, origins, nil
 }
 
 // aiMessageAccumulator accumulates consecutive AI messages into a single assistant message
 type aiMessageAccumulator struct {
-	textBlocks    []string
-	thoughts      []reasoning.Block
-	toolUseBlocks []types.ContentBlock
-	cacheControl  *CacheControl
+	blocks       []types.ContentBlock
+	thoughts     []reasoning.Block
+	cacheControl *CacheControl
+
+	earlierTexts, earlierCalls int
+}
+
+func (a *aiMessageAccumulator) startMessage() {
+	a.earlierTexts, a.earlierCalls = 0, 0
+	for _, block := range a.blocks {
+		if _, ok := block.(*types.ContentBlockMemberToolUse); ok {
+			a.earlierCalls++
+		} else {
+			a.earlierTexts++
+		}
+	}
 }
 
 // addTextContent adds text content to the accumulator
 func (a *aiMessageAccumulator) addTextContent(content string, reasoningContent *reasoning.ContentReasoning) {
 	if content != "" {
-		a.textBlocks = append(a.textBlocks, content)
+		a.blocks = append(a.blocks, &types.ContentBlockMemberText{Value: content})
 	}
 
-	a.thoughts = append(a.thoughts, reasoningContent.Sequence()...)
+	for _, thought := range reasoningContent.Sequence() {
+		thought.AfterTexts += a.earlierTexts
+		thought.AfterToolCalls += a.earlierCalls
+		a.thoughts = append(a.thoughts, thought)
+	}
+}
+
+func converseCallID(id string) string {
+	const longest = 64
+	return toolcall.ShortenedID(toolcall.SpelledID(id), longest)
 }
 
 // addToolUse adds a tool use block to the accumulator
@@ -341,9 +443,9 @@ func (a *aiMessageAccumulator) addToolUse(toolCall *ToolCall) error {
 		return nil
 	}
 
-	a.toolUseBlocks = append(a.toolUseBlocks, &types.ContentBlockMemberToolUse{
+	a.blocks = append(a.blocks, &types.ContentBlockMemberToolUse{
 		Value: types.ToolUseBlock{
-			ToolUseId: aws.String(toolCall.ID),
+			ToolUseId: aws.String(converseCallID(toolCall.ID)),
 			Name:      aws.String(toolCall.Name),
 			Input:     document.NewLazyDocument(toolCall.Arguments),
 		},
@@ -361,20 +463,23 @@ func (a *aiMessageAccumulator) setCacheControl(cacheControl *CacheControl) {
 
 // build creates a Converse Message from accumulated data
 func (a *aiMessageAccumulator) build() types.Message {
-	placed := reasoning.GroupByToolCalls(a.thoughts, len(a.toolUseBlocks))
-	content := converseReasoningBlocks(placed[0])
+	placed := reasoning.Place(a.thoughts)
+	content := make([]types.ContentBlock, 0, len(a.thoughts)+len(a.blocks))
 
-	for _, text := range a.textBlocks {
-		content = append(content, &types.ContentBlockMemberText{Value: text})
+	for _, block := range a.blocks {
+		if _, ok := block.(*types.ContentBlockMemberToolUse); ok {
+			content = append(content, converseReasoningBlocks(placed.BeforeToolCall())...)
+		} else {
+			content = append(content, converseReasoningBlocks(placed.BeforeText())...)
+		}
+		if text, ok := block.(*types.ContentBlockMemberText); !ok || strings.TrimSpace(text.Value) != "" {
+			content = append(content, block)
+		}
 	}
-
-	for i, toolUse := range a.toolUseBlocks {
-		content = append(content, toolUse)
-		content = append(content, converseReasoningBlocks(placed[i+1])...)
-	}
+	content = append(content, converseReasoningBlocks(placed.Rest())...)
 
 	// Add cache point if needed
-	if a.cacheControl != nil {
+	if a.cacheControl != nil && len(content) > 0 {
 		cacheBlock := types.CachePointBlock{
 			Type: types.CachePointTypeDefault,
 		}
@@ -417,15 +522,12 @@ func converseReasoningBlocks(blocks []reasoning.Block) []types.ContentBlock {
 
 // reset clears the accumulator
 func (a *aiMessageAccumulator) reset() {
-	a.textBlocks = nil
-	a.thoughts = nil
-	a.toolUseBlocks = nil
-	a.cacheControl = nil
+	*a = aiMessageAccumulator{}
 }
 
 // isEmpty returns true if no content has been accumulated
 func (a *aiMessageAccumulator) isEmpty() bool {
-	return len(a.textBlocks) == 0 && len(a.thoughts) == 0 && len(a.toolUseBlocks) == 0
+	return len(a.blocks) == 0 && len(a.thoughts) == 0
 }
 
 // toolResultAccumulator accumulates consecutive tool result messages into a single user message
@@ -441,7 +543,7 @@ func (t *toolResultAccumulator) addToolResult(toolResult *ToolResult) error {
 
 	t.resultBlocks = append(t.resultBlocks, &types.ContentBlockMemberToolResult{
 		Value: types.ToolResultBlock{
-			ToolUseId: aws.String(toolResult.ToolCallID),
+			ToolUseId: aws.String(converseCallID(toolResult.ToolCallID)),
 			Content: []types.ToolResultContentBlock{
 				&types.ToolResultContentBlockMemberText{
 					Value: toolResult.Content,
@@ -474,17 +576,22 @@ func (t *toolResultAccumulator) isEmpty() bool {
 // convertMessages converts our messages to Converse format
 // All consecutive AI messages (with or without tool calls) are combined into a single assistant message
 // All consecutive tool result messages are combined into a single user message
-func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, []types.SystemContentBlock, error) {
+// convertMessages also returns, for each Converse message, the MessageIndex of
+// the first part merged into an assistant message, or -1 for a user message.
+func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, []int, []types.SystemContentBlock, error) {
 	var converseMessages []types.Message
+	var origins []int
 	var systemPrompts []types.SystemContentBlock
 
 	aiAccum := &aiMessageAccumulator{}
 	toolAccum := &toolResultAccumulator{}
+	var aiFrom int
 
 	// Helper to flush AI accumulator
 	flushAI := func() error {
-		if !aiAccum.isEmpty() {
-			converseMessages = append(converseMessages, aiAccum.build())
+		if message := aiAccum.build(); len(message.Content) > 0 {
+			converseMessages = append(converseMessages, message)
+			origins = append(origins, aiFrom)
 		}
 		aiAccum.reset()
 		return nil
@@ -494,6 +601,7 @@ func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, [
 	flushToolResults := func() error {
 		if !toolAccum.isEmpty() {
 			converseMessages = append(converseMessages, toolAccum.build())
+			origins = append(origins, -1)
 			toolAccum.reset()
 		}
 		return nil
@@ -501,19 +609,27 @@ func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, [
 
 	var humanBlocks []types.ContentBlock
 	flushHuman := func() {
-		if len(humanBlocks) > 0 {
+		if len(humanBlocks) == 0 {
+			return
+		}
+		if last := len(converseMessages) - 1; last >= 0 && converseMessages[last].Role == types.ConversationRoleUser {
+			converseMessages[last].Content = append(converseMessages[last].Content, humanBlocks...)
+		} else {
 			converseMessages = append(converseMessages, types.Message{
 				Role:    types.ConversationRoleUser,
 				Content: humanBlocks,
 			})
-			humanBlocks = nil
+			origins = append(origins, -1)
 		}
+		humanBlocks = nil
 	}
 
 	for i, msg := range messages {
 		switch msg.Role {
 		case llms.ChatMessageTypeSystem:
-			// System messages don't need flushing accumulators
+			if msg.Content == "" {
+				continue
+			}
 			systemPrompts = append(systemPrompts, &types.SystemContentBlockMemberText{
 				Value: msg.Content,
 			})
@@ -521,15 +637,15 @@ func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, [
 		case llms.ChatMessageTypeHuman:
 			// Flush all pending accumulators before user message
 			if err := flushAI(); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			if err := flushToolResults(); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 
 			converseMsg, err := c.convertUserOrAssistantMessage(msg)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			if msg.CacheControl != nil {
 				converseMsg.Content = append(converseMsg.Content, c.createCachePointBlock(msg.CacheControl))
@@ -543,14 +659,20 @@ func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, [
 		case llms.ChatMessageTypeAI:
 			// Flush tool results if any before processing AI message
 			if err := flushToolResults(); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 
+			if aiAccum.isEmpty() {
+				aiFrom = msg.MessageIndex
+			}
+			if i > 0 && messages[i-1].MessageIndex != msg.MessageIndex {
+				aiAccum.startMessage()
+			}
 			// Accumulate AI message content and tool calls
 			if msg.ToolCall != nil {
 				// Add tool call to accumulator
 				if err := aiAccum.addToolUse(msg.ToolCall); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 			} else {
 				// Add text content to accumulator
@@ -560,34 +682,26 @@ func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, [
 			// Set cache control if present
 			aiAccum.setCacheControl(msg.CacheControl)
 
-			// Check if next message is also AI - if not, flush
-			isLast := i == len(messages)-1
-			nextIsNotAI := !isLast && messages[i+1].Role != llms.ChatMessageTypeAI
-
-			if isLast || nextIsNotAI {
+			if nextSpeakingRole(messages, i) != llms.ChatMessageTypeAI {
 				if err := flushAI(); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 			}
 
 		case llms.ChatMessageTypeTool:
 			// Flush AI if any before processing tool results
 			if err := flushAI(); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 
 			// Accumulate tool result
 			if err := toolAccum.addToolResult(msg.ToolResult); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 
-			// Check if next message is also tool result - if not, flush
-			isLast := i == len(messages)-1
-			nextIsNotTool := !isLast && messages[i+1].Role != llms.ChatMessageTypeTool
-
-			if isLast || nextIsNotTool {
+			if nextSpeakingRole(messages, i) != llms.ChatMessageTypeTool {
 				if err := flushToolResults(); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 			}
 		}
@@ -595,13 +709,13 @@ func (c *ConverseClient) convertMessages(messages []Message) ([]types.Message, [
 
 	// Flush any remaining accumulated messages
 	if err := flushAI(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := flushToolResults(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	return converseMessages, systemPrompts, nil
+	return converseMessages, origins, systemPrompts, nil
 }
 
 // createCachePointBlock creates a cache point block from cache control
@@ -650,8 +764,9 @@ func isEmptyAssistantPart(msg Message) bool {
 		len(msg.Reasoning.Sequence()) == 0
 }
 
-// ErrUnsupportedImageFormat reports a MIME type Converse has no image format for.
-var ErrUnsupportedImageFormat = errors.New("bedrock: unsupported image mime type")
+// ErrUnsupportedImageFormat reports a binary part whose MIME type is not an image
+// format the door sends; binary parts reach Bedrock only as images.
+var ErrUnsupportedImageFormat = errors.New("bedrock: a binary part must be an image this door can send")
 
 func (c *ConverseClient) convertUserOrAssistantMessage(msg Message) (types.Message, error) {
 	var role types.ConversationRole
@@ -685,7 +800,7 @@ func (c *ConverseClient) convertUserOrAssistantMessage(msg Message) (types.Messa
 	if msg.ToolCall != nil {
 		contentBlocks = append(contentBlocks, &types.ContentBlockMemberToolUse{
 			Value: types.ToolUseBlock{
-				ToolUseId: aws.String(msg.ToolCall.ID),
+				ToolUseId: aws.String(converseCallID(msg.ToolCall.ID)),
 				Name:      aws.String(msg.ToolCall.Name),
 				Input:     document.NewLazyDocument(msg.ToolCall.Arguments),
 			},
@@ -696,29 +811,6 @@ func (c *ConverseClient) convertUserOrAssistantMessage(msg Message) (types.Messa
 		Role:    role,
 		Content: contentBlocks,
 	}, nil
-}
-
-func (c *ConverseClient) convertToolCallInput(args any) (any, error) {
-	if isSmithyValidObject(args) {
-		return args, nil
-	}
-
-	// Convert to Smithy-compatible format by re-encoding through JSON
-	// This handles types like map[string]any with interface{} values
-	jsonBytes := bytes.NewBuffer(nil)
-	if err := json.NewEncoder(jsonBytes).Encode(args); err != nil {
-		return nil, fmt.Errorf("failed to encode arguments: %w", err)
-	}
-
-	jsonDecoder := json.NewDecoder(jsonBytes)
-	jsonDecoder.UseNumber()
-
-	var jsonValue any
-	if err := jsonDecoder.Decode(&jsonValue); err != nil {
-		return nil, fmt.Errorf("failed to decode arguments: %w", err)
-	}
-
-	return jsonValue, nil
 }
 
 // convertToolsToToolConfig converts llms.Tool to Converse ToolConfiguration
@@ -732,18 +824,18 @@ func (c *ConverseClient) convertToolsToToolConfig(tools []llms.Tool, choice any)
 
 		toolSpec := types.ToolSpecification{
 			Name:        aws.String(tool.Function.Name),
-			Description: aws.String(tool.Function.Description),
+			Description: ptrStringOrNil(tool.Function.Description),
 		}
 
-		// Convert function parameters to tool input schema
-		if tool.Function.Parameters != nil {
-			parameters, err := c.convertToolCallInput(tool.Function.Parameters)
-			if err != nil {
-				return nil, fmt.Errorf("failed to convert tool call input: %w", err)
+		parameters := toolcall.Schema(tool.Function.Parameters)
+		if !isSmithyValidObject(parameters) {
+			var err error
+			if parameters, err = toolcall.SchemaValue(parameters); err != nil {
+				return nil, fmt.Errorf("failed to convert the parameters of tool %q: %w", tool.Function.Name, err)
 			}
-			toolSpec.InputSchema = &types.ToolInputSchemaMemberJson{
-				Value: document.NewLazyDocument(parameters),
-			}
+		}
+		toolSpec.InputSchema = &types.ToolInputSchemaMemberJson{
+			Value: document.NewLazyDocument(parameters),
 		}
 
 		converseTools = append(converseTools, &types.ToolMemberToolSpec{
@@ -757,8 +849,24 @@ func (c *ConverseClient) convertToolsToToolConfig(tools []llms.Tool, choice any)
 	}, nil
 }
 
-// converseToolChoice carries the caller's choice to the wire. An unset or
-// unrecognized choice leaves the decision to the model.
+func withoutReasoning(messages []Message) []Message {
+	stripped := slices.Clone(messages)
+	for i := range stripped {
+		stripped[i].Reasoning = nil
+	}
+	return stripped
+}
+
+func withReasoning(
+	messages []Message, model string, keep func(*reasoning.ContentReasoning, string) *reasoning.ContentReasoning,
+) []Message {
+	kept := slices.Clone(messages)
+	for i := range kept {
+		kept[i].Reasoning = keep(kept[i].Reasoning, model)
+	}
+	return kept
+}
+
 func carriesToolBlocks(messages []types.Message) bool {
 	for _, message := range messages {
 		for _, block := range message.Content {
@@ -788,8 +896,15 @@ type converseToolCallBuilder struct {
 	arguments strings.Builder
 }
 
+func (b *converseToolCallBuilder) input() string {
+	if b.arguments.Len() == 0 {
+		return "{}"
+	}
+	return b.arguments.String()
+}
+
 func (b *converseToolCallBuilder) streamingCall() streaming.ToolCall {
-	return streaming.ToolCall{ID: b.id, Name: b.name, Arguments: b.arguments.String()}
+	return streaming.ToolCall{ID: b.id, Name: b.name, Arguments: b.input()}
 }
 
 func (b *converseToolCallBuilder) toolCall() llms.ToolCall {
@@ -798,9 +913,36 @@ func (b *converseToolCallBuilder) toolCall() llms.ToolCall {
 		Type: "function",
 		FunctionCall: &llms.FunctionCall{
 			Name:      b.name,
-			Arguments: b.arguments.String(),
+			Arguments: b.input(),
 		},
 	}
+}
+
+func callWithWholeAnswer(ctx context.Context, callback streaming.Callback, resp *llms.ContentResponse) error {
+	defer streaming.CallWithDone(ctx, callback) //nolint:errcheck
+
+	for _, choice := range resp.Choices {
+		for _, part := range choice.Message().Parts {
+			if err := callWithPart(ctx, callback, part); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func callWithPart(ctx context.Context, callback streaming.Callback, part llms.ContentPart) error {
+	switch part := part.(type) {
+	case llms.TextContent:
+		if err := streaming.CallWithReasoning(ctx, callback, part.Reasoning); err != nil {
+			return err
+		}
+		return streaming.CallWithText(ctx, callback, part.Text)
+	case llms.ToolCall:
+		return streaming.CallWithToolCall(ctx, callback,
+			streaming.NewToolCall(part.ID, part.FunctionCall.Name, part.FunctionCall.Arguments))
+	}
+	return nil
 }
 
 // handleNonStreamingResponse handles non-streaming responses
@@ -810,11 +952,13 @@ func (c *ConverseClient) handleNonStreamingResponse(ctx context.Context, input *
 		return nil, fmt.Errorf("converse API call failed: %w", err)
 	}
 
-	return c.convertConverseResponse(response)
+	return c.convertConverseResponse(response, aws.ToString(input.ModelId))
 }
 
 // handleStreamingResponse handles streaming responses
-func (c *ConverseClient) handleStreamingResponse(ctx context.Context, input *bedrockruntime.ConverseInput, callback streaming.Callback) (*llms.ContentResponse, error) {
+func (c *ConverseClient) handleStreamingResponse(
+	ctx context.Context, input *bedrockruntime.ConverseInput, callback streaming.Callback, warn *llms.Warnings,
+) (*llms.ContentResponse, error) {
 	streamInput := &bedrockruntime.ConverseStreamInput{
 		ModelId:                      input.ModelId,
 		Messages:                     input.Messages,
@@ -822,6 +966,8 @@ func (c *ConverseClient) handleStreamingResponse(ctx context.Context, input *bed
 		InferenceConfig:              input.InferenceConfig,
 		ToolConfig:                   input.ToolConfig,
 		AdditionalModelRequestFields: input.AdditionalModelRequestFields,
+
+		AdditionalModelResponseFieldPaths: input.AdditionalModelResponseFieldPaths,
 		// Without this the schema silently vanishes on ConverseStream while
 		// non-streaming works — structured output must ride both paths.
 		OutputConfig: input.OutputConfig,
@@ -832,10 +978,9 @@ func (c *ConverseClient) handleStreamingResponse(ctx context.Context, input *bed
 		return nil, fmt.Errorf("converse stream API call failed: %w", err)
 	}
 
-	return c.processStreamingResponse(ctx, response, callback)
+	return c.processStreamingResponse(ctx, response, callback, aws.ToString(input.ModelId), warn)
 }
 
-// processStreamingResponse processes streaming events
 func deliverToolCall(
 	ctx context.Context, callback streaming.Callback, builder *converseToolCallBuilder,
 ) (llms.ToolCall, error) {
@@ -847,6 +992,43 @@ func deliverToolCall(
 	}
 
 	return builder.toolCall(), nil
+}
+
+type answerBlock struct {
+	index int32
+	text  strings.Builder
+	call  *llms.ToolCall
+}
+
+type answerBlocks []*answerBlock
+
+func (b *answerBlocks) text(index int32, delta string) {
+	for _, block := range *b {
+		if block.index == index && block.call == nil {
+			block.text.WriteString(delta)
+			return
+		}
+	}
+	block := &answerBlock{index: index}
+	block.text.WriteString(delta)
+	*b = append(*b, block)
+}
+
+func (b *answerBlocks) toolCall(index int32, call llms.ToolCall) {
+	*b = append(*b, &answerBlock{index: index, call: &call})
+}
+
+func (b answerBlocks) answer() answer.Parts {
+	sorted := slices.SortedStableFunc(slices.Values(b), func(x, y *answerBlock) int { return cmp.Compare(x.index, y.index) })
+	var parts answer.Parts
+	for _, block := range sorted {
+		if block.call != nil {
+			parts.ToolCall(*block.call)
+			continue
+		}
+		parts.Text(block.text.String())
+	}
+	return parts
 }
 
 func salvageToolCalls(
@@ -864,13 +1046,19 @@ func salvageToolCalls(
 	return calls, nil
 }
 
-func (c *ConverseClient) processStreamingResponse(ctx context.Context, response *bedrockruntime.ConverseStreamOutput, callback streaming.Callback) (*llms.ContentResponse, error) {
+func (c *ConverseClient) processStreamingResponse(
+	ctx context.Context, response *bedrockruntime.ConverseStreamOutput, callback streaming.Callback,
+	modelID string, warn *llms.Warnings,
+) (*llms.ContentResponse, error) {
 	var fullContent strings.Builder
 	var reasoningDeltas converseReasoningStream
 	var toolCalls []llms.ToolCall
+	var blocks answerBlocks
 	var stopReason string
+	var stopFields document.Interface
 	var streamErr error
 	var usage *types.TokenUsage
+	var stopped bool
 	currentToolCalls := make(map[int32]*converseToolCallBuilder) // Track streaming tool calls by content block index
 
 	defer streaming.CallWithDone(ctx, callback)
@@ -880,12 +1068,17 @@ func (c *ConverseClient) processStreamingResponse(ctx context.Context, response 
 
 DoStream:
 	for event := range stream.Events() {
+		if ctx.Err() != nil {
+			break
+		}
 		switch e := event.(type) {
 		case *types.ConverseStreamOutputMemberContentBlockDelta:
 			if e.Value.Delta != nil {
 				switch delta := e.Value.Delta.(type) {
 				case *types.ContentBlockDeltaMemberText:
 					fullContent.WriteString(delta.Value)
+					blocks.text(aws.ToInt32(e.Value.ContentBlockIndex), delta.Value)
+					reasoningDeltas.answer(aws.ToInt32(e.Value.ContentBlockIndex), delta.Value)
 					if callback != nil {
 						chunk := streaming.Chunk{
 							Type:    streaming.ChunkTypeText,
@@ -936,14 +1129,21 @@ DoStream:
 					break DoStream
 				}
 				toolCalls = append(toolCalls, call)
+				blocks.toolCall(index, call)
 			}
 		case *types.ConverseStreamOutputMemberMessageStop:
 			// The terminal event carries the stop reason (end_turn, tool_use,
 			// max_tokens, guardrail_intervened, content_filtered, ...).
 			stopReason = string(e.Value.StopReason)
+			stopFields = e.Value.AdditionalModelResponseFields
+			stopped = true
 			// Stream completed - ensure any remaining tool calls are added
+			pending := slices.Sorted(maps.Keys(currentToolCalls))
 			salvaged, err := salvageToolCalls(ctx, callback, currentToolCalls)
 			toolCalls = append(toolCalls, salvaged...)
+			for i, call := range salvaged {
+				blocks.toolCall(pending[i], call)
+			}
 			currentToolCalls = nil
 			if err != nil {
 				streamErr = err
@@ -954,25 +1154,60 @@ DoStream:
 		}
 	}
 
-	if err := stream.Err(); err != nil {
-		streamErr = fmt.Errorf("stream error: %w", err)
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, stopped, stream.Err())
+	}
+	if usage == nil {
+		warn.AddUsageLost(modelID, "the stream ended before its metadata event")
 	}
 
 	choice := &llms.ContentChoice{
 		Content:        fullContent.String(),
 		ToolCalls:      toolCalls,
 		GenerationInfo: make(map[string]any),
-		Reasoning:      reasoningDeltas.result(),
+		Reasoning:      reasoningDeltas.result().WrittenBy(modelID),
 		StopReason:     stopReason,
 		Truncated:      llms.IsTruncated(stopReason),
 	}
+	choice.Parts = blocks.answer().With(choice.Reasoning)
 	applyConverseUsage(choice.GenerationInfo, usage)
 
 	result := &llms.ContentResponse{
 		Choices: []*llms.ContentChoice{choice},
 	}
+	if streamErr == nil {
+		streamErr = claudeRefusal(modelID, choice, stopFields)
+	}
 
 	return result, streamErr
+}
+
+func claudeRefusal(modelID string, choice *llms.ContentChoice, fields document.Interface) error {
+	if choice.StopReason != string(types.StopReasonContentFiltered) || !reasoning.IsClaude(modelID) {
+		return nil
+	}
+	var sent struct {
+		StopDetails anthropicStopDetails `json:"stop_details"`
+	}
+	if fields != nil {
+		if raw, err := fields.MarshalSmithyDocument(); err == nil {
+			_ = json.Unmarshal(raw, &sent)
+		}
+	}
+	tokens := func(name string) int {
+		count, _ := choice.GenerationInfo[name].(int)
+		return count
+	}
+	return &llms.ErrModelRefusal{
+		Provider:                 providerBedrock,
+		Message:                  choice.Content,
+		Category:                 sent.StopDetails.Category,
+		Explanation:              sent.StopDetails.Explanation,
+		InputTokens:              tokens("input_tokens"),
+		OutputTokens:             tokens("output_tokens"),
+		CacheCreationInputTokens: tokens("CacheCreationInputTokens"),
+		CacheReadInputTokens:     tokens("CacheReadInputTokens"),
+	}
 }
 
 func applyConverseUsage(info map[string]any, usage *types.TokenUsage) {
@@ -1025,7 +1260,9 @@ func (a *converseReasoningStream) add(index int32, delta types.ReasoningContentB
 }
 
 // convertConverseResponse converts Converse response to ContentResponse
-func (c *ConverseClient) convertConverseResponse(response *bedrockruntime.ConverseOutput) (*llms.ContentResponse, error) {
+func (c *ConverseClient) convertConverseResponse(
+	response *bedrockruntime.ConverseOutput, modelID string,
+) (*llms.ContentResponse, error) {
 	if response.Output == nil {
 		return &llms.ContentResponse{}, nil
 	}
@@ -1034,6 +1271,7 @@ func (c *ConverseClient) convertConverseResponse(response *bedrockruntime.Conver
 		GenerationInfo: make(map[string]any),
 	}
 	var thoughts reasoning.Collector
+	var parts answer.Parts
 
 	// Handle different output types
 	switch output := response.Output.(type) {
@@ -1043,6 +1281,10 @@ func (c *ConverseClient) convertConverseResponse(response *bedrockruntime.Conver
 			switch block := contentBlock.(type) {
 			case *types.ContentBlockMemberText:
 				choice.Content += block.Value
+				parts.Text(block.Value)
+				if block.Value != "" {
+					thoughts.Text()
+				}
 			case *types.ContentBlockMemberToolUse:
 				// Convert tool use to ToolCall
 				// Extract input from document.LazyDocument
@@ -1053,21 +1295,17 @@ func (c *ConverseClient) convertConverseResponse(response *bedrockruntime.Conver
 					if err != nil {
 						return nil, fmt.Errorf("failed to marshal tool input document: %w", err)
 					}
-				} else {
-					argsJSON = []byte("{}")
-				}
-				if argsJSON == nil {
-					argsJSON = []byte("{}")
 				}
 				toolCall := llms.ToolCall{
-					ID:   *block.Value.ToolUseId,
+					ID:   aws.ToString(block.Value.ToolUseId),
 					Type: "function",
 					FunctionCall: &llms.FunctionCall{
-						Name:      *block.Value.Name,
-						Arguments: string(argsJSON),
+						Name:      aws.ToString(block.Value.Name),
+						Arguments: toolcall.Normalize(string(argsJSON)),
 					},
 				}
 				choice.ToolCalls = append(choice.ToolCalls, toolCall)
+				parts.ToolCall(toolCall)
 				thoughts.ToolCall()
 			case *types.ContentBlockMemberReasoningContent:
 				switch content := block.Value.(type) {
@@ -1083,7 +1321,8 @@ func (c *ConverseClient) convertConverseResponse(response *bedrockruntime.Conver
 			}
 		}
 	}
-	choice.Reasoning = thoughts.Reasoning()
+	choice.Reasoning = thoughts.Reasoning().WrittenBy(modelID)
+	choice.Parts = parts.With(choice.Reasoning)
 
 	// The stop reason lives on the response, not inside types.Message. Surfacing it
 	// distinguishes end_turn from tool_use, max_tokens, guardrail_intervened,
@@ -1095,13 +1334,18 @@ func (c *ConverseClient) convertConverseResponse(response *bedrockruntime.Conver
 
 	return &llms.ContentResponse{
 		Choices: []*llms.ContentChoice{choice},
-	}, nil
+	}, claudeRefusal(modelID, choice, response.AdditionalModelResponseFields)
 }
 
 // Helper methods for model detection
 
 func (c *ConverseClient) supportsReasoning(modelID string) bool {
 	return reasoning.IsReasoningModel(modelID)
+}
+
+func converseTakesNamedToolChoice(modelID string) bool {
+	id := strings.ToLower(modelID)
+	return strings.HasPrefix(id, "arn:") || isAnthropicModelID(id) || GetProvider(id) == "nova"
 }
 
 // isAnthropicModelID reports whether the Bedrock model ID belongs to the Claude
@@ -1115,4 +1359,12 @@ func ptrStringOrNil(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func vendorRefusal(err error, origins []int) error {
+	var apiErr smithy.APIError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	return vendorerr.Classify(err, 0, apiErr.ErrorMessage(), origins)
 }

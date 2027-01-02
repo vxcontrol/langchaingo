@@ -152,6 +152,7 @@ func TestClaudeThinkingDefaultAndAlwaysOn(t *testing.T) {
 		{"claude-sonnet-5", true, false, "defaults on, still disablable"},
 		{"claude-opus-4-8", false, false, "defaults off"},
 		{"claude-fable-5", true, true, "always on, cannot disable"},
+		{"claude-opus-5-5", true, true, "always on, cannot disable"},
 		{"claude-mythos-5", true, true, "always on, cannot disable"},
 		{"claude-mythos-preview", true, true, "always on, cannot disable"},
 	}
@@ -276,6 +277,7 @@ func TestClaudeMutuallyExclusiveSampling(t *testing.T) {
 		model string
 		want  bool
 	}{
+		{"claude-opus-4-1-20250805", true},
 		{"claude-haiku-4-5-20251001", true},
 		{"claude-sonnet-4-5-20250929", true},
 		{"claude-opus-4-5-20251101", true},
@@ -283,6 +285,9 @@ func TestClaudeMutuallyExclusiveSampling(t *testing.T) {
 		{"claude-opus-4-6", true},
 		{"us.anthropic.claude-opus-4-6-v1", true},
 		{"anthropic/claude-sonnet-4.5", true},
+		{"claude-opus-4-20250514", false},
+		{"claude-opus-4-0", false},
+		{"anthropic.claude-opus-4-20250514-v1:0", false},
 		{"claude-opus-4-7", false},
 		{"claude-opus-5", false},
 		{"gpt-5.4-mini", false},
@@ -290,6 +295,35 @@ func TestClaudeMutuallyExclusiveSampling(t *testing.T) {
 	for _, tc := range cases {
 		if got := ClaudeMutuallyExclusiveSampling(tc.model); got != tc.want {
 			t.Errorf("ClaudeMutuallyExclusiveSampling(%q) = %v, want %v", tc.model, got, tc.want)
+		}
+	}
+}
+
+func TestClaudeModelsThatRejectAForcedToolChoice(t *testing.T) {
+	t.Parallel()
+
+	for model, want := range map[string]bool{
+		"claude-opus-5-5": true, "us.anthropic.claude-opus-5-5": true, "claude-sonnet-5-5": true,
+		"claude-fable-5-1": true, "claude-mythos-5-1": true, "claude-fable-5-2": true, "claude-mythos-5-2": true,
+		"claude-opus-5": false, "claude-sonnet-5": false, "claude-fable-5": false, "claude-opus-4-8": false,
+	} {
+		if got := ClaudeRejectsForcedToolUse(model); got != want {
+			t.Errorf("ClaudeRejectsForcedToolUse(%q) = %v, want %v", model, got, want)
+		}
+	}
+}
+
+func TestAGrammarHoldsTheSchemaOnClaudeUpTo55(t *testing.T) {
+	t.Parallel()
+
+	for model, want := range map[string]bool{
+		"claude-opus-5-5": true, "claude-opus-4-8": true, "claude-haiku-4-5": true, "claude-fable-5-2": true, "claude-mythos-preview": true,
+		"claude-opus-5-5-20260922": true, "us.anthropic.claude-sonnet-5-5": true, "MiniMax-M3": true,
+		"claude-opus-5-6": false, "claude-sonnet-5-6": false, "global.anthropic.claude-opus-5-6": false,
+		"claude-haiku-5-6": false, "claude-fable-5-6": false, "claude-opus-6": false, "claude-5.6-opus": false,
+	} {
+		if got := ClaudeGrammarHoldsSchema(model); got != want {
+			t.Errorf("ClaudeGrammarHoldsSchema(%q) = %v, want %v", model, got, want)
 		}
 	}
 }

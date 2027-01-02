@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/vxcontrol/langchaingo/internal/toolcall"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
@@ -27,7 +28,6 @@ type anthropicBinGenerationInputSource struct {
 	// One of: "base64"
 	Type string `json:"type"`
 	// The MIME type of the source. Required
-	// One of: []"image/jpeg", "image/png", "image/gif", "image/bmp", "image/webp"]
 	MediaType string `json:"media_type"`
 	// The data of the source. Required
 	// For example if type is "base64" then data is a base64 encoded string
@@ -60,14 +60,20 @@ type anthropicTextGenerationInputContent struct {
 
 func (c anthropicTextGenerationInputContent) MarshalJSON() ([]byte, error) {
 	type alias anthropicTextGenerationInputContent
-	if c.Type != "thinking" || c.Thinking != "" {
-		return json.Marshal(alias(c))
+	switch {
+	case c.Type == "thinking" && c.Thinking == "":
+		return json.Marshal(struct {
+			Type      string `json:"type"`
+			Thinking  string `json:"thinking"`
+			Signature string `json:"signature,omitempty"`
+		}{Type: c.Type, Signature: c.Signature})
+	case c.Type == AnthropicMessageTypeToolUse && len(c.Input) == 0:
+		return json.Marshal(struct {
+			alias
+			Input map[string]any `json:"input"`
+		}{alias: alias(c), Input: map[string]any{}})
 	}
-	return json.Marshal(struct {
-		Type      string `json:"type"`
-		Thinking  string `json:"thinking"`
-		Signature string `json:"signature,omitempty"`
-	}{Type: c.Type, Signature: c.Signature})
+	return json.Marshal(alias(c))
 }
 
 type anthropicCacheControl struct {
@@ -96,12 +102,11 @@ type anthropicTextGenerationInput struct {
 	// The messages to use. Required
 	Messages []*anthropicTextGenerationInputMessage `json:"messages"`
 	// The amount of randomness injected into the response. Optional, default = 1
-	Temperature float64 `json:"temperature,omitempty"`
-	// The probability mass from which tokens are sampled. Optional, default = 1
+	Temperature *float64 `json:"temperature,omitempty"`
+	// The probability mass from which tokens are sampled. Optional
 	TopP float64 `json:"top_p,omitempty"`
 	// Only sample from the top K options for each subsequent token.
-	// Use top_k to remove long tail low probability responses.
-	// Optional, default = 250
+	// Use top_k to remove long tail low probability responses. Optional
 	TopK int `json:"top_k,omitempty"`
 	// Sequences that will cause the model to stop generating tokens. Optional
 	StopSequences []string `json:"stop_sequences,omitempty"`
@@ -151,10 +156,8 @@ type anthropicTextGenerationOutput struct {
 	// This will always be "assistant".
 	Role string `json:"role"`
 	// This is an array of content blocks, each of which has a type that determines its shape.
-	// Currently, the only type in responses is "text" or "tool_use".
 	Content []anthropicContentBlock `json:"content"`
 	// The reason for the completion of the generation.
-	// One of: ["end_turn", "max_tokens", "stop_sequence", "tool_use"]
 	StopReason string `json:"stop_reason"`
 	// Which custom stop sequence was matched, if any.
 	StopSequence string                `json:"stop_sequence"`
@@ -199,7 +202,7 @@ const (
 	AnthropicCompletionReasonStopSequence = "stop_sequence"
 )
 
-// The latest version of the model.
+// AnthropicLatestVersion is the anthropic_version Bedrock requires in a Claude request body.
 const (
 	AnthropicLatestVersion = "bedrock-2023-05-31"
 )
@@ -220,24 +223,31 @@ const (
 )
 
 func createAnthropicCompletion(ctx context.Context,
-	client *bedrockruntime.Client,
+	client legacyRuntime,
 	modelID string,
 	messages []Message,
 	options llms.CallOptions,
 	warn *llms.Warnings,
 ) (*llms.ContentResponse, error) {
-	inputContents, systemPrompt, err := processInputMessagesAnthropic(messages)
+	inputContents, systemPrompt, err := processInputMessagesAnthropic(withReasoning(messages, modelID, reasoning.ForClaude))
 	if err != nil {
 		return nil, err
 	}
+	last := len(inputContents) - 1
+	if err := llms.CheckClaudePrefill(modelID, last >= 0 && inputContents[last].Role == AnthropicRoleAssistant); err != nil {
+		return nil, err
+	}
 
-	tools := make([]anthropicTool, len(options.Tools))
-	for i, tool := range options.Tools {
-		tools[i] = anthropicTool{
+	tools := make([]anthropicTool, 0, len(options.Tools))
+	for _, tool := range options.Tools {
+		if tool.Function == nil {
+			continue
+		}
+		tools = append(tools, anthropicTool{
 			Name:        tool.Function.Name,
 			Description: tool.Function.Description,
-			InputSchema: tool.Function.Parameters,
-		}
+			InputSchema: toolcall.Schema(tool.Function.Parameters),
+		})
 	}
 
 	// Prepare system prompt - omit if empty
@@ -252,15 +262,15 @@ func createAnthropicCompletion(ctx context.Context,
 		MaxTokens:        maxTokens,
 		System:           system,
 		Messages:         inputContents,
-		Temperature:      options.GetTemperature(),
-		TopP:             options.GetTopP(),
-		TopK:             options.GetTopK(),
+		Temperature:      claudeTemperature(modelID, options.Temperature),
+		TopP:             unitRange(options.GetTopP()),
+		TopK:             claudeTopK(options.GetTopK()),
 		StopSequences:    options.StopWords,
 		Tools:            tools,
-		ToolChoice:       anthropicToolChoiceOnWire(options.ToolChoice),
+		ToolChoice:       anthropicToolChoiceOnWire(options.ToolChoice, len(tools) > 0),
 	}
 
-	if err := applyAnthropicReasoning(&input, options.Reasoning, modelID, maxTokens); err != nil {
+	if err := applyAnthropicReasoning(&input, options.Reasoning, modelID, maxTokens, warn); err != nil {
 		return nil, err
 	}
 	if input.Thinking != nil {
@@ -269,10 +279,11 @@ func createAnthropicCompletion(ctx context.Context,
 
 	// Structured output rides in output_config.format, merged with any effort set
 	// by applyAnthropicReasoning (the two are independent).
-	if err := applyAnthropicStructuredOutput(&input, modelID, options.StructuredOutput); err != nil {
+	if err := applyAnthropicStructuredOutput(&input, modelID, options.StructuredOutput, warn); err != nil {
 		return nil, err
 	}
 
+	fitAnthropicCacheTTLs(warn, modelID, input.Messages)
 	reportLegacyAnthropic(warn, modelID, options, &input)
 
 	body, err := json.Marshal(input)
@@ -388,19 +399,27 @@ func createAnthropicCompletion(ctx context.Context,
 	return contentResp, nil
 }
 
-func anthropicToolChoiceOnWire(choice any) any {
+func anthropicToolChoiceOnWire(choice any, hasTools bool) any {
+	if !hasTools {
+		return nil
+	}
+	var wire map[string]any
 	switch kind, name := llms.ClassifyToolChoice(choice); kind {
 	case llms.ToolChoiceNamed:
-		return map[string]any{"type": "tool", "name": name}
+		wire = map[string]any{"type": "tool", "name": name}
 	case llms.ToolChoiceAny:
-		return map[string]any{"type": "any"}
+		wire = map[string]any{"type": "any"}
 	case llms.ToolChoiceAuto:
-		return map[string]any{"type": "auto"}
+		wire = map[string]any{"type": "auto"}
 	case llms.ToolChoiceNone:
 		return map[string]any{"type": "none"}
 	default:
 		return nil
 	}
+	if llms.DisablesParallelToolUse(choice) {
+		wire["disable_parallel_tool_use"] = true
+	}
+	return wire
 }
 
 func mergeAnthropicUsage(into anthropicUsage, updates ...anthropicUsage) anthropicUsage {
@@ -491,7 +510,7 @@ type anthropicStreamMessage struct {
 	Usage        anthropicUsage `json:"usage"`
 }
 
-func parseStreamingCompletionResponse(ctx context.Context, client *bedrockruntime.Client, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
+func parseStreamingCompletionResponse(ctx context.Context, client legacyRuntime, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
 	output, err := client.InvokeModelWithResponseStream(ctx, modelInput)
 	if err != nil {
 		return nil, err
@@ -514,10 +533,6 @@ func parseStreamingCompletionResponse(ctx context.Context, client *bedrockruntim
 
 DoStream:
 	for e := range stream.Events() {
-		if err = stream.Err(); err != nil {
-			streamErr = err
-			break DoStream
-		}
 
 		if v, ok := e.(*types.ResponseStreamMemberChunk); ok {
 			var resp streamingCompletionResponseChunk
@@ -584,6 +599,9 @@ DoStream:
 				}
 			case "content_block_stop":
 				if currentToolCall != nil {
+					if currentToolCall.Arguments == "" {
+						currentToolCall.Arguments = "{}"
+					}
 					// Add completed tool call to final response
 					toolCalls = append(toolCalls, llms.ToolCall{
 						ID:   currentToolCall.ID,
@@ -603,8 +621,8 @@ DoStream:
 			}
 		}
 	}
-	if err = stream.Err(); err != nil {
-		streamErr = err
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, contentchoices[0].StopReason != "", stream.Err())
 	}
 
 	// Add tool calls to the final response
@@ -652,6 +670,7 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 
 	inputContents := make([]*anthropicTextGenerationInputMessage, 0, len(messages))
 	var systemPrompt string
+	isLeftOut := false
 	for _, chunk := range chunkedMessages {
 		role, err := getAnthropicRole(chunk[0].Role)
 		if err != nil {
@@ -689,7 +708,8 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 		content = appendAnthropicThinking(content, placed[0])
 		emitted := 0
 		for _, message := range chunk {
-			if message.Type == AnthropicMessageTypeText && message.Content == "" {
+			isBlank := message.Content == "" || role == AnthropicRoleAssistant && strings.TrimSpace(message.Content) == ""
+			if message.Type == AnthropicMessageTypeText && isBlank {
 				moveCacheMarkBack(content, message.CacheControl)
 				continue
 			}
@@ -703,10 +723,16 @@ func processInputMessagesAnthropic(messages []Message) ([]*anthropicTextGenerati
 				content = appendAnthropicThinking(content, placed[emitted])
 			}
 		}
-		inputContents = append(inputContents, &anthropicTextGenerationInputMessage{
-			Role:    role,
-			Content: content,
-		})
+		if len(content) == 0 {
+			isLeftOut = true
+			continue
+		}
+		if last := len(inputContents) - 1; isLeftOut && last >= 0 && inputContents[last].Role == role {
+			inputContents[last].Content = append(inputContents[last].Content, content...)
+		} else {
+			inputContents = append(inputContents, &anthropicTextGenerationInputMessage{Role: role, Content: content})
+		}
+		isLeftOut = false
 	}
 	return inputContents, systemPrompt, nil
 }
@@ -797,7 +823,7 @@ func getAnthropicInputContent(message Message) (anthropicTextGenerationInputCont
 		if message.ToolCall != nil {
 			c = anthropicTextGenerationInputContent{
 				Type:  message.Type,
-				ID:    message.ToolCall.ID,
+				ID:    toolcall.SpelledID(message.ToolCall.ID),
 				Name:  message.ToolCall.Name,
 				Input: message.ToolCall.Arguments,
 			}
@@ -806,7 +832,7 @@ func getAnthropicInputContent(message Message) (anthropicTextGenerationInputCont
 		if message.ToolResult != nil {
 			c = anthropicTextGenerationInputContent{
 				Type:      message.Type,
-				ToolUseID: message.ToolResult.ToolCallID,
+				ToolUseID: toolcall.SpelledID(message.ToolResult.ToolCallID),
 				Content:   message.ToolResult.Content,
 			}
 			if message.CacheControl != nil {
@@ -821,21 +847,28 @@ func getAnthropicInputContent(message Message) (anthropicTextGenerationInputCont
 	return c, nil
 }
 
+func claudeTemperature(modelID string, asked *float64) *float64 {
+	if asked == nil {
+		return nil
+	}
+	temperature := reasoning.ClaudeClampTemperature(modelID, *asked)
+	return &temperature
+}
+
 // applyAnthropicReasoning resolves the thinking mechanism from the model via the
 // reasoning capability resolver: an adaptive-only generation gets adaptive
 // thinking and drops sampling params, a budget-only generation gets budget
 // thinking, and the caller's preference is honored where the model supports both.
 func applyAnthropicReasoning(
-	input *anthropicTextGenerationInput, cfg *llms.ReasoningConfig, modelID string, maxTokens int,
+	input *anthropicTextGenerationInput, cfg *llms.ReasoningConfig, modelID string, maxTokens int, warn *llms.Warnings,
 ) error {
-	callerTemperature := input.Temperature
 	// Adaptive-only models reject sampling params even without thinking.
 	if reasoning.ClaudeRejectsSampling(modelID) {
-		input.Temperature = 0
+		input.Temperature = nil
 		input.TopP = 0
 		input.TopK = 0
 	}
-	if reasoning.ClaudeMutuallyExclusiveSampling(modelID) && input.Temperature != 0 && input.TopP != 0 {
+	if reasoning.ClaudeMutuallyExclusiveSampling(modelID) && input.Temperature != nil && input.TopP != 0 {
 		input.TopP = 0
 	}
 
@@ -843,16 +876,28 @@ func applyAnthropicReasoning(
 	case llms.ReasoningDefault:
 		return nil
 	case llms.ReasoningOff:
-		if reasoning.ResolveOff(modelID, reasoning.ProviderBedrock) == reasoning.OffDisableClaude {
+		switch reasoning.ResolveOff(modelID, reasoning.ProviderBedrock) {
+		case reasoning.OffDisableClaude:
 			input.Thinking = &anthropicThinkingPayload{Type: "disabled"}
+		case reasoning.OffBetweenToolsClaude:
+			input.Thinking = &anthropicThinkingPayload{Type: "between_tools"}
+		case reasoning.OffUnsupported:
+			switch reasoning.InheritedOffWire(modelID, reasoning.ProviderBedrock) { //nolint:exhaustive // only Claude-relevant wires are handled; others are a no-op
+			case reasoning.OffDisableClaude:
+				input.Thinking = &anthropicThinkingPayload{Type: "disabled"}
+			case reasoning.OffBetweenToolsClaude:
+				input.Thinking = &anthropicThinkingPayload{Type: "between_tools"}
+			}
 		}
 		return nil
 	}
 
 	setAdaptive := func() {
 		input.Thinking = &anthropicThinkingPayload{Type: "adaptive", Display: "summarized"}
-		input.OutputConfig = &anthropicOutputConfig{Effort: reasoning.ClaudeClampEffort(modelID, string(cfg.GetEffort(maxTokens)), reasoning.ProviderBedrock)}
-		input.Temperature = 0
+		if !cfg.DelegatesDepth() {
+			input.OutputConfig = &anthropicOutputConfig{Effort: reasoning.ClaudeClampEffort(modelID, string(cfg.GetEffort(maxTokens)), reasoning.ProviderBedrock)}
+		}
+		input.Temperature = nil
 		input.TopP = 0
 		input.TopK = 0
 	}
@@ -865,17 +910,13 @@ func applyAnthropicReasoning(
 		if reasoning.ClaudeSupportsEffortWithBudget(modelID, reasoning.ProviderBedrock) {
 			input.OutputConfig = &anthropicOutputConfig{Effort: reasoning.ClaudeClampEffort(modelID, string(cfg.GetEffort(maxTokens)), reasoning.ProviderBedrock)}
 		}
-		keepTopP := callerTemperature == 0 &&
-			reasoning.ClaudeKeepsTopPWhileThinking(modelID, input.TopP)
-		switch {
-		case reasoning.ClaudeRejectsSampling(modelID), keepTopP:
-			input.Temperature = 0
-		default:
-			input.Temperature = 1.0
+		if reasoning.ClaudeRejectsSampling(modelID) {
+			input.Temperature = nil
+		} else {
+			thinkingTemperature := 1.0
+			input.Temperature = &thinkingTemperature
 		}
-		if !keepTopP {
-			input.TopP = 0
-		}
+		input.TopP = 0
 		input.TopK = 0
 		return nil
 	}
@@ -884,7 +925,13 @@ func applyAnthropicReasoning(
 	case reasoning.MechanismAdaptive:
 		setAdaptive()
 	case reasoning.MechanismBudget:
-		return setBudget()
+		err := setBudget()
+		var noBudget *reasoning.ErrEffortHasNoBudget
+		if !errors.As(err, &noBudget) || warn.KeepRefusal(modelID, "WithReasoning", noBudget.Effort,
+			reasoning.ClaudeClampEffort(modelID, noBudget.Effort, reasoning.ProviderBedrock), err) {
+			return err
+		}
+		setAdaptive()
 	}
 	return nil
 }

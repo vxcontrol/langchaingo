@@ -1,6 +1,10 @@
 package reasoning
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestAcceptsEffortWire(t *testing.T) {
 	t.Parallel()
@@ -16,6 +20,10 @@ func TestAcceptsEffortWire(t *testing.T) {
 		{"qwen3.8-flash", true},
 		{"qwen3.8-2.4t-a95b", true},
 		{"dashscope/qwen3.8-max", true},
+		{"openrouter/qwen/qwen4-max", true},
+		{"openrouter/qwen/qwen3.7-plus", false},
+		{"openrouter/z-ai/glm-5.1", false},
+		{"openrouter/meta/muse-ember-1.1", true},
 		{"qwen3.5-plus", false},
 		{"qwq-32b", false},
 		{"kimi-k2.7-code-highspeed", false},
@@ -88,13 +96,34 @@ func TestTakesNoThinkingDepth(t *testing.T) {
 		{"glm-latest", false},
 		{"kimi-k3", false},
 		{"dashscope/glm-5.1", false},
+		{"openrouter/z-ai/glm-5.1", true},
+		{"openrouter/qwen/qwen3.7-plus", true},
+		{"openrouter/qwen/qwen3.7-flash", false},
+		{"openrouter/mistralai/codestral-2508", false},
+		{"openrouter/moonshotai/kimi-k2.6", true},
 		{"dashscope/glm-5", false},
 		{"dashscope/kimi-k2.7-code", false},
 		{"dashscope/kimi-k2.6", false},
+		{"dashscope/kimi/kimi-k3", false},
+		{"dashscope/MiniMax-M2.5", true},
 		{"zai-glm-5-2", false},
 		{"qwen3.7-plus", false},
 		{"gpt-5", false},
 		{"deepseek-v4-pro", false},
+		{"grok-4.20-0309-reasoning", true},
+		{"grok-4.20-0309-non-reasoning", false},
+		{"xai/grok-4.20-multi-agent", true},
+		{"grok-code-fast-1", true},
+		{"grok-4.7", false},
+		{"dashscope/qwq-plus", true},
+		{"dashscope/qvq-max", true},
+		{"dashscope/qwen-max", false},
+		{"Qwen/QwQ-32B", true},
+		{"hosted_vllm/Qwen/Qwen3-32B", true},
+		{"hosted_vllm/Qwen/Qwen3.8-27B", false},
+		{"hosted_vllm/google/gemma-4-31b-it", true},
+		{"glm-4-32b-0414-128k", true},
+		{"openrouter/z-ai/glm-4-32b-0414", false},
 	} {
 		if got := TakesNoThinkingDepth(tc.model); got != tc.want {
 			t.Errorf("TakesNoThinkingDepth(%q) = %v, want %v", tc.model, got, tc.want)
@@ -154,9 +183,16 @@ func TestServedByDeepSeek(t *testing.T) {
 		{"openrouter/deepseek/deepseek-v4-pro", gateway, false},
 		{"deepseek-v4-flash-0731", deepSeek, false},
 		{"deepseek-v4.1-flash", deepSeek, false},
+		{"deepseek-v5-flash", deepSeek, true},
+		{"deepseek-v4.2-flash", deepSeek, true},
+		{"deepseek-v5", deepSeek, true},
+		{"deepseek/deepseek-v5-flash", gateway, true},
+		{"deepseek-v5-flash", dashScope, false},
+		{"deepseek/deepseek-v5-flash", "openrouter.ai", false},
 		{"deepseek-r1", deepSeek, false},
 		{"deepseek-v3.2", deepSeek, false},
 		{"gpt-5.5", deepSeek, false},
+		{"kimi-k4", deepSeek, false},
 	} {
 		if got := ServedByDeepSeek(tc.model, tc.host); got != tc.served {
 			t.Errorf("ServedByDeepSeek(%q, %q) = %v, want %v", tc.model, tc.host, got, tc.served)
@@ -234,20 +270,42 @@ func TestEffortWithTools(t *testing.T) {
 func TestTakesNoJSONSchema(t *testing.T) {
 	t.Parallel()
 
-	for model, want := range map[string]bool{
-		"deepseek-flash":           true,
-		"deepseek-v4-pro":          true,
-		"deepseek-chat":            true,
-		"deepseek/deepseek-v4-pro": true,
-		"DeepSeek-V4-Pro":          true,
-		"glm-5.3":                  true,
-		"zai/glm-5.3":              true,
-		"glm-5-2":                  false, // served by Mistral, which documents json_schema for it
-		"deepseekcoder":            false, // not a current DeepSeek name: every one reads "deepseek-..."
-		"gpt-4o":                   false,
+	const (
+		deepSeek, zai, bigModel = "api.deepseek.com", "api.z.ai", "open.bigmodel.cn"
+		dashScope, mistral      = "dashscope-intl.aliyuncs.com", "api.mistral.ai"
+		gateway, vllm           = "litellm.internal", "vllm.internal"
+	)
+	for _, tc := range []struct {
+		model, host string
+		want        bool
+	}{
+		{"deepseek-flash", deepSeek, true},
+		{"deepseek-v4-pro", deepSeek, true},
+		{"deepseek-chat", deepSeek, true},
+		{"DeepSeek-V4-Pro", deepSeek, true},
+		{"deepseek/deepseek-v4-pro", gateway, true},
+		{"glm-5.3", zai, true},
+		{"glm-4.6", bigModel, true},
+		{"zai/glm-5.3", gateway, true},
+		{"qwq-plus", dashScope, true},
+		{"dashscope/qwq-plus", gateway, true},
+		{"glm-5-2", mistral, false},
+		{"mistral/glm-5-2", gateway, false},
+		{"deepseekcoder", deepSeek, false},
+		{"glm-4.6", deepSeek, false},
+		{"deepseek-v4-pro", zai, false},
+		{"qwen3.7-plus", dashScope, false},
+		{"gpt-4o", "api.openai.com", false},
+		{"glm-4.6", vllm, false},
+		{"zai-org/GLM-4.6", vllm, false},
+		{"deepseek-v4-pro", vllm, false},
+		{"deepseek-ai/DeepSeek-V3.2", vllm, false},
+		{"deepseek/deepseek-v4-pro", "openrouter.ai", false},
+		{"zai/glm-4.6", "ai-gateway.vercel.sh", false},
+		{"deepseek/deepseek-v4-pro", "api.novita.ai", false},
 	} {
-		if got := TakesNoJSONSchema(model); got != want {
-			t.Errorf("TakesNoJSONSchema(%q) = %v, want %v", model, got, want)
+		if got := TakesNoJSONSchema(tc.model, tc.host); got != tc.want {
+			t.Errorf("TakesNoJSONSchema(%q, %q) = %v, want %v", tc.model, tc.host, got, tc.want)
 		}
 	}
 }
@@ -275,5 +333,22 @@ func TestReplaysEmptyReasoning(t *testing.T) {
 		if got := ReplaysEmptyReasoning(model); got != want {
 			t.Errorf("ReplaysEmptyReasoning(%q) = %v, want %v", model, got, want)
 		}
+	}
+}
+
+func TestOnlyAPublicHostIsKnownToRefuseAnEffortBesideTools(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		model, host string
+		refuses     bool
+	}{
+		{"gpt-6-luna", "api.openai.com", true},
+		{"gpt-5.4-mini", "api.deepinfra.com", true},
+		{"gpt-6-luna", "litellm.internal", false},
+		{"gpt-6-luna", "openrouter.ai", false},
+		{"claude-opus-5-5", "api.openai.com", false},
+	} {
+		assert.Equal(t, tc.refuses, RefusesEffortWithTools(tc.model, tc.host), tc)
 	}
 }

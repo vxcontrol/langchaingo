@@ -12,9 +12,8 @@ import (
 const trimCharset = "\t\r\n "
 
 var (
-	reMatchStartReasoningContent = regexp.MustCompile(`(?s)^(.*?)<(think|thinking)>(.*?)$`)
-	reMatchEndReasoningContent   = regexp.MustCompile(`(?s)^(.*?)</(think|thinking)>(.*?)$`)
-	reMatchReasoningContent      = regexp.MustCompile(`(?s)^(.*?)<(think|thinking)>(.*?)</(?:think|thinking)>\s*(.*?)$`)
+	reMatchReasoningContent = regexp.MustCompile(`(?s)^(.*?)<(think|thinking)>(.*?)</(?:think|thinking)>\s*(.*?)$`)
+	reMatchCutReasoning     = regexp.MustCompile(`(?s)^\s*<(?:think|thinking)>(.*)$`)
 )
 
 type ContentReasoning struct {
@@ -27,6 +26,17 @@ type ContentReasoning struct {
 	// Blocks, when set, is what travels back to the vendor; Content then only
 	// mirrors their text.
 	Blocks []Block `json:"blocks,omitempty"`
+
+	// Model is the model that wrote the reasoning, as the door that read the
+	// answer named it; empty when unknown.
+	Model string `json:"model,omitempty"`
+}
+
+func (r *ContentReasoning) WrittenBy(model string) *ContentReasoning {
+	if r != nil {
+		r.Model = model
+	}
+	return r
 }
 
 // IsEmpty reports whether there is nothing to carry back into the next turn.
@@ -78,14 +88,18 @@ func (r *ContentReasoning) UnmarshalJSON(data []byte) error {
 	type Alias ContentReasoning
 	aux := &struct {
 		*Alias
-		Redacted json.RawMessage `json:"redacted,omitempty"`
+		Redacted        json.RawMessage `json:"redacted,omitempty"`
+		RedactedContent json.RawMessage `json:"redacted_content,omitempty"`
 	}{
 		Alias: (*Alias)(r),
 	}
 	if err := json.Unmarshal(data, aux); err != nil {
 		return err
 	}
-	return r.readStoredRedacted(aux.Redacted)
+	if err := r.readStoredRedacted(aux.Redacted); err != nil {
+		return err
+	}
+	return r.readStoredRedacted(aux.RedactedContent)
 }
 
 func (r *ContentReasoning) readStoredRedacted(raw json.RawMessage) error {
@@ -111,7 +125,7 @@ func (r *ContentReasoning) readStoredRedacted(raw json.RawMessage) error {
 		blocks = append(blocks, Block{Redacted: data})
 	}
 	if stored := FromBlocks(blocks); stored != nil {
-		*r = *stored
+		*r = *stored.WrittenBy(r.Model)
 	}
 	return nil
 }
@@ -124,17 +138,39 @@ const (
 )
 
 type ChunkContentSplitter interface {
+	// Split returns the text and the reasoning of chunk, holding back an end of it
+	// that may begin a tag.
 	Split(chunk string) (string, string)
+	// Flush returns what Split held back, at the end of the stream.
+	Flush() (string, string)
+	// Quoted returns the text from a tag that opened after the answer had begun and
+	// has not closed, and goes on as text: Split gave it out as reasoning, and at the
+	// end of the reasoning it is part of the answer.
+	Quoted() string
+	// KeepInnerTags is for a host that sends reasoning in a field of its own: from here
+	// on a tag inside the answer is text, and only one that begins it opens reasoning.
+	// said is the part of the answer that did not pass through Split.
+	KeepInnerTags(said string)
 	GetState() ChunkContentSplitterState
 }
 
 type chunkContentSplitter struct {
-	mx    sync.Mutex
-	state ChunkContentSplitterState
+	mx      sync.Mutex
+	state   ChunkContentSplitterState
+	held    string
+	hasText bool
+	quoted  strings.Builder
+
+	keepsInnerTags bool
 }
 
 func NewChunkContentSplitter() ChunkContentSplitter {
 	return &chunkContentSplitter{}
+}
+
+var reasoningTags = map[ChunkContentSplitterState][]string{
+	ChunkContentSplitterStateText:      {"<think>", "<thinking>"},
+	ChunkContentSplitterStateReasoning: {"</think>", "</thinking>"},
 }
 
 func (c *chunkContentSplitter) Split(chunk string) (string, string) {
@@ -145,36 +181,114 @@ func (c *chunkContentSplitter) Split(chunk string) (string, string) {
 	c.mx.Lock()
 	defer c.mx.Unlock()
 
-	if c.state == ChunkContentSplitterStateReasoning {
-		matches := reMatchEndReasoningContent.FindStringSubmatch(chunk)
-		if len(matches) < 3 {
-			return "", chunk
+	var read [2]strings.Builder
+	rest := c.held + chunk
+	for {
+		at, size := firstTag(rest, reasoningTags[c.state])
+		if at < 0 {
+			break
 		}
+		read[c.state].WriteString(rest[:at])
+		c.note(rest[:at])
+		if c.state == ChunkContentSplitterStateText && c.hasText && c.keepsInnerTags {
+			read[c.state].WriteString(rest[at : at+size])
+			rest = rest[at+size:]
+			continue
+		}
+		if c.state == ChunkContentSplitterStateText {
+			c.state = ChunkContentSplitterStateReasoning
+			if c.hasText {
+				c.quoted.WriteString(rest[at : at+size])
+			}
+		} else {
+			c.state = ChunkContentSplitterStateText
+			c.quoted.Reset()
+		}
+		rest = rest[at+size:]
+	}
+	whole := len(rest) - begunTag(rest, reasoningTags[c.state])
+	read[c.state].WriteString(rest[:whole])
+	c.note(rest[:whole])
+	c.held = rest[whole:]
 
+	return read[ChunkContentSplitterStateText].String(), read[ChunkContentSplitterStateReasoning].String()
+}
+
+func (c *chunkContentSplitter) note(read string) {
+	if c.state == ChunkContentSplitterStateText {
+		c.hasText = c.hasText || strings.TrimSpace(read) != ""
+	} else if c.quoted.Len() > 0 {
+		c.quoted.WriteString(read)
+	}
+}
+
+func (c *chunkContentSplitter) Quoted() string {
+	if c == nil {
+		return ""
+	}
+
+	c.mx.Lock()
+	defer c.mx.Unlock()
+
+	quoted := c.quoted.String()
+	if quoted != "" {
+		c.quoted.Reset()
 		c.state = ChunkContentSplitterStateText
-		suffix := matches[1]
-		chunk = matches[3]
-		return chunk, suffix
+	}
+	return quoted
+}
+
+func (c *chunkContentSplitter) KeepInnerTags(said string) {
+	if c == nil {
+		return
 	}
 
-	matches := reMatchStartReasoningContent.FindStringSubmatch(chunk)
-	if len(matches) < 3 {
-		return chunk, ""
+	c.mx.Lock()
+	defer c.mx.Unlock()
+
+	c.keepsInnerTags = true
+	c.hasText = c.hasText || strings.TrimSpace(said) != ""
+}
+
+func (c *chunkContentSplitter) Flush() (string, string) {
+	if c == nil {
+		return "", ""
 	}
 
-	c.state = ChunkContentSplitterStateReasoning
-	prefix := matches[1]
-	reasoning := matches[3]
+	c.mx.Lock()
+	defer c.mx.Unlock()
 
-	matches = reMatchEndReasoningContent.FindStringSubmatch(reasoning)
-	if len(matches) < 3 {
-		return prefix, reasoning
+	held := c.held
+	c.note(held)
+	c.held = ""
+	if c.state == ChunkContentSplitterStateReasoning {
+		return "", held
 	}
+	return held, ""
+}
 
-	c.state = ChunkContentSplitterStateText
-	suffix := matches[1]
-	chunk = matches[3]
-	return prefix + " " + chunk, suffix
+func firstTag(text string, tags []string) (at, size int) {
+	at = -1
+	for _, tag := range tags {
+		if i := strings.Index(text, tag); i >= 0 && (at < 0 || i < at) {
+			at, size = i, len(tag)
+		}
+	}
+	return at, size
+}
+
+// begunTag returns the length of the end of text that a tag may go on from.
+func begunTag(text string, tags []string) int {
+	from := strings.LastIndexByte(text, '<')
+	if from < 0 {
+		return 0
+	}
+	for _, tag := range tags {
+		if strings.HasPrefix(tag, text[from:]) {
+			return len(text) - from
+		}
+	}
+	return 0
 }
 
 func (c *chunkContentSplitter) GetState() ChunkContentSplitterState {
@@ -207,6 +321,14 @@ func SplitContent(content string) (string, string) {
 	return reasoning, text
 }
 
+func SplitCutContent(content string) (string, string) {
+	reasoning, text := SplitContent(content)
+	if cut := reMatchCutReasoning.FindStringSubmatch(text); reasoning == "" && cut != nil {
+		return strings.Trim(cut[1], trimCharset), ""
+	}
+	return reasoning, text
+}
+
 func SplitContentWithReasoning(content string) (*ContentReasoning, string) {
 	reasoning, text := SplitContent(content)
 	return &ContentReasoning{
@@ -226,6 +348,9 @@ func IsReasoningModel(model string) bool {
 // This can be used by LLM implementations that want to extend rather than replace
 // the default detection logic.
 func DefaultIsReasoningModel(model string) bool {
+	if _, own := chatTemplateOf(model); own || DashScopeQwen4(model) || reasonsOnOpenRouter(model) {
+		return true
+	}
 	for _, form := range modelSpellings(model) {
 		if namesReasoningModel(form) {
 			return true
@@ -235,14 +360,14 @@ func DefaultIsReasoningModel(model string) bool {
 }
 
 // ServedByMistral reports whether the name is one only Mistral's endpoint uses:
-// a Mistral family, or GLM spelled the way Mistral lists it (glm-5-2, zai-glm-5-2),
-// bare or behind LiteLLM's mistral/ prefix.
+// a Mistral family, or GLM spelled the way Mistral lists it (glm-5-2, zai-glm-5-2, never
+// with a dot, as Cerebras does), bare or behind LiteLLM's mistral/ prefix.
 func ServedByMistral(model string) bool {
 	m := strings.TrimPrefix(strings.ToLower(model), "mistral/")
 	if strings.ContainsAny(m, "/:") {
 		return false
 	}
-	if strings.HasPrefix(m, "zai-glm") || strings.HasPrefix(m, "magistral-") ||
+	if strings.HasPrefix(m, "zai-glm") && !strings.Contains(m, ".") || strings.HasPrefix(m, "magistral-") ||
 		mistralReasons(m) || mistralWithoutReasoning(m) {
 		return true
 	}
@@ -267,7 +392,7 @@ func isDigits(s string) bool {
 }
 
 func mistralWithoutReasoning(model string) bool {
-	if mistralReasons(model) || strings.HasPrefix(model, "magistral") {
+	if mistralReasons(model) || strings.HasPrefix(model, "magistral") || strings.HasPrefix(model, "ministral-") && strings.Contains(model, "reasoning") {
 		return false
 	}
 	for _, prefix := range []string{
@@ -286,7 +411,8 @@ func mistralReasons(model string) bool {
 	}
 	for _, prefix := range []string{
 		"mistral-medium-3", "mistral-medium-latest", "mistral-medium-2604",
-		"mistral-small-2603", "mistral-small-latest",
+		"mistral-small-2603", "mistral-small-latest", "mistral-small-4",
+		"mistral-large-4", "mistral-5-",
 		"mistral-vibe-cli",
 	} {
 		if strings.HasPrefix(model, prefix) {
@@ -294,6 +420,10 @@ func mistralReasons(model string) bool {
 		}
 	}
 	return false
+}
+
+func IsMistralLarge4(model string) bool {
+	return namesFamily(model, "mistral-large-4")
 }
 
 func nvidiaNonChatSurface(model string) bool {
@@ -373,10 +503,10 @@ func namesReasoningModel(modelLower string) bool { //nolint:funlen // a flat cat
 	}
 
 	// Qwen reasoning models. Qwen3.x thinking is user-toggleable with configurable
-	// sampling, so the bare qwen3 prefix must not force temperature pinning; only
-	// an explicit "thinking" marker or the QwQ line count as always-on reasoning.
+	// sampling, so the bare qwen3 prefix must not force temperature pinning.
 	if (strings.HasPrefix(modelLower, "qwen") && ThinkingMarkedInName(modelLower)) ||
-		strings.Contains(modelLower, "qwq-") ||
+		strings.HasPrefix(modelLower, "qwq") || strings.HasPrefix(modelLower, "qvq") ||
+		strings.Contains(modelLower, "qwq-") || strings.Contains(modelLower, "qvq-") ||
 		QwenThinkingRequiresStream(modelLower) ||
 		QwenThinkingEnabledByFlag(modelLower) ||
 		qwenReasonsUnasked(modelLower) {
@@ -412,6 +542,7 @@ func namesReasoningModel(modelLower string) bool { //nolint:funlen // a flat cat
 	if (strings.Contains(modelLower, "aion-") && !strings.Contains(modelLower, "aion-rp")) ||
 		(strings.Contains(modelLower, "olmo-") && strings.Contains(modelLower, "-think")) ||
 		strings.Contains(modelLower, "nova-2-lite") ||
+		hasGeneration(modelLower, "amazon-ergo-1.0") ||
 		strings.Contains(modelLower, "trinity-mini") ||
 		strings.Contains(modelLower, "ernie-4.5") ||
 		strings.Contains(modelLower, "seed-1.6") ||
@@ -467,7 +598,7 @@ func ThinkingOptIn(model string) bool {
 		return true
 	}
 	for _, form := range modelSpellings(model) {
-		if mistralReasons(form) || strings.HasPrefix(form, "magistral") ||
+		if mistralReasons(form) && !IsMistralLarge4(form) && !strings.HasPrefix(form, "mistral-5-") || strings.HasPrefix(form, "magistral") ||
 			strings.HasPrefix(form, "ernie-4.5") {
 			return true
 		}

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 )
 
@@ -15,9 +17,7 @@ func TestReasoningSupportForNewerGeneration(t *testing.T) {
 		provider reasoning.Provider
 		want     bool
 	}{
-		{"gpt-6", reasoning.ProviderOpenAI, true},
-		{"claude-opus-6", reasoning.ProviderAnthropic, true},
-		{"gemini-4-pro", reasoning.ProviderGoogleAI, true},
+		{"gpt-5.3-codex", reasoning.ProviderOpenAI, true},
 		{"gpt-4o", reasoning.ProviderOpenAI, false},
 		{"claude-3-5-sonnet-latest", reasoning.ProviderAnthropic, false},
 	}
@@ -29,6 +29,43 @@ func TestReasoningSupportForNewerGeneration(t *testing.T) {
 		if s.Known {
 			t.Errorf("ReasoningSupportFor(%q).Known = true, want false: the tiers are a guess, not a fact", tc.model)
 		}
+	}
+}
+
+func TestAnUnlistedVersionIsAnsweredStrictlyByTheReleaseItFollows(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		model, documented string
+		provider          reasoning.Provider
+	}{
+		{"claude-opus-6", "claude-opus-5-6", reasoning.ProviderAnthropic},
+		{"gpt-6", "gpt-6-sol", reasoning.ProviderOpenAI},
+		{"gpt-5.7", "gpt-5.6", reasoning.ProviderOpenAI},
+		{"kimi-k4", "kimi-k3", reasoning.ProviderOpenAI},
+		{"gemini-4-pro", "gemini-3.1-pro-preview", reasoning.ProviderGoogleAI},
+	} {
+		got := ReasoningSupportFor(tc.model, tc.provider)
+		want := ReasoningSupportFor(tc.documented, tc.provider)
+		require.Equal(t, tc.documented, got.Inherited, tc.model)
+		require.Empty(t, want.Inherited, tc.documented)
+		want.Inherited = got.Inherited
+		require.Equal(t, want, got, tc.model)
+	}
+}
+
+func TestQwen4ReasoningControlsOnDashScope(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"dashscope/qwen4-max", "dashscope/qwen4-35b-a3b", "qwencloud/qwen4-max", "qwencloud/qwen4-35b-a3b"} {
+		s := ReasoningSupportFor(model, reasoning.ProviderOpenAI)
+		require.True(t, s.Known, model)
+		require.True(t, s.Supported, model)
+		require.False(t, s.CannotDisable, model)
+		require.NotNil(t, s.DefaultOn, model)
+		require.True(t, *s.DefaultOn, model)
+		require.Equal(t, ReasoningMechanismAdaptiveAndBudget, s.Mechanism, model)
+		require.Equal(t, []ReasoningEffort{"low", "high", "xhigh"}, s.Efforts, model)
 	}
 }
 
@@ -116,10 +153,20 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 	})
 
 	t.Run("an unclassified OpenAI model names no effort tiers", func(t *testing.T) {
-		s := ReasoningSupportFor("gpt-5.7", reasoning.ProviderOpenAI)
+		s := ReasoningSupportFor("gpt-7-codex", reasoning.ProviderOpenAI)
 		eq(t, "Supported", s.Supported, true)
 		if s.Efforts != nil {
-			t.Errorf("Efforts = %v, want nil: the tiers of gpt-5.7 are not classified", s.Efforts)
+			t.Errorf("Efforts = %v, want nil: the tiers of gpt-7-codex are not classified", s.Efforts)
+		}
+	})
+
+	t.Run("a vendor's levels are not OpenRouter's", func(t *testing.T) {
+		vendor := ReasoningSupportFor("deepseek/deepseek-v4-pro", reasoning.ProviderOpenAI)
+		if want := []ReasoningEffort{"low", "high", "max"}; !slices.Equal(vendor.Efforts, want) {
+			t.Errorf("Efforts = %v, want %v", vendor.Efforts, want)
+		}
+		if routed := ReasoningSupportFor("openrouter/deepseek/deepseek-v4-pro", reasoning.ProviderOpenAI); routed.Efforts != nil {
+			t.Errorf("Efforts = %v, want nil: OpenRouter lists its own", routed.Efforts)
 		}
 	})
 
@@ -151,7 +198,7 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 		eq(t, "gpt-5.5 Mechanism",
 			ReasoningSupportFor("gpt-5.5", reasoning.ProviderOpenAI).Mechanism, ReasoningMechanismAdaptive)
 		eq(t, "unclassified model Mechanism",
-			ReasoningSupportFor("gpt-5.3", reasoning.ProviderOpenAI).Mechanism, ReasoningMechanismUnknown)
+			ReasoningSupportFor("gpt-7-codex", reasoning.ProviderOpenAI).Mechanism, ReasoningMechanismUnknown)
 	})
 
 	t.Run("a model outside the capability table is not reported as classified", func(t *testing.T) {
@@ -159,10 +206,10 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 		eq(t, "gpt-5.5 Known", classified.Known, true)
 		eq(t, "gpt-5.5 Efforts present", len(classified.Efforts) > 0, true)
 
-		unclassified := ReasoningSupportFor("gpt-5.3", reasoning.ProviderOpenAI)
-		eq(t, "gpt-5.3 Supported", unclassified.Supported, true)
-		eq(t, "gpt-5.3 Known", unclassified.Known, false)
-		eq(t, "gpt-5.3 Efforts empty", len(unclassified.Efforts), 0)
+		unclassified := ReasoningSupportFor("gpt-7-codex", reasoning.ProviderOpenAI)
+		eq(t, "gpt-7-codex Supported", unclassified.Supported, true)
+		eq(t, "gpt-7-codex Known", unclassified.Known, false)
+		eq(t, "gpt-7-codex Efforts empty", len(unclassified.Efforts), 0)
 	})
 
 	t.Run("OpenAI effort set is model-dependent", func(t *testing.T) {
@@ -226,7 +273,6 @@ func TestReasoningSupportFor(t *testing.T) { //nolint:funlen // table-driven tes
 	})
 
 	t.Run("production Gemini 3.x / Gemma 4 are Known and classified", func(t *testing.T) {
-		// Mirrors pentagi backend/pkg/providers/gemini/models.yml.
 		cases := []struct {
 			model         string
 			cannotDisable bool
@@ -275,7 +321,6 @@ func TestOpenAIHintSurvivesTheTransportLabel(t *testing.T) {
 	labels := []reasoning.Provider{
 		reasoning.ProviderUnknown,
 		reasoning.ProviderGoogleAI,
-		reasoning.ProviderBedrock,
 		reasoning.ProviderAnthropic,
 	}
 
@@ -313,6 +358,24 @@ func TestNonOpenAIModelsKeepTheirOwnBranch(t *testing.T) {
 	for _, model := range []string{"grok-4", "glm-5", "gemini-2.5-flash"} {
 		if got := ReasoningSupportFor(model, reasoning.ProviderUnknown); got.Known {
 			t.Errorf("%s behind an unknown label must stay unclassified, got %+v", model, got)
+		}
+	}
+}
+
+func TestOpenRouterCannotDisableFollowsResolveOff(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{
+		"openrouter/openai/gpt-6-luna", "openrouter/openai/gpt-6.3-astra",
+		"openrouter/anthropic/claude-sonnet-5", "openrouter/anthropic/claude-opus-5.5",
+		"openrouter/deepseek/deepseek-v4-pro", "openrouter/moonshotai/kimi-k3",
+		"openrouter/qwen/qwen4-max", "openrouter/mistralai/mistral-large-4-0",
+		"openrouter/x-ai/grok-4.5", "openrouter/google/gemini-3.8-flash",
+	} {
+		got := ReasoningSupportFor(model, reasoning.ProviderOpenAI).CannotDisable
+		want := reasoning.ResolveOff(model, reasoning.ProviderOpenAI) == reasoning.OffUnsupported
+		if got != want {
+			t.Errorf("CannotDisable(%q) = %v, ResolveOff unsupported = %v", model, got, want)
 		}
 	}
 }
@@ -416,6 +479,7 @@ func TestTheHintDoesNotOfferOffOnAModelThatAlwaysReasons(t *testing.T) {
 		{"kimi-k2.7-code", true},
 		{"kimi-k2-thinking", true},
 		{"kimi-k2.6", false},
+		{"grok-4.5", true},
 	} {
 		s := ReasoningSupportFor(tc.model, reasoning.ProviderOpenAI)
 		if !s.Supported {
@@ -482,6 +546,14 @@ func TestTheBedrockHintOffersOnlyTheLevelsTheConverseDoorSends(t *testing.T) {
 		{"minimax.minimax-m2.1", nil, ReasoningMechanismUnknown},
 		{"minimax.minimax-m2", nil, ReasoningMechanismUnknown},
 		{"nvidia.nemotron-super-3-120b", nil, ReasoningMechanismUnknown},
+		{"us.openai.gpt-6.3-astra", nil, ReasoningMechanismUnknown},
+		{"us.openai.gpt-6.1-terra", nil, ReasoningMechanismUnknown},
+		{"moonshotai.kimi-k3", nil, ReasoningMechanismUnknown},
+		{"us.moonshotai.kimi-k4", nil, ReasoningMechanismUnknown},
+		{"mistral.mistral-5-flash", nil, ReasoningMechanismUnknown},
+		{"mistral.mistral-6-flash", nil, ReasoningMechanismUnknown},
+		{"mistral.mistral-large-4", nil, ReasoningMechanismUnknown},
+		{"minimax.minimax-m4", nil, ReasoningMechanismUnknown},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			t.Parallel()
@@ -507,12 +579,34 @@ func TestTheBedrockHintOffersOnlyTheLevelsTheConverseDoorSends(t *testing.T) {
 			if s.DefaultOn == nil || !*s.DefaultOn {
 				t.Errorf("%s: the model reasons when reasoning is unset, the hint must say so", tc.model)
 			}
-			if other := ReasoningSupportFor(tc.model, reasoning.ProviderOpenAI); len(other.Efforts) > 0 {
-				t.Errorf("%s: the openai door never sends the Converse field, yet its hint advertises %v",
-					tc.model, other.Efforts)
-			}
 		})
 	}
+}
+
+func TestTheBedrockHintOffersAGLMTheLevelsItsCardLists(t *testing.T) {
+	t.Parallel()
+
+	for model, efforts := range map[string][]ReasoningEffort{
+		"us.zai.glm-5.3":     {ReasoningLow, ReasoningMedium, ReasoningHigh, ReasoningXHigh, ReasoningMax},
+		"global.zai.glm-5.4": {ReasoningLow, ReasoningHigh, ReasoningMax},
+	} {
+		want := ReasoningSupport{
+			Supported: true, Known: true, CannotDisable: true,
+			Efforts: efforts, Mechanism: ReasoningMechanismAdaptive, DefaultOn: boolPtr(true),
+		}
+		require.Equal(t, want, ReasoningSupportFor(model, reasoning.ProviderBedrock), model)
+	}
+	require.Equal(t, []ReasoningEffort{ReasoningLow, ReasoningHigh, ReasoningMax},
+		ReasoningSupportFor("us.zai.glm-5.3", reasoning.ProviderOpenAI).Efforts, "the levels that door sends")
+}
+
+func TestTheBedrockHintSaysErgoReasonsAndCannotBeDisabled(t *testing.T) {
+	t.Parallel()
+
+	s := ReasoningSupportFor("us.amazon.ergo-1.0", reasoning.ProviderBedrock)
+	require.True(t, s.Supported)
+	require.True(t, s.CannotDisable)
+	require.Empty(t, s.Efforts, "the card gives it one depth")
 }
 
 func TestTheBedrockHintOffersNovaOffAndTheLevelsTheDoorSends(t *testing.T) {
@@ -670,7 +764,7 @@ func TestDeepSeekFlashResolvesLikeTheNameItReplaced(t *testing.T) {
 func TestTheOllamaDoorKeepsTheOffControlItsVendorDocuments(t *testing.T) {
 	t.Parallel()
 
-	for _, model := range []string{"deepseek-r1:7b", "qwen3:8b", "magistral-small:24b"} {
+	for _, model := range []string{"deepseek-r1:7b", "qwen3:8b", "magistral-small:24b", "gpt-oss:120b"} {
 		if ReasoningSupportFor(model, reasoning.ProviderOllama).CannotDisable {
 			t.Errorf("%s: the hint hides an off control the ollama door sends", model)
 		}
@@ -678,10 +772,6 @@ func TestTheOllamaDoorKeepsTheOffControlItsVendorDocuments(t *testing.T) {
 
 	if !ReasoningSupportFor("deepseek-r1", reasoning.ProviderOpenAI).CannotDisable {
 		t.Error("deepseek-r1 on its vendor door refuses an off, the hint should say so")
-	}
-
-	if !ReasoningSupportFor("gpt-oss:120b", reasoning.ProviderOllama).CannotDisable {
-		t.Error("gpt-oss ignores booleans and its trace cannot be disabled: the hint must say so")
 	}
 }
 
@@ -694,8 +784,8 @@ func TestTheOllamaHintOffersGPTOSSTheLevelsOllamaDocuments(t *testing.T) {
 		if !slices.Equal(s.Efforts, want) {
 			t.Errorf("%s Efforts = %v, want %v: a consumer offers only the levels the hint lists", model, s.Efforts, want)
 		}
-		if !s.Known || !s.Supported || !s.CannotDisable {
-			t.Errorf("%s = %+v, want a classified reasoning model whose thinking cannot be turned off", model, s)
+		if !s.Known || !s.Supported || s.CannotDisable {
+			t.Errorf("%s = %+v, want a classified reasoning model whose off the door sends", model, s)
 		}
 		if s.Mechanism != ReasoningMechanismAdaptive {
 			t.Errorf("%s Mechanism = %v, want adaptive: ollama takes a level, never a token budget", model, s.Mechanism)
@@ -711,9 +801,8 @@ func TestTheOllamaHintOffersGPTOSSTheLevelsOllamaDocuments(t *testing.T) {
 		}
 	}
 
-	if efforts := ReasoningSupportFor("gpt-oss:120b", reasoning.ProviderUnknown).Efforts; len(efforts) != 0 {
-		t.Errorf("gpt-oss:120b on an unknown provider offers %v, but these levels are what ollama documents for its own door",
-			efforts)
+	if efforts := ReasoningSupportFor("gpt-oss:120b", reasoning.ProviderUnknown).Efforts; !slices.Equal(efforts, want) {
+		t.Errorf("gpt-oss:120b on an unknown provider offers %v, want the model's own %v", efforts, want)
 	}
 }
 
@@ -825,10 +914,73 @@ func TestTheAstraHintOffersTheLevelsItsCardListsAndNoDisable(t *testing.T) {
 			if !s.CannotDisable {
 				t.Errorf("%s CannotDisable = false, want true: the vendor answers HTTP 400 to reasoning_effort none", model)
 			}
-			want := []ReasoningEffort{ReasoningLow, ReasoningMedium, ReasoningHigh, ReasoningXHigh}
+			want := []ReasoningEffort{ReasoningLow, ReasoningMedium, ReasoningHigh, ReasoningXHigh, ReasoningMax}
 			if !slices.Equal(s.Efforts, want) {
-				t.Errorf("%s efforts = %v, want %v: the vendor refuses max with this model", model, s.Efforts, want)
+				t.Errorf("%s efforts = %v, want %v", model, s.Efforts, want)
 			}
 		})
+	}
+}
+
+func TestTheOllamaHintReadsGemmaByOllamasLibraryName(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{"gemma4", "gemma4:31b", "gemma4:e4b"} {
+		s := ReasoningSupportFor(model, reasoning.ProviderOllama)
+		if !s.Supported || s.CannotDisable {
+			t.Errorf("%s = %+v: Ollama lists thinking for gemma4 with think values false and true", model, s)
+		}
+		if !reasoning.IsReasoningModel(model) {
+			t.Errorf("%s: a consumer without the server's capabilities reads the model as not thinking", model)
+		}
+		if s.Inherited != "" {
+			t.Errorf("%s: Gemma 4 is a listed release, yet the hint says it follows %s", model, s.Inherited)
+		}
+	}
+
+	for _, model := range []string{"gemma3:27b", "gemma3n:e4b"} {
+		if reasoning.IsReasoningModel(model) {
+			t.Errorf("%s: Gemma 3 does not think, as gemma-3-27b-it does not", model)
+		}
+		if inherited := ReasoningSupportFor(model, reasoning.ProviderOllama).Inherited; inherited != "" {
+			t.Errorf("%s: a listed release, yet the hint says it follows %s", model, inherited)
+		}
+	}
+
+	if got := ReasoningSupportFor("gemma5:31b", reasoning.ProviderOllama).Inherited; got != "gemma-4-26b-a4b-it" {
+		t.Errorf("gemma5:31b follows %q, want the newest listed Gemma", got)
+	}
+}
+
+func TestTheOllamaHintOffersOffWhereTheOtherDoorsRefuseIt(t *testing.T) {
+	t.Parallel()
+
+	for model, want := range map[string]reasoning.OffWire{
+		"gpt-oss:120b": reasoning.OffMinimalLevel, "glm-5.3": reasoning.OffMinimalLevel,
+		"glm-5.3-flash": reasoning.OffMinimalLevel, "minimax-m2.7": reasoning.OffMinimalLevel,
+		"kimi-k3": reasoning.OffDisableThinkBool, "kimi-k2.7-code": reasoning.OffDisableThinkBool,
+		"mistral-large-4": reasoning.OffDisableThinkBool,
+	} {
+		if got := reasoning.ResolveOff(model, reasoning.ProviderOllama); got != want {
+			t.Errorf("ResolveOff(%q, ProviderOllama) = %v, want %v", model, got, want)
+		}
+		if ReasoningSupportFor(model, reasoning.ProviderOllama).CannotDisable {
+			t.Errorf("%s: the hint hides an off the ollama door sends", model)
+		}
+		if !ReasoningSupportFor(model, reasoning.ProviderOpenAI).CannotDisable {
+			t.Errorf("%s: the hint offers an off the openai door refuses", model)
+		}
+	}
+}
+
+func TestTheHintKeepsOffForWeightsNobodyListed(t *testing.T) {
+	t.Parallel()
+
+	for model, cannotDisable := range map[string]bool{
+		"qwen3.5:4b": false, "RedHatAI/Qwen3.6-27B-FP8-dynamic": false, "hcnsec/Qwen3.6-35B-A3B": false,
+		"DeepSeek-V4.1-Flash": false, "my-model": false,
+		"qwq:32b": true, "glm-5.3": true, "kimi-k3": true, "gpt-oss:20b": true, "Qwen/Qwen3-Next-80B-A3B-Thinking": true, "grok-4.7": true, "grok-4.20": true,
+	} {
+		require.Equal(t, cannotDisable, ReasoningSupportFor(model, reasoning.ProviderOpenAI).CannotDisable, model)
 	}
 }

@@ -17,7 +17,7 @@ import (
 
 type deepSeekTextGenerationInput struct {
 	Prompt      string   `json:"prompt"`
-	Temperature float64  `json:"temperature,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
 	TopP        float64  `json:"top_p,omitempty"`
 	MaxTokens   int      `json:"max_tokens,omitempty"`
 	Stop        []string `json:"stop,omitempty"`
@@ -38,18 +38,17 @@ type deepSeekStreamingResponseChunk struct {
 }
 
 func createDeepSeekCompletion(ctx context.Context,
-	client *bedrockruntime.Client,
+	client legacyRuntime,
 	modelID string,
 	messages []Message,
 	options llms.CallOptions,
 	warn *llms.Warnings,
 ) (*llms.ContentResponse, error) {
-	// Format prompt with DeepSeek-R1 required formatting
 	prompt := formatDeepSeekPrompt(messages)
 
 	input := deepSeekTextGenerationInput{
 		Prompt:      prompt,
-		Temperature: options.GetTemperature(),
+		Temperature: options.Temperature,
 		TopP:        options.GetTopP(),
 		MaxTokens:   maxTokensOnTheWire(warn, modelID, options, 512),
 		Stop:        options.StopWords,
@@ -88,6 +87,9 @@ func createDeepSeekCompletion(ctx context.Context,
 		return nil, err
 	}
 
+	if len(output.Choices) == 0 {
+		return nil, errors.New("no results")
+	}
 	choices := make([]*llms.ContentChoice, 0, len(output.Choices))
 	for _, choice := range output.Choices {
 		choices = append(choices, &llms.ContentChoice{
@@ -135,7 +137,7 @@ func formatDeepSeekPrompt(messages []Message) string {
 	return sb.String()
 }
 
-func parseDeepSeekStreamingResponse(ctx context.Context, client *bedrockruntime.Client, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
+func parseDeepSeekStreamingResponse(ctx context.Context, client legacyRuntime, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
 	output, err := client.InvokeModelWithResponseStream(ctx, modelInput)
 	if err != nil {
 		return nil, err
@@ -153,10 +155,6 @@ func parseDeepSeekStreamingResponse(ctx context.Context, client *bedrockruntime.
 
 DoStream:
 	for e := range stream.Events() {
-		if err = stream.Err(); err != nil {
-			streamErr = err
-			break DoStream
-		}
 
 		if v, ok := e.(*types.ResponseStreamMemberChunk); ok {
 			var resp deepSeekStreamingResponseChunk
@@ -180,8 +178,8 @@ DoStream:
 			}
 		}
 	}
-	if err = stream.Err(); err != nil {
-		streamErr = err
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, contentchoices[0].StopReason != "", stream.Err())
 	}
 
 	contentchoices[0].Content = streamedContent.String()

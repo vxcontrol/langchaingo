@@ -19,10 +19,12 @@ var (
 
 	// DefaultClient is the default HTTP client for LangChainGo.
 	// It uses [DefaultTransport] to automatically include proper User-Agent
-	// headers in all requests. This client is recommended for all LangChainGo
+	// headers in all requests, and [CheckRedirect] to keep credentials on the
+	// host they were sent to. This client is recommended for all LangChainGo
 	// HTTP operations unless custom transport behavior is required.
 	DefaultClient = &http.Client{
-		Transport: DefaultTransport,
+		Transport:     DefaultTransport,
+		CheckRedirect: CheckRedirect,
 	}
 )
 
@@ -107,6 +109,8 @@ type ApiKeyTransport struct {
 // RoundTrip implements the [http.RoundTripper] interface. It optionally configures
 // an HTTP proxy, rewrites the request URL to use a custom base URL, adds the API key
 // as a "key" query parameter if not already present, then delegates to the underlying transport.
+// Without a BaseURL, a request that was redirected to another host goes without the key,
+// as [CheckRedirect] has it for headers.
 func (t *ApiKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	transport := t.Transport
 
@@ -192,7 +196,7 @@ func (t *ApiKeyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	// Add API key as query parameter if not already present
-	if q.Get("key") == "" && t.APIKey != "" {
+	if q.Get("key") == "" && t.APIKey != "" && (t.BaseURL != "" || !redirectedAway(req)) {
 		q.Set("key", t.APIKey)
 		newReq.URL.RawQuery = q.Encode()
 	}

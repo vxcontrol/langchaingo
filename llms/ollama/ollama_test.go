@@ -142,7 +142,19 @@ func TestGenerateContent(t *testing.T) {
 }
 
 func TestToolCall(t *testing.T) {
-	llm := newTestClient(t)
+	answers := []string{
+		`{"model":"qwen3:8b","message":{"role":"assistant","content":"","thinking":"I should call getTime.",` +
+			`"tool_calls":[{"id":"call_5mcuudtb","function":{"index":0,"name":"getTime","arguments":{}}}]},"done":true,"done_reason":"stop"}`,
+		`{"model":"qwen3:8b","message":{"role":"assistant","content":"Today's date is August 13, 2010."},"done":true,"done_reason":"stop"}`,
+	}
+	llm, err := New(WithServerURL("http://ollama.test"), WithModel("qwen3:8b"), WithHTTPClient(&http.Client{
+		Transport: showRoundTripper(func(*http.Request) (*http.Response, error) {
+			answer := answers[0]
+			answers = answers[1:]
+			return showHTTPResponse(http.StatusOK, "application/json", answer), nil
+		}),
+	}))
+	require.NoError(t, err)
 
 	parts := []llms.ContentPart{
 		llms.TextContent{Text: "Which date do we have today?"},

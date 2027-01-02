@@ -5,7 +5,7 @@ import "testing"
 func TestGeminiPredicatesAgreeAcrossNameForms(t *testing.T) {
 	t.Parallel()
 
-	for _, group := range [][]string{
+	assertGeminiPredicatesAgree(t, [][]string{
 		{
 			"gemini-2.5-flash",
 			"Gemini-2.5-Flash",
@@ -32,7 +32,59 @@ func TestGeminiPredicatesAgreeAcrossNameForms(t *testing.T) {
 			"text-bison",
 			"projects/gemini-2.5-lab/locations/us-central1/publishers/google/models/text-bison",
 		},
-	} {
+	})
+}
+
+func TestGemini4PredicatesAgreeAcrossNameForms(t *testing.T) {
+	t.Parallel()
+
+	assertGeminiPredicatesAgree(t, [][]string{
+		{
+			"gemini-4-carbon",
+			"Gemini-4-Carbon",
+			"models/gemini-4-carbon",
+			"google/gemini-4-carbon",
+			"gemini-4-carbon-preview",
+			"gemini-4-carbon-2026-11-10",
+			"gemini-4-argon",
+			"models/gemini-4-argon",
+			"google/gemini-4-argon",
+			"projects/p/locations/us-central1/publishers/google/models/gemini-4-carbon",
+		},
+		{
+			"gemini-4-hydrogen",
+			"models/gemini-4-hydrogen",
+			"google/gemini-4-hydrogen",
+			"gemini-4-hydrogen-preview",
+			"gemini-4-hydrogen-001",
+			"projects/p/locations/us-central1/publishers/google/models/gemini-4-hydrogen",
+		},
+		{
+			"gemini-4-neon",
+			"models/gemini-4-neon",
+			"google/gemini-4-neon",
+			"gemini-4-neon-preview",
+			"gemini-4-neon-2026-11-18",
+			"projects/p/locations/us-central1/publishers/google/models/gemini-4-neon",
+		},
+		{
+			"gemini-4-helium",
+			"models/gemini-4-helium",
+			"google/gemini-4-helium",
+			"gemini-4-helium-preview",
+			"gemini-helium",
+			"models/gemini-helium",
+			"google/gemini-helium",
+			"gemini-helium-preview",
+			"projects/p/locations/us-central1/publishers/google/models/gemini-4-helium",
+		},
+	})
+}
+
+func assertGeminiPredicatesAgree(t *testing.T, groups [][]string) {
+	t.Helper()
+
+	for _, group := range groups {
 		canonical := group[0]
 		want := struct {
 			thinking     bool

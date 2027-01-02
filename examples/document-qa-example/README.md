@@ -30,7 +30,7 @@ This example demonstrates how to use the LangChain Go library to perform questio
 
 1. Ensure you have Go installed on your system.
 2. Set up your OpenAI API key as an environment variable.
-3. Run the example using: `go run document_qa.go`
+3. Run the example using: `go run document_qa_example.go`
 
 ## Note
 

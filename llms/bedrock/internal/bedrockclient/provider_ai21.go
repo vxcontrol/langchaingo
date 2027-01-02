@@ -19,11 +19,11 @@ import (
 type ai21TextGenerationInput struct {
 	// The text which the model is requested to continue.
 	Prompt string `json:"prompt"`
-	// Modifies the distribution from which tokens are sampled. Optional, default = 0.7
-	Temperature float64 `json:"temperature,omitempty"`
-	// Sample tokens from the corresponding top percentile of probability mass. Optional, default = 1
+	// Modifies the distribution from which tokens are sampled. Optional
+	Temperature *float64 `json:"temperature,omitempty"`
+	// Sample tokens from the corresponding top percentile of probability mass. Optional
 	TopP float64 `json:"topP,omitempty"`
-	// The maximum number of tokens to generate per result. Optional, default = 16
+	// The maximum number of tokens to generate per result. Optional
 	MaxTokens int `json:"maxTokens,omitempty"`
 	// Stops decoding if any of the strings is generated. Optional.
 	StopSequences []string `json:"stopSequences,omitempty"`
@@ -52,7 +52,7 @@ type ai21JambaInput struct {
 		Content string `json:"content"`
 	} `json:"messages"`
 	MaxTokens   int      `json:"max_tokens,omitempty"`
-	Temperature float64  `json:"temperature,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
 	TopP        float64  `json:"top_p,omitempty"`
 	Stop        []string `json:"stop,omitempty"`
 	N           int      `json:"n,omitempty"`
@@ -93,7 +93,7 @@ type ai21StreamingResponseChunk struct {
 // Legacy AI21 response structure for J2 models
 type ai21TextGenerationOutput struct {
 	// The ID of the request
-	ID any `json:"id"` // Docs say it's a string, got number
+	ID any `json:"id"`
 	// The prompt that was used for the request
 
 	// The input fields of the request (minified)
@@ -152,7 +152,7 @@ func getAi21Role(role llms.ChatMessageType) (string, error) {
 	}
 }
 
-func createAi21Completion(ctx context.Context, client *bedrockruntime.Client, modelID string, messages []Message, options llms.CallOptions, warn *llms.Warnings) (*llms.ContentResponse, error) {
+func createAi21Completion(ctx context.Context, client legacyRuntime, modelID string, messages []Message, options llms.CallOptions, warn *llms.Warnings) (*llms.ContentResponse, error) {
 	// Check if this is a Jamba model (use messages API)
 	if IsAi21Jamba(modelID) {
 		return createAi21JambaCompletion(ctx, client, modelID, messages, options, warn)
@@ -162,7 +162,7 @@ func createAi21Completion(ctx context.Context, client *bedrockruntime.Client, mo
 	txt := processInputMessagesGeneric(messages)
 	inputContent := ai21TextGenerationInput{
 		Prompt:        txt,
-		Temperature:   options.GetTemperature(),
+		Temperature:   options.Temperature,
 		TopP:          options.GetTopP(),
 		MaxTokens:     maxTokensOnTheWire(warn, modelID, options, 2048),
 		StopSequences: options.StopWords,
@@ -211,6 +211,9 @@ func createAi21Completion(ctx context.Context, client *bedrockruntime.Client, mo
 		return nil, err
 	}
 
+	if len(output.Completions) == 0 {
+		return nil, errors.New("no results")
+	}
 	choices := make([]*llms.ContentChoice, len(output.Completions))
 	for i, completion := range output.Completions {
 		choices[i] = &llms.ContentChoice{
@@ -232,7 +235,7 @@ func createAi21Completion(ctx context.Context, client *bedrockruntime.Client, mo
 	return &llms.ContentResponse{Choices: choices}, nil
 }
 
-func createAi21JambaCompletion(ctx context.Context, client *bedrockruntime.Client, modelID string, messages []Message, options llms.CallOptions, warn *llms.Warnings) (*llms.ContentResponse, error) {
+func createAi21JambaCompletion(ctx context.Context, client legacyRuntime, modelID string, messages []Message, options llms.CallOptions, warn *llms.Warnings) (*llms.ContentResponse, error) {
 	jambaMessages := make([]struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`
@@ -250,7 +253,7 @@ func createAi21JambaCompletion(ctx context.Context, client *bedrockruntime.Clien
 	inputContent := ai21JambaInput{
 		Messages:    jambaMessages,
 		MaxTokens:   maxTokensOnTheWire(warn, modelID, options, 4096),
-		Temperature: options.GetTemperature(),
+		Temperature: options.Temperature,
 		TopP:        options.GetTopP(),
 		Stop:        options.StopWords,
 		N:           options.GetCandidateCount(),
@@ -289,6 +292,9 @@ func createAi21JambaCompletion(ctx context.Context, client *bedrockruntime.Clien
 		return nil, err
 	}
 
+	if len(output.Choices) == 0 {
+		return nil, errors.New("no results")
+	}
 	choices := make([]*llms.ContentChoice, len(output.Choices))
 	for i, choice := range output.Choices {
 		choices[i] = &llms.ContentChoice{
@@ -309,7 +315,7 @@ func createAi21JambaCompletion(ctx context.Context, client *bedrockruntime.Clien
 	return &llms.ContentResponse{Choices: choices}, nil
 }
 
-func parseAi21StreamingResponse(ctx context.Context, client *bedrockruntime.Client, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
+func parseAi21StreamingResponse(ctx context.Context, client legacyRuntime, modelInput *bedrockruntime.InvokeModelWithResponseStreamInput, options llms.CallOptions) (*llms.ContentResponse, error) {
 	output, err := client.InvokeModelWithResponseStream(ctx, modelInput)
 	if err != nil {
 		return nil, err
@@ -327,10 +333,6 @@ func parseAi21StreamingResponse(ctx context.Context, client *bedrockruntime.Clie
 
 DoStream:
 	for e := range stream.Events() {
-		if err = stream.Err(); err != nil {
-			streamErr = err
-			break DoStream
-		}
 
 		if v, ok := e.(*types.ResponseStreamMemberChunk); ok {
 			var resp ai21StreamingResponseChunk
@@ -357,11 +359,11 @@ DoStream:
 
 			// Set token counts if available
 			if resp.Usage.PromptTokens > 0 {
-				contentchoices[0].GenerationInfo["input_tokens"] = resp.Usage.PromptTokens
+				contentchoices[0].GenerationInfo["input_tokens"] = int(resp.Usage.PromptTokens)
 				contentchoices[0].GenerationInfo["PromptTokens"] = int(resp.Usage.PromptTokens)
 			}
 			if resp.Usage.CompletionTokens > 0 {
-				contentchoices[0].GenerationInfo["output_tokens"] = resp.Usage.CompletionTokens
+				contentchoices[0].GenerationInfo["output_tokens"] = int(resp.Usage.CompletionTokens)
 				contentchoices[0].GenerationInfo["CompletionTokens"] = int(resp.Usage.CompletionTokens)
 			}
 			if resp.Usage.PromptTokens > 0 || resp.Usage.CompletionTokens > 0 {
@@ -369,8 +371,8 @@ DoStream:
 			}
 		}
 	}
-	if err = stream.Err(); err != nil {
-		streamErr = err
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, contentchoices[0].StopReason != "", stream.Err())
 	}
 
 	contentchoices[0].Content = streamedContent.String()

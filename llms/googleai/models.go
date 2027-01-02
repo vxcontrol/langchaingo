@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 // ListModels returns the model ids the endpoint serves, with the resource
@@ -12,12 +14,16 @@ func (g *GoogleAI) ListModels(ctx context.Context) ([]string, error) {
 	var ids []string
 	for model, err := range g.client.Models.All(ctx) {
 		if err != nil {
-			return nil, fmt.Errorf("googleai: list models: %w", err)
+			return nil, fmt.Errorf("googleai: list models: %w", vendorerr.Unsent(err))
 		}
 		if model == nil {
 			continue
 		}
-		if id := strings.TrimPrefix(model.Name, "models/"); id != "" {
+		id := model.Name
+		if idx := strings.LastIndex(id, "models/"); idx != -1 {
+			id = id[idx+len("models/"):]
+		}
+		if id != "" {
 			ids = append(ids, id)
 		}
 	}

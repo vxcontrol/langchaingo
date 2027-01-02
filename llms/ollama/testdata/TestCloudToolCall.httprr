@@ -1,5 +1,5 @@
 httprr trace v1
-620 1024
+620 993
 POST https://ollama.com/api/chat HTTP/1.1
 Host: ollama.com
 User-Agent: langchaingo-httprr
@@ -8,40 +8,40 @@ Accept: application/x-ndjson
 Content-Type: application/json
 
 {"model":"gpt-oss:120b","messages":[{"role":"user","content":"What's the weather like in San Francisco?"}],"stream":false,"format":"","tools":[{"type":"function","function":{"name":"getWeather","description":"Get the current weather for a location.","parameters":{"type":"object","required":["location"],"properties":{"location":{"type":"string","description":"The city and state, e.g. San Francisco, CA"}}}}}],"options":{"num_predict":16384}}HTTP/2.0 200 OK
-Content-Length: 494
-Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Length: 489
+Alt-Svc: h3=":443"; ma=2592000
 Content-Type: application/json
-Date: Tue, 10 Mar 2026 10:17:15 GMT
+Date: Wed, 23 Dec 2026 23:49:11 GMT
 Server: Google Frontend
-Traceparent: 00-339276e9a454f0c296f611920b9e1981-aa81cda095634374-00
+Traceparent: 00-4426d8dbd7abf71fbe4457948cdf98e8-39cac9f6adfb7444-00
 Via: 1.1 google
-X-Build-Commit: c70f6448317a56f6efced4c37ce676693c488ed2
-X-Build-Time: 2026-03-09T19:42:26-07:00
-X-Cloud-Trace-Context: 339276e9a454f0c296f611920b9e1981/12286327348028195700
+X-Build-Commit: 28c8ae005681d216583725330818977cd01e9e4a
+X-Build-Time: 2026-12-23T23:45:56+00:00
+X-Cloud-Trace-Context: 4426d8dbd7abf71fbe4457948cdf98e8/4164362866775520324
 X-Frame-Options: DENY
-X-Request-Id: 22ddefb1-c42b-452b-ba8f-a39327685e2b
+X-Request-Id: 971a8080-9b14-4ec1-b871-d631f555fba2
 
-{"model":"gpt-oss:120b","created_at":"2026-03-10T10:17:15.088605375Z","message":{"role":"assistant","content":"","thinking":"The user asks \"What's the weather like in San Francisco?\" We have a function getWeather that requires location string. We'll call it.\n\n","tool_calls":[{"id":"call_onade4wz","function":{"index":0,"name":"getWeather","arguments":{"location":"San Francisco, CA"}}}]},"done":true,"done_reason":"stop","total_duration":656172228,"prompt_eval_count":145,"eval_count":58}
-835 1023
+{"model":"gpt-oss:120b","created_at":"2026-12-23T23:49:11.877625886Z","message":{"role":"assistant","content":"","thinking":"The user asks the weather in San Francisco. Use function getWeather with location \"San Francisco, CA\".","tool_calls":[{"id":"call_b0ciu1nm","function":{"index":0,"name":"getWeather","arguments":{"location":"San Francisco, CA"}}}]},"done":true,"done_reason":"stop","total_duration":323696561,"prompt_eval_count":145,"prompt_eval_cached_count":64,"eval_count":52}
+1030 838
 POST https://ollama.com/api/chat HTTP/1.1
 Host: ollama.com
 User-Agent: langchaingo-httprr
-Content-Length: 658
+Content-Length: 853
 Accept: application/x-ndjson
 Content-Type: application/json
 
-{"model":"gpt-oss:120b","messages":[{"role":"user","content":"What's the weather like in San Francisco?"},{"role":"assistant","content":"","tool_calls":[{"function":{"index":0,"name":"getWeather","arguments":{"location":"San Francisco, CA"}}}]},{"role":"tool","content":"{\"temperature\": 72, \"condition\": \"sunny\"}"}],"stream":false,"format":"","tools":[{"type":"function","function":{"name":"getWeather","description":"Get the current weather for a location.","parameters":{"type":"object","required":["location"],"properties":{"location":{"type":"string","description":"The city and state, e.g. San Francisco, CA"}}}}}],"options":{"num_predict":16384}}HTTP/2.0 200 OK
-Content-Length: 494
-Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+{"model":"gpt-oss:120b","messages":[{"role":"user","content":"What's the weather like in San Francisco?"},{"role":"assistant","content":"","thinking":"The user asks the weather in San Francisco. Use function getWeather with location \"San Francisco, CA\".","tool_calls":[{"id":"call_b0ciu1nm","function":{"index":0,"name":"getWeather","arguments":{"location":"San Francisco, CA"}}}]},{"role":"tool","content":"{\"temperature\": 72, \"condition\": \"sunny\"}","tool_name":"getWeather","tool_call_id":"call_b0ciu1nm"}],"stream":false,"format":"","tools":[{"type":"function","function":{"name":"getWeather","description":"Get the current weather for a location.","parameters":{"type":"object","required":["location"],"properties":{"location":{"type":"string","description":"The city and state, e.g. San Francisco, CA"}}}}}],"options":{"num_predict":16384}}HTTP/2.0 200 OK
+Content-Length: 334
+Alt-Svc: h3=":443"; ma=2592000
 Content-Type: application/json
-Date: Tue, 10 Mar 2026 10:17:17 GMT
+Date: Wed, 23 Dec 2026 23:49:14 GMT
 Server: Google Frontend
-Traceparent: 00-87ddacaeae89b754a32cd38cece2125c-862937372430dab5-00
+Traceparent: 00-d64fa744aea3738cbe4457948cdf96bd-56e47ef088852332-00
 Via: 1.1 google
-X-Build-Commit: c70f6448317a56f6efced4c37ce676693c488ed2
-X-Build-Time: 2026-03-09T19:42:26-07:00
-X-Cloud-Trace-Context: 87ddacaeae89b754a32cd38cece2125c/9667318785097390773
+X-Build-Commit: 28c8ae005681d216583725330818977cd01e9e4a
+X-Build-Time: 2026-12-23T23:45:56+00:00
+X-Cloud-Trace-Context: d64fa744aea3738cbe4457948cdf96bd/6261268953499509554
 X-Frame-Options: DENY
-X-Request-Id: d5512ca6-10d5-47ea-ac07-cbdbd17a0da9
+X-Request-Id: 354d8544-cf48-4bdd-9aa9-d2845a0c274d
 
-{"model":"gpt-oss:120b","created_at":"2026-03-10T10:17:17.16324502Z","message":{"role":"assistant","content":"In San Francisco it’s currently about **72 °F** and the skies are **sunny**. Enjoy the pleasant weather!","thinking":"The user asks: \"What's the weather like in San Francisco?\" We have fetched weather: temperature 72, condition sunny. Need to respond in natural language."},"done":true,"done_reason":"stop","total_duration":766090773,"prompt_eval_count":189,"eval_count":70}
+{"model":"gpt-oss:120b","created_at":"2026-12-23T23:49:14.250150857Z","message":{"role":"assistant","content":"In San Francisco, the weather is currently **72 °F** and **sunny**. Enjoy your day!"},"done":true,"done_reason":"stop","total_duration":292232575,"prompt_eval_count":217,"prompt_eval_cached_count":160,"eval_count":29}

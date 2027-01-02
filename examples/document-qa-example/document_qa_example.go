@@ -51,6 +51,9 @@ func run() error {
 		"input_documents": docs,
 		"question":        "Where did Ankush go to collage?",
 	})
+	if err != nil {
+		return err
+	}
 	fmt.Println(answer)
 
 	return nil

@@ -71,3 +71,57 @@ func TestAPartialAnswerIsSilentWhenTruncationWasNotAsked(t *testing.T) {
 		assert.NotEqual(t, llms.ErrCodeTruncated, apiErr.Code)
 	}
 }
+
+func TestAStreamedToolCallKeepsTheArgumentsThatCameWhenTheyDoNotEnd(t *testing.T) {
+	t.Parallel()
+
+	const (
+		head = `data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5","content":[],"stop_reason":null,"usage":{"input_tokens":10,"output_tokens":1}}}
+
+data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"write_file","input":{}}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\": \"/work/"}}
+
+`
+		rest = `data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"scan.py\"}"}}
+
+`
+		blockStop = `data: {"type":"content_block_stop","index":0}
+
+`
+	)
+
+	for name, tc := range map[string]struct {
+		events, stopReason, arguments string
+	}{
+		"the limit cuts the JSON and the block never stops":   {head, "max_tokens", `{"path": "/work/`},
+		"the limit cuts the JSON and the block stops":         {head + blockStop, "max_tokens", `{"path": "/work/`},
+		"the JSON is whole and the block never stops":         {head + rest, "max_tokens", `{"path":"/work/scan.py"}`},
+		"the model ends the turn on JSON that does not parse": {head + blockStop, "tool_use", `{"path": "/work/`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			llm := answeringLLM(t, "text/event-stream", tc.events+
+				`data: {"type":"message_delta","delta":{"stop_reason":"`+tc.stopReason+`"},"usage":{"output_tokens":700}}
+
+data: {"type":"message_stop"}
+
+`)
+			resp, err := llm.GenerateContent(t.Context(),
+				[]llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "save the scanner")},
+				llms.WithStreamingFunc(func(context.Context, streaming.Chunk) error { return nil }))
+			require.NoError(t, err)
+
+			call := llms.ToolCall{ID: "toolu_1", Type: "function", FunctionCall: &llms.FunctionCall{
+				Name: "write_file", Arguments: tc.arguments,
+			}}
+			choice := resp.Choices[0]
+			assert.Equal(t, []llms.ToolCall{call}, choice.ToolCalls)
+			assert.Equal(t, []llms.ContentPart{call}, choice.Parts)
+			assert.Equal(t, tc.stopReason, choice.StopReason)
+			assert.Equal(t, tc.stopReason == "max_tokens", choice.Truncated)
+			assert.Equal(t, 700, choice.GenerationInfo["CompletionTokens"])
+		})
+	}
+}

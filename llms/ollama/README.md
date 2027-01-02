@@ -399,10 +399,13 @@ WithRunnerMainGPU(0)      // Primary GPU for multi-GPU setups
 
 **Context Window**:
 ```go
-WithRunnerNumCtx(2048)    // Default context size
-WithRunnerNumCtx(8192)    // Larger context for long conversations
-WithRunnerNumCtx(32768)   // Maximum context (memory intensive)
+WithRunnerNumCtx(4096)    // What Ollama itself gives a model on a GPU with less than 24 GiB
+WithRunnerNumCtx(65536)   // What Ollama recommends for agents and other tasks with a large context
 ```
+
+By default Ollama cuts a prompt over the window and answers what is left of it without a word: the system message and the latest messages. `WithTruncate(false)` asks a server of one's own to refuse such a prompt instead.
+
+A text to embed is cut to the window of the model, and its vector has the length 1. Vectors that `/api/embeddings` made, which is what this package asked before, point the same way and have another length: they go on working with the cosine distance, and an index with the inner product or the Euclidean distance has to be built again.
 
 **CPU Threads**:
 ```go
@@ -423,7 +426,7 @@ WithRunnerNumBatch(256)   // Smaller batches (lower memory usage)
 **Temperature Control**:
 ```go
 llms.WithTemperature(0.0)   // Deterministic output
-llms.WithTemperature(0.7)   // Balanced creativity (default)
+llms.WithTemperature(0.7)   // Balanced creativity; unset, the server uses its own default
 llms.WithTemperature(1.0)   // More creative/random
 ```
 
@@ -717,10 +720,10 @@ os.Setenv("OLLAMA_API_KEY", "your-key")
 
 **Context Length Exceeded**:
 ```go
-// Error: "context length exceeded"
+// Error of WithTruncate(false): "request (9030 tokens) exceeds the available context size (4096 tokens), try increasing it"
 // Solution: Increase context size or reduce message history
 llm, _ := ollama.New(
-    ollama.WithRunnerNumCtx(8192),  // Increase from default 2048
+    ollama.WithRunnerNumCtx(65536),
 )
 ```
 

@@ -33,21 +33,21 @@ func (e *ErrStructuredOutputRefusal) Error() string {
 	return fmt.Sprintf("openai structured output: model refused (model=%s choice=%d): %s", e.Model, e.Choice, e.Refusal)
 }
 
-func noJSONObjectReason(model string) string {
+func noJSONObjectReason(model, host string) string {
 	switch {
-	case reasoning.TakesNoResponseFormat(model):
+	case reasoning.TakesNoResponseFormat(model, host):
 		return takesNoResponseFormat
-	case reasoning.TakesNoJSONObject(model):
+	case reasoning.TakesNoJSONObject(model), reasoning.DashScopeTakesNoJSONObject(model, host):
 		return "the vendor has no json_object response format for this model"
 	}
 	return ""
 }
 
-func setJSONMode(req *openaiclient.ChatRequest, model string, opts llms.CallOptions, warn *llms.Warnings) {
+func setJSONMode(req *openaiclient.ChatRequest, model, host string, opts llms.CallOptions, warn *llms.Warnings) {
 	if !opts.GetJSONMode() {
 		return
 	}
-	reason := noJSONObjectReason(model)
+	reason := noJSONObjectReason(model, host)
 	if reason == "" {
 		req.SetResponseFormat(ResponseFormatJSON)
 		return
@@ -60,12 +60,12 @@ func setJSONMode(req *openaiclient.ChatRequest, model string, opts llms.CallOpti
 	}
 }
 
-func setClientResponseFormat(req *openaiclient.ChatRequest, model string, rf *ResponseFormat, warn *llms.Warnings) {
+func setClientResponseFormat(req *openaiclient.ChatRequest, model, host string, rf *ResponseFormat, warn *llms.Warnings) {
 	if rf == nil {
 		return
 	}
 	if rf.Type == ResponseFormatJSON.Type {
-		if reason := noJSONObjectReason(model); reason != "" {
+		if reason := noJSONObjectReason(model, host); reason != "" {
 			warn.Add(llms.Warning{
 				Kind: llms.WarningDrop, Option: "WithResponseFormat", Model: model,
 				Asked: rf.Type, Reason: reason,
@@ -102,7 +102,7 @@ func (o *LLM) setStructuredOutput(req *openaiclient.ChatRequest, opts llms.CallO
 	}
 	model := o.effectiveModel(opts)
 	emulated := o.emulatesStructuredOutput(model, opts)
-	if reason := openAIStructuredOutputUnsupported(model); reason != "" && !emulated {
+	if reason := openAIStructuredOutputUnsupported(model, o.host); reason != "" && !emulated {
 		return &llms.ErrStructuredOutputUnsupported{
 			Provider: providerOpenAI,
 			Model:    model,
@@ -113,13 +113,14 @@ func (o *LLM) setStructuredOutput(req *openaiclient.ChatRequest, opts llms.CallO
 		return err
 	}
 	if emulated {
-		sent, reason := "a prompt instruction", takesNoResponseFormat
-		if noJSONObjectReason(model) == "" {
+		req.ResponseFormat = nil
+		sent, reason := "a prompt instruction", noJSONObjectReason(o.formatRoute(model), o.host)
+		if reason == "" {
 			req.SetResponseFormat(ResponseFormatJSON)
 			sent, reason = "json_object and a prompt instruction", "the vendor's chat completions response_format takes only text and json_object"
 		}
 		// addToolsToRequest has already moved functions into req.Tools.
-		req.Messages = injectSchemaInstruction(req.Messages, so.Schema, len(req.Tools) > 0)
+		req.Messages = injectSchemaInstruction(req.Messages, so.Schema, toolsOnTheWire(req))
 		warn.Add(llms.Warning{
 			Kind: llms.WarningSubstitute, Option: "WithStructuredOutput", Model: model,
 			Asked: so.Name, Sent: sent,
@@ -132,15 +133,30 @@ func (o *LLM) setStructuredOutput(req *openaiclient.ChatRequest, opts llms.CallO
 }
 
 // emulatesStructuredOutput reports whether a structured-output call travels as
-// a prompt instruction: the client opted in with WithStructuredOutputFallback,
-// and the model's vendor takes json_object but no json_schema, which then goes
-// along, or takes no response_format at all.
+// a prompt instruction.
 func (o *LLM) emulatesStructuredOutput(model string, opts llms.CallOptions) bool {
 	if opts.StructuredOutput == nil || !o.structuredOutputFallback {
 		return false
 	}
-	return (reasoning.TakesNoJSONSchema(model) && noJSONObjectReason(model) == "") ||
-		reasoning.TakesNoResponseFormat(model)
+	return takesNoSchema(o.formatRoute(model), o.host)
+}
+
+// formatRoute is the name the response format rules read, not the one on the wire.
+func (o *LLM) formatRoute(model string) string {
+	bare := reasoning.TrimCompatibleRoute(model)
+	if o.servedByOpenAI() || reasoning.PublicProviderHost(o.host) || strings.Contains(bare, "/") || reasoning.ServedByMistral(bare) {
+		return model
+	}
+	for _, route := range []string{"deepseek/", "zai/", "minimax/"} {
+		if takesNoSchema(route+bare, o.host) {
+			return route + bare
+		}
+	}
+	return model
+}
+
+func takesNoSchema(model, host string) bool {
+	return reasoning.TakesNoJSONSchema(model, host) || reasoning.TakesNoResponseFormat(model, host)
 }
 
 // injectSchemaInstruction appends the schema instruction to the last user
@@ -211,7 +227,7 @@ func (o *LLM) validateStructuredResponse(result *openaiclient.ChatCompletionResp
 	}
 	model := o.effectiveModel(opts)
 	for i, c := range result.Choices {
-		if c.FinishReason != openaiclient.FinishReasonStop {
+		if c.FinishReason != openaiclient.FinishReasonStop || len(c.Message.ToolCalls) > 0 {
 			continue
 		}
 		if err := structuredoutput.Validate(so.Schema, providerOpenAI, model, i, string(c.FinishReason), c.Message.Content); err != nil {
@@ -224,7 +240,7 @@ func (o *LLM) validateStructuredResponse(result *openaiclient.ChatCompletionResp
 // openAIStructuredOutputUnsupported names why a model KNOWN to lack Structured
 // Outputs (json_schema) cannot take one, or returns "". Unknown or newer names
 // pass through so the local table never blocks a future model.
-func openAIStructuredOutputUnsupported(model string) string {
+func openAIStructuredOutputUnsupported(model, host string) string {
 	const predates = "model predates Structured Outputs (json_schema)"
 
 	m := strings.ToLower(model)
@@ -232,9 +248,12 @@ func openAIStructuredOutputUnsupported(model string) string {
 		m = m[idx+1:]
 	}
 	switch {
-	case reasoning.TakesNoJSONSchema(model):
+	case reasoning.TakesNoJSONSchema(model, host):
+		if noJSONObjectReason(model, host) != "" {
+			return "the vendor's chat completions response_format takes neither a JSON schema nor json_object for this model"
+		}
 		return "the vendor's chat completions response_format takes only text and json_object"
-	case reasoning.TakesNoResponseFormat(model):
+	case reasoning.TakesNoResponseFormat(model, host):
 		return takesNoResponseFormat
 	case strings.HasPrefix(m, "gpt-3.5"):
 		return predates

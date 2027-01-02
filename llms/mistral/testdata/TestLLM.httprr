@@ -1,0 +1,306 @@
+httprr trace v1
+389 1418
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 187
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":10,"messages":[{"role":"user","content":"Reply with 'Hello' and nothing else"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"top_p":1}HTTP/2.0 200 OK
+Content-Length: 424
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:44 GMT
+Mistral-Correlation-Id: 01a2d514-41aa-7ff1-9cef-9cf554478ca7
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 159
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 12
+X-Kong-Request-Id: 01a2d514-41aa-7ff1-9cef-9cf554478ca7
+X-Kong-Upstream-Latency: 162
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 98
+X-Ratelimit-Remaining-Tokens-Minute: 99757
+X-Ratelimit-Tokens-Query-Cost: 25
+X-Xss-Protection: 1; mode=block
+
+{"id":"cfb5b2651d6447bb9a7471586f748608","created":1798871204,"model":"mistral-small-latest","usage":{"prompt_tokens":23,"total_tokens":25,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","tool_calls":null,"content":"Hello"}}]}476 1415
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 274
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":1,"messages":[{"role":"user","content":"test"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"tools":[{"type":"function","function":{"name":"test_tool","description":"Test tool","parameters":{"type":"object"}}}],"top_p":1}HTTP/2.0 200 OK
+Content-Length: 421
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:44 GMT
+Mistral-Correlation-Id: 01a2d514-419c-7f9f-bb1b-f72f36c40a66
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 160
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 15
+X-Kong-Request-Id: 01a2d514-419c-7f9f-bb1b-f72f36c40a66
+X-Kong-Upstream-Latency: 162
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 98
+X-Ratelimit-Remaining-Tokens-Minute: 99728
+X-Ratelimit-Tokens-Query-Cost: 54
+X-Xss-Protection: 1; mode=block
+
+{"id":"49336d8704dc4fbaa828050d17572185","created":1798871204,"model":"mistral-small-latest","usage":{"prompt_tokens":53,"total_tokens":54,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"length","message":{"role":"assistant","tool_calls":null,"content":""}}]}386 1415
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 184
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":10,"messages":[{"role":"user","content":"Reply with 'OK' and nothing else"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"top_p":1}HTTP/2.0 200 OK
+Content-Length: 421
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:44 GMT
+Mistral-Correlation-Id: 01a2d514-41a1-7d08-a027-531b399af52a
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 167
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 24
+X-Kong-Request-Id: 01a2d514-41a1-7d08-a027-531b399af52a
+X-Kong-Upstream-Latency: 170
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 97
+X-Ratelimit-Remaining-Tokens-Minute: 99757
+X-Ratelimit-Tokens-Query-Cost: 25
+X-Xss-Protection: 1; mode=block
+
+{"id":"5edce265182e4de4b0d3034b62d8bea3","created":1798871204,"model":"mistral-small-latest","usage":{"prompt_tokens":23,"total_tokens":25,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","tool_calls":null,"content":"OK"}}]}385 2087
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 183
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":50,"messages":[{"role":"user","content":"Count from 1 to 3"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"stream":true,"temperature":1,"top_p":1}HTTP/2.0 200 OK
+Content-Length: 1134
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: text/event-stream; charset=utf-8
+Date: Sat, 02 Jan 2027 06:26:46 GMT
+Mistral-Correlation-Id: 01a2d514-47a4-7787-827b-eeece92e2c52
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 159
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 11
+X-Kong-Request-Id: 01a2d514-47a4-7787-827b-eeece92e2c52
+X-Kong-Upstream-Latency: 161
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 96
+X-Ratelimit-Remaining-Tokens-Minute: 99699
+X-Xss-Protection: 1; mode=block
+
+data: {"id":"5b2309d2407a46e8b39f623f83e0d9a4","object":"chat.completion.chunk","created":1798871205,"model":"mistral-small-latest","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"5b2309d2407a46e8b39f623f83e0d9a4","object":"chat.completion.chunk","created":1798871205,"model":"mistral-small-latest","choices":[{"index":0,"delta":{"content":"1"},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz012345678"}
+
+data: {"id":"5b2309d2407a46e8b39f623f83e0d9a4","object":"chat.completion.chunk","created":1798871205,"model":"mistral-small-latest","choices":[{"index":0,"delta":{"content":", 2,"},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz01"}
+
+data: {"id":"5b2309d2407a46e8b39f623f83e0d9a4","object":"chat.completion.chunk","created":1798871205,"model":"mistral-small-latest","choices":[{"index":0,"delta":{"content":" 3"},"finish_reason":"stop"}],"usage":{"prompt_tokens":22,"total_tokens":30,"completion_tokens":8,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"p":"abcdefghij"}
+
+data: [DONE]
+
+638 1548
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 436
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":100,"messages":[{"role":"user","content":"What's the weather in San Francisco?"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"tools":[{"type":"function","function":{"name":"get_weather","description":"Get the weather for a location","parameters":{"properties":{"location":{"description":"The city and country","type":"string"}},"required":["location"],"type":"object"}}}],"top_p":1}HTTP/2.0 200 OK
+Content-Length: 553
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:46 GMT
+Mistral-Correlation-Id: 01a2d514-47af-730c-86d7-1a6d236c627a
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 256
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 11
+X-Kong-Request-Id: 01a2d514-47af-730c-86d7-1a6d236c627a
+X-Kong-Upstream-Latency: 258
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 95
+X-Ratelimit-Remaining-Tokens-Minute: 99594
+X-Ratelimit-Tokens-Query-Cost: 105
+X-Xss-Protection: 1; mode=block
+
+{"id":"dd16385ef2034bcea7a8a01d9535708a","created":1798871205,"model":"mistral-small-latest","usage":{"prompt_tokens":92,"total_tokens":105,"completion_tokens":13,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"ax9hscw85","type":"function","function":{"name":"get_weather","arguments":"{\"location\": \"San Francisco\"}"},"index":0}],"content":""}}]}1594 1418
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 1391
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":10,"messages":[{"role":"system","content":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. "},{"role":"user","content":"Say 'OK'"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"top_p":1}HTTP/2.0 200 OK
+Content-Length: 423
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:46 GMT
+Mistral-Correlation-Id: 01a2d514-47cb-7bd9-ba64-e89c01396a5f
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 532
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 13
+X-Kong-Request-Id: 01a2d514-47cb-7bd9-ba64-e89c01396a5f
+X-Kong-Upstream-Latency: 534
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 94
+X-Ratelimit-Remaining-Tokens-Minute: 99426
+X-Ratelimit-Tokens-Query-Cost: 274
+X-Xss-Protection: 1; mode=block
+
+{"id":"3122492a21ed44889b63b2a0d0e4fa1d","created":1798871205,"model":"mistral-small-latest","usage":{"prompt_tokens":272,"total_tokens":274,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","tool_calls":null,"content":"OK"}}]}364 1428
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 162
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":50,"messages":[{"role":"user","content":"Count to 5"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"top_p":1}HTTP/2.0 200 OK
+Content-Length: 434
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:46 GMT
+Mistral-Correlation-Id: 01a2d514-47f6-7beb-936e-66f05ae36790
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 841
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 15
+X-Kong-Request-Id: 01a2d514-47f6-7beb-936e-66f05ae36790
+X-Kong-Upstream-Latency: 844
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 93
+X-Ratelimit-Remaining-Tokens-Minute: 99666
+X-Ratelimit-Tokens-Query-Cost: 34
+X-Xss-Protection: 1; mode=block
+
+{"id":"367840f6eb034508bf75c178db70c9b7","created":1798871205,"model":"mistral-small-latest","usage":{"prompt_tokens":19,"total_tokens":34,"completion_tokens":15,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","tool_calls":null,"content":"1, 2, 3, 4, 5."}}]}1594 1418
+POST https://api.mistral.ai/v1/chat/completions HTTP/1.1
+Host: api.mistral.ai
+User-Agent: langchaingo-httprr
+Content-Length: 1391
+Authorization: Bearer test-api-key
+Content-Type: application/json
+
+{"max_tokens":10,"messages":[{"role":"system","content":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. "},{"role":"user","content":"Say 'OK'"}],"model":"mistral-small-latest","random_seed":0,"safe_prompt":false,"temperature":1,"top_p":1}HTTP/2.0 200 OK
+Content-Length: 423
+Access-Control-Allow-Origin: *
+Alt-Svc: h3=":443"; ma=86400
+Cf-Cache-Status: DYNAMIC
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json
+Date: Sat, 02 Jan 2027 06:26:48 GMT
+Mistral-Correlation-Id: 01a2d514-4f58-72d5-b89e-ca71782e9b98
+Server: nginx
+Strict-Transport-Security: max-age=15552000; includeSubDomains; preload
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Envoy-Upstream-Service-Time: 236
+X-Frame-Options: DENY
+X-Frame-Options: SAMEORIGIN
+X-Kong-Proxy-Latency: 15
+X-Kong-Request-Id: 01a2d514-4f58-72d5-b89e-ca71782e9b98
+X-Kong-Upstream-Latency: 244
+X-Max-Retry-Attempts-Reached: false
+X-Ratelimit-Limit-Req-Minute: 100
+X-Ratelimit-Limit-Tokens-Minute: 100000
+X-Ratelimit-Remaining-Req-Minute: 92
+X-Ratelimit-Remaining-Tokens-Minute: 99009
+X-Ratelimit-Tokens-Query-Cost: 274
+X-Xss-Protection: 1; mode=block
+
+{"id":"ec86b584a0424309a9dea971189a46d3","created":1798871207,"model":"mistral-small-latest","usage":{"prompt_tokens":272,"total_tokens":274,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","tool_calls":null,"content":"OK"}}]}

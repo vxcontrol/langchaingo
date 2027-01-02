@@ -295,328 +295,67 @@ func TestGoogleAIImplementsModelInterface(t *testing.T) {
 	var _ llms.Model = &GoogleAI{}
 }
 
-func TestConvertToolSchemaType(t *testing.T) {
+func TestConvertToolsRefusesWhatIsNotAFunctionWithASchema(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		input    string
-		expected string // We'll compare the string representation
-	}{
-		{"object", "OBJECT"},
-		{"string", "STRING"},
-		{"number", "NUMBER"},
-		{"integer", "INTEGER"},
-		{"boolean", "BOOLEAN"},
-		{"array", "ARRAY"},
-		{"unknown", "TYPE_UNSPECIFIED"},
-		{"", "TYPE_UNSPECIFIED"},
+	for _, none := range [][]llms.Tool{nil, {}} {
+		result, err := convertTools(none)
+		require.NoError(t, err)
+		assert.Nil(t, result)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			result := convertToolSchemaType(tt.input)
-			// Convert to string for comparison
-			resultStr := string(result)
-			assert.Equal(t, tt.expected, resultStr)
+	_, err := convertTools([]llms.Tool{{Type: "unsupported"}})
+	require.ErrorContains(t, err, "unsupported type")
+
+	_, err = convertTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{Name: "test", Parameters: "invalid"}}})
+	require.ErrorContains(t, err, "unsupported type")
+}
+
+func TestAToolSchemaReachesGoogleAsTheCallerWroteIt(t *testing.T) {
+	t.Parallel()
+
+	for name, schema := range map[string]string{
+		"an MCP server's": `{
+			"$schema": "http://json-schema.org/draft-07/schema#", "type": "object", "additionalProperties": false,
+			"required": ["path"],
+			"properties": {
+				"path": {"type": "string", "minLength": 1, "pattern": "^/", "examples": ["/etc/hosts"]},
+				"note": {"type": ["string", "null"], "description": "optional"},
+				"limit": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9007199254740993}, {"type": "null"}], "default": null},
+				"headers": {"type": "object", "additionalProperties": {"type": "string"}},
+				"tags": {"type": "array"}
+			}}`,
+		"nested objects and arrays": `{"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {
+			"type": "object", "required": ["id"], "properties": {"id": {"type": "string", "enum": ["a", "b"]}}}}}}`,
+		"no arguments": `{"type": "object", "properties": {}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			result, err := convertTools([]llms.Tool{{Type: "function", Function: &llms.FunctionDefinition{
+				Name: "read", Description: "reads", Parameters: json.RawMessage(schema),
+			}}})
+			require.NoError(t, err)
+			sent, err := json.Marshal(result)
+			require.NoError(t, err)
+			assert.JSONEq(t, `[{"functionDeclarations": [{"name": "read", "description": "reads", "parametersJsonSchema": `+schema+`}]}]`,
+				string(sent))
+			if name == "an MCP server's" {
+				assert.Contains(t, string(sent), "9007199254740993")
+			}
 		})
 	}
 }
 
-func TestConvertTools(t *testing.T) { //nolint:funlen // comprehensive test //nolint:funlen // comprehensive test
+func TestANullPartOfAnAnswerIsSkipped(t *testing.T) {
 	t.Parallel()
 
-	t.Run("empty tools", func(t *testing.T) {
-		result, err := convertTools(nil)
-		assert.NoError(t, err)
-		assert.Nil(t, result)
-
-		result, err = convertTools([]llms.Tool{})
-		assert.NoError(t, err)
-		assert.Nil(t, result)
-	})
-
-	t.Run("unsupported tool type", func(t *testing.T) {
-		tools := []llms.Tool{
-			{Type: "unsupported"},
-		}
-		result, err := convertTools(tools)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unsupported type")
-		assert.Nil(t, result)
-	})
-
-	t.Run("invalid parameters type", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "test",
-					Description: "test function",
-					Parameters:  "invalid", // should be map[string]any
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unsupported type")
-		assert.Nil(t, result)
-	})
-
-	t.Run("parameters without properties", func(t *testing.T) {
-		for name, params := range map[string]any{
-			"no properties":          map[string]any{"type": "object"},
-			"empty properties":       map[string]any{"type": "object", "properties": map[string]any{}},
-			"no required properties": map[string]any{"type": "object", "required": []string{}},
-		} {
-			t.Run(name, func(t *testing.T) {
-				result, err := convertTools([]llms.Tool{{
-					Type: "function",
-					Function: &llms.FunctionDefinition{
-						Name:        "test",
-						Description: "test function",
-						Parameters:  params,
-					},
-				}})
-				require.NoError(t, err)
-				require.Len(t, result, 1)
-				require.Len(t, result[0].FunctionDeclarations, 1)
-				assert.Equal(t, "test", result[0].FunctionDeclarations[0].Name)
-				assert.Nil(t, result[0].FunctionDeclarations[0].Parameters,
-					"a function without arguments goes out without parameters")
-			})
-		}
-	})
-
-	t.Run("required properties that are never declared", func(t *testing.T) {
-		for name, params := range map[string]any{
-			"no properties": map[string]any{
-				"type":     "object",
-				"required": []string{"location"},
-			},
-			"empty properties": map[string]any{
-				"type":       "object",
-				"properties": map[string]any{},
-				"required":   []string{"location"},
-			},
-		} {
-			t.Run(name, func(t *testing.T) {
-				result, err := convertTools([]llms.Tool{{
-					Type: "function",
-					Function: &llms.FunctionDefinition{
-						Name:        "test",
-						Description: "test function",
-						Parameters:  params,
-					},
-				}})
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), "expected to find a map of properties")
-				assert.Nil(t, result)
-			})
-		}
-	})
-
-	t.Run("valid function tool", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "get_weather",
-					Description: "Get weather information",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"location": map[string]any{
-								"type":        "string",
-								"description": "City name",
-							},
-							"unit": map[string]any{
-								"type":        "string",
-								"description": "Temperature unit",
-							},
-						},
-						"required": []string{"location"},
-					},
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		funcDecl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "get_weather", funcDecl.Name)
-		assert.Equal(t, "Get weather information", funcDecl.Description)
-		assert.NotNil(t, funcDecl.Parameters)
-		assert.Len(t, funcDecl.Parameters.Properties, 2)
-		assert.Contains(t, funcDecl.Parameters.Required, "location")
-	})
-
-	t.Run("nested object schema", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "create_user",
-					Description: "Create a user with nested address",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"name": map[string]any{
-								"type":        "string",
-								"description": "User name",
-							},
-							"address": map[string]any{
-								"type":        "object",
-								"description": "User address",
-								"properties": map[string]any{
-									"street": map[string]any{
-										"type":        "string",
-										"description": "Street address",
-									},
-									"city": map[string]any{
-										"type":        "string",
-										"description": "City name",
-									},
-									"coordinates": map[string]any{
-										"type":        "object",
-										"description": "GPS coordinates",
-										"properties": map[string]any{
-											"lat": map[string]any{
-												"type":        "number",
-												"description": "Latitude",
-											},
-											"lng": map[string]any{
-												"type":        "number",
-												"description": "Longitude",
-											},
-										},
-										"required": []string{"lat", "lng"},
-									},
-								},
-								"required": []string{"street", "city"},
-							},
-						},
-						"required": []string{"name", "address"},
-					},
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		funcDecl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "create_user", funcDecl.Name)
-		assert.Equal(t, "Create a user with nested address", funcDecl.Description)
-		assert.NotNil(t, funcDecl.Parameters)
-		assert.Len(t, funcDecl.Parameters.Properties, 2)
-		assert.Contains(t, funcDecl.Parameters.Required, "name")
-		assert.Contains(t, funcDecl.Parameters.Required, "address")
-
-		// Check nested address object
-		addressProp := funcDecl.Parameters.Properties["address"]
-		assert.NotNil(t, addressProp)
-		assert.Len(t, addressProp.Properties, 3)
-		assert.Contains(t, addressProp.Required, "street")
-		assert.Contains(t, addressProp.Required, "city")
-
-		// Check deeply nested coordinates object
-		coordsProp := addressProp.Properties["coordinates"]
-		assert.NotNil(t, coordsProp)
-		assert.Len(t, coordsProp.Properties, 2)
-		assert.Contains(t, coordsProp.Required, "lat")
-		assert.Contains(t, coordsProp.Required, "lng")
-	})
-
-	t.Run("array with nested objects", func(t *testing.T) {
-		tools := []llms.Tool{
-			{
-				Type: "function",
-				Function: &llms.FunctionDefinition{
-					Name:        "create_order",
-					Description: "Create an order with array of items",
-					Parameters: map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"customer_id": map[string]any{
-								"type":        "string",
-								"description": "Customer ID",
-							},
-							"items": map[string]any{
-								"type":        "array",
-								"description": "Order items",
-								"items": map[string]any{
-									"type":        "object",
-									"description": "Individual item",
-									"properties": map[string]any{
-										"product_id": map[string]any{
-											"type":        "string",
-											"description": "Product ID",
-										},
-										"quantity": map[string]any{
-											"type":        "integer",
-											"description": "Quantity",
-										},
-										"customizations": map[string]any{
-											"type":        "array",
-											"description": "Item customizations",
-											"items": map[string]any{
-												"type":        "object",
-												"description": "Customization option",
-												"properties": map[string]any{
-													"option": map[string]any{
-														"type":        "string",
-														"description": "Customization option name",
-													},
-													"value": map[string]any{
-														"type":        "string",
-														"description": "Customization value",
-													},
-												},
-												"required": []string{"option", "value"},
-											},
-										},
-									},
-									"required": []string{"product_id", "quantity"},
-								},
-							},
-						},
-						"required": []string{"customer_id", "items"},
-					},
-				},
-			},
-		}
-		result, err := convertTools(tools)
-		assert.NoError(t, err)
-		assert.Len(t, result, 1)
-		assert.Len(t, result[0].FunctionDeclarations, 1)
-
-		funcDecl := result[0].FunctionDeclarations[0]
-		assert.Equal(t, "create_order", funcDecl.Name)
-		assert.Equal(t, "Create an order with array of items", funcDecl.Description)
-		assert.NotNil(t, funcDecl.Parameters)
-		assert.Len(t, funcDecl.Parameters.Properties, 2)
-		assert.Contains(t, funcDecl.Parameters.Required, "customer_id")
-		assert.Contains(t, funcDecl.Parameters.Required, "items")
-
-		// Check items array
-		itemsProp := funcDecl.Parameters.Properties["items"]
-		assert.NotNil(t, itemsProp)
-		assert.NotNil(t, itemsProp.Items)
-		assert.Len(t, itemsProp.Items.Properties, 3)
-		assert.Contains(t, itemsProp.Items.Required, "product_id")
-		assert.Contains(t, itemsProp.Items.Required, "quantity")
-
-		// Check nested customizations array
-		customizationsProp := itemsProp.Items.Properties["customizations"]
-		assert.NotNil(t, customizationsProp)
-		assert.NotNil(t, customizationsProp.Items)
-		assert.Len(t, customizationsProp.Items.Properties, 2)
-		assert.Contains(t, customizationsProp.Items.Required, "option")
-		assert.Contains(t, customizationsProp.Items.Required, "value")
-	})
+	resp, err := convertResponse(&genai.GenerateContentResponse{Candidates: []*genai.Candidate{{
+		Content: &genai.Content{Parts: []*genai.Part{nil, {Text: "kept"}, {FunctionCall: &genai.FunctionCall{Name: "clock"}}}},
+	}}})
+	require.NoError(t, err)
+	assert.Equal(t, "kept", resp.Choices[0].Content)
+	assert.Equal(t, "{}", resp.Choices[0].ToolCalls[0].FunctionCall.Arguments, "Google sends no args for a call without any")
 }
 
 func TestConvertPartsSendsAnImageLinkWithItsImageMIMEType(t *testing.T) {
@@ -628,12 +367,74 @@ func TestConvertPartsSendsAnImageLinkWithItsImageMIMEType(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	parts, err := convertParts([]llms.ContentPart{llms.ImageURLPart(srv.URL + "/parrot.png")})
+	parts, err := convertParts(t.Context(), []llms.ContentPart{llms.ImageURLPart(srv.URL + "/parrot.png")})
 	require.NoError(t, err)
 	require.Len(t, parts, 1)
 	require.NotNil(t, parts[0].InlineData)
 	assert.Equal(t, "image/png", parts[0].InlineData.MIMEType, "Gemini refuses a bare subtype such as png")
 	assert.Equal(t, []byte("png-bytes"), parts[0].InlineData.Data)
+}
+
+func TestConvertPartsTypesAnImageLinkWithoutAContentTypeByItsBytes(t *testing.T) {
+	t.Parallel()
+
+	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 0x0D}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header()["Content-Type"] = nil
+		_, _ = w.Write(png)
+	}))
+	t.Cleanup(srv.Close)
+
+	parts, err := convertParts(t.Context(), []llms.ContentPart{llms.ImageURLPart(srv.URL + "/parrot")})
+	require.NoError(t, err)
+	require.Len(t, parts, 1)
+	require.NotNil(t, parts[0].InlineData)
+	assert.Equal(t, "image/png", parts[0].InlineData.MIMEType)
+	assert.Equal(t, png, parts[0].InlineData.Data)
+}
+
+func TestConvertPartsRefusesALinkThatServesNoImage(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte("<!DOCTYPE html><html>sign in</html>"))
+		case "/empty.png":
+			w.Header().Set("Content-Type", "image/png")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := convertParts(t.Context(), []llms.ContentPart{llms.ImageURLPart(srv.URL + "/login")})
+	require.ErrorContains(t, err, "url does not point to an image")
+
+	_, err = convertParts(t.Context(), []llms.ContentPart{llms.ImageURLPart(srv.URL + "/gone.png")})
+	require.ErrorContains(t, err, "404 Not Found")
+
+	_, err = convertParts(t.Context(), []llms.ContentPart{llms.ImageURLPart(srv.URL + "/empty.png")})
+	require.ErrorContains(t, err, "empty body")
+}
+
+func TestACancelledCallStopsTheDownloadOfItsImage(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+
+	llm, err := New(ctx, WithAPIKey("key"), WithDefaultModel("gemini-3.8-flash"))
+	require.NoError(t, err)
+	_, err = llm.GenerateContent(ctx, []llms.MessageContent{{
+		Role: llms.ChatMessageTypeHuman, Parts: []llms.ContentPart{llms.TextPart("what is it"), llms.ImageURLPart(srv.URL)},
+	}})
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestFunctionCallIDWrappers(t *testing.T) {
@@ -723,143 +524,6 @@ func TestFunctionCallIDWrappers(t *testing.T) {
 		cleanedID = cleanFunctionCallID(ensuredID)
 		assert.Equal(t, backendID, cleanedID, "Backend ID should survive roundtrip")
 	})
-}
-
-// TestTokenUsageMapping_GoogleAI tests correct token usage mapping for Google AI provider
-func TestTokenUsageMapping_GoogleAI(t *testing.T) { //nolint:funlen
-	t.Parallel()
-
-	tests := []struct {
-		name                     string
-		promptTokenCount         int32
-		cachedContentTokenCount  int32
-		candidatesTokenCount     int32
-		thoughtsTokenCount       int32
-		expectedPromptTokens     int
-		expectedCacheRead        int
-		expectedCacheCreation    int
-		expectedCompletionTokens int
-		expectedReasoningTokens  int
-		expectedTotalTokens      int
-	}{
-		{
-			name:                     "first request without cache",
-			promptTokenCount:         4517,
-			cachedContentTokenCount:  0,
-			candidatesTokenCount:     9,
-			thoughtsTokenCount:       0,
-			expectedPromptTokens:     4517,
-			expectedCacheRead:        0,
-			expectedCacheCreation:    0,
-			expectedCompletionTokens: 9,
-			expectedReasoningTokens:  0,
-			expectedTotalTokens:      4526,
-		},
-		{
-			name:                     "subsequent request with cache hit",
-			promptTokenCount:         4534,
-			cachedContentTokenCount:  4058,
-			candidatesTokenCount:     11,
-			thoughtsTokenCount:       0,
-			expectedPromptTokens:     4534,
-			expectedCacheRead:        4058,
-			expectedCacheCreation:    0,
-			expectedCompletionTokens: 11,
-			expectedReasoningTokens:  0,
-			expectedTotalTokens:      4545,
-		},
-		{
-			name:                     "request with reasoning and cache",
-			promptTokenCount:         5000,
-			cachedContentTokenCount:  3500,
-			candidatesTokenCount:     150,
-			thoughtsTokenCount:       80,
-			expectedPromptTokens:     5000,
-			expectedCacheRead:        3500,
-			expectedCacheCreation:    0,
-			expectedCompletionTokens: 150,
-			expectedReasoningTokens:  80,
-			expectedTotalTokens:      5150,
-		},
-		{
-			name:                     "large cache scenario",
-			promptTokenCount:         10000,
-			cachedContentTokenCount:  8500,
-			candidatesTokenCount:     200,
-			thoughtsTokenCount:       50,
-			expectedPromptTokens:     10000,
-			expectedCacheRead:        8500,
-			expectedCacheCreation:    0,
-			expectedCompletionTokens: 200,
-			expectedReasoningTokens:  50,
-			expectedTotalTokens:      10200,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Simulate Google AI usage metadata structure
-			usage := struct {
-				PromptTokenCount        int32
-				CachedContentTokenCount int32
-				CandidatesTokenCount    int32
-				ThoughtsTokenCount      int32
-				TotalTokenCount         int32
-			}{
-				PromptTokenCount:        tt.promptTokenCount,
-				CachedContentTokenCount: tt.cachedContentTokenCount,
-				CandidatesTokenCount:    tt.candidatesTokenCount,
-				ThoughtsTokenCount:      tt.thoughtsTokenCount,
-				TotalTokenCount:         tt.promptTokenCount + tt.candidatesTokenCount,
-			}
-
-			// Build metadata as done in googleai.go
-			metadata := make(map[string]any)
-			metadata["PromptTokens"] = int(usage.PromptTokenCount)
-			metadata["CompletionTokens"] = int(usage.CandidatesTokenCount)
-			metadata["TotalTokens"] = int(usage.TotalTokenCount)
-			metadata["ReasoningTokens"] = int(usage.ThoughtsTokenCount)
-			metadata["PromptCachedTokens"] = int(usage.CachedContentTokenCount)
-			metadata["CacheReadInputTokens"] = int(usage.CachedContentTokenCount)
-			metadata["CacheCreationInputTokens"] = 0
-
-			// Verify mapped values
-			assert.Equal(t, tt.expectedPromptTokens, metadata["PromptTokens"], "PromptTokens mismatch")
-			assert.Equal(t, tt.expectedCacheRead, metadata["CacheReadInputTokens"], "CacheReadInputTokens mismatch")
-			assert.Equal(t, tt.expectedCacheCreation, metadata["CacheCreationInputTokens"], "CacheCreationInputTokens mismatch")
-			assert.Equal(t, tt.expectedCompletionTokens, metadata["CompletionTokens"], "CompletionTokens mismatch")
-			assert.Equal(t, tt.expectedReasoningTokens, metadata["ReasoningTokens"], "ReasoningTokens mismatch")
-			assert.Equal(t, tt.expectedTotalTokens, metadata["TotalTokens"], "TotalTokens mismatch")
-
-			// Verify client-side cost calculation logic
-			// Client formula: input = max(PromptTokens - CacheRead, 0)
-			promptTokens := metadata["PromptTokens"].(int)
-			cacheRead := metadata["CacheReadInputTokens"].(int)
-			cacheWrite := metadata["CacheCreationInputTokens"].(int)
-
-			uncachedTokens := max(promptTokens-cacheRead, 0)
-
-			// Expected: uncached tokens should equal promptTokenCount - cachedContentTokenCount
-			expectedUncached := int(tt.promptTokenCount - tt.cachedContentTokenCount)
-			assert.Equal(t, expectedUncached, uncachedTokens, "Uncached tokens calculation mismatch")
-
-			// For Google AI pricing: uncached * basePrice + cacheRead * cacheReadPrice
-			// Google AI doesn't charge extra for cache writes
-			basePrice := 0.075 / 1e6        // $0.075 per 1M tokens (example for gemini-2.0-flash)
-			cacheReadPrice := 0.01875 / 1e6 // $0.01875 per 1M tokens (25% of base price)
-
-			expectedCost := float64(uncachedTokens)*basePrice +
-				float64(cacheRead)*cacheReadPrice
-
-			actualCost := float64(uncachedTokens)*basePrice +
-				float64(cacheRead)*cacheReadPrice
-
-			assert.InDelta(t, expectedCost, actualCost, 0.000001, "Cost calculation mismatch")
-
-			// Verify CacheWrite is always 0 for Google AI
-			assert.Equal(t, 0, cacheWrite, "Google AI should always have CacheCreationInputTokens = 0")
-		})
-	}
 }
 
 const googleSOSchema = `{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}`
@@ -1160,16 +824,25 @@ func TestMaxTokensAboveInt32DoesNotGoNegative(t *testing.T) {
 	}
 }
 
-func TestWithEndpointFeedsBothDoors(t *testing.T) {
+func TestWithEndpointAddressesTheVertexBackendToo(t *testing.T) {
 	t.Parallel()
 
-	opts := DefaultOptions()
-	WithEndpoint("https://llm.example.net/gemini")(&opts)
+	var gotPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"hi"}]},` +
+			`"finishReason":"STOP"}],"usageMetadata":{}}`))
+	}))
+	defer server.Close()
 
-	assert.Equal(t, "https://llm.example.net/gemini", opts.BaseURL,
-		"the Gemini API client reads BaseURL")
-	assert.Len(t, opts.ClientOptions, 1,
-		"the vertex door reads the same endpoint out of ClientOptions")
+	llm, err := New(t.Context(), WithCloudProject("hotel-desk"), WithCloudLocation("europe-west4"),
+		WithEndpoint(server.URL), WithHTTPClient(server.Client()), WithDefaultModel("gemini-2.5-flash"))
+	require.NoError(t, err)
+
+	_, err = llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hello")})
+	require.NoError(t, err)
+	assert.Contains(t, gotPath, "/projects/hotel-desk/locations/europe-west4/")
 }
 
 func TestTheCallersEndpointReachesTheRequest(t *testing.T) {
@@ -1209,6 +882,79 @@ func TestNewRefusesTheOptionsThisDoorCannotCarry(t *testing.T) {
 			require.ErrorAs(t, err, &notHonored,
 				"an option the door drops must be refused, not ignored")
 			assert.Contains(t, notHonored.Options, name)
+		})
+	}
+}
+
+func TestCallReturnsTheAnswerToTheSinglePrompt(t *testing.T) {
+	t.Parallel()
+
+	rt := &captureTransport{resp: `{"candidates":[{"content":{"role":"model","parts":[{"text":"4"}]},` +
+		`"finishReason":"STOP"}],"usageMetadata":{}}`}
+	llm, err := New(t.Context(), WithAPIKey("unit-test-key"), WithDefaultModel("gemini-2.5-flash"),
+		WithHTTPClient(&http.Client{Transport: rt}))
+	require.NoError(t, err)
+
+	answer, err := llm.Call(t.Context(), "What is 2 + 2?")
+	require.NoError(t, err)
+	assert.Equal(t, "4", answer)
+	assert.Contains(t, string(rt.body), "What is 2 + 2?")
+}
+
+func TestAStreamedCallIsHeardByTheCallback(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`data: {"candidates":[{"content":{"role":"model","parts":[` +
+			`{"functionCall":{"id":"c1","name":"lookup","args":{"city":"Paris"}}}]},"finishReason":"STOP"}]}` + "\n\n"))
+	}))
+	t.Cleanup(server.Close)
+	llm, err := New(t.Context(), WithAPIKey("test-key"), WithEndpoint(server.URL), WithDefaultModel("gemini-2.5-flash"))
+	require.NoError(t, err)
+
+	var heard []streaming.ToolCall
+	resp, err := llm.GenerateContent(t.Context(), []llms.MessageContent{llms.TextParts(llms.ChatMessageTypeHuman, "hello")},
+		llms.WithStreamingFunc(func(_ context.Context, chunk streaming.Chunk) error {
+			if chunk.Type == streaming.ChunkTypeToolCall {
+				heard = append(heard, chunk.ToolCall)
+			}
+			return nil
+		}))
+
+	require.NoError(t, err)
+	require.Len(t, resp.Choices[0].ToolCalls, 1)
+	assert.Equal(t, []streaming.ToolCall{streaming.NewToolCall("c1", "lookup", `{"city":"Paris"}`)}, heard)
+}
+
+func TestJSONModeAndTheJSONTypeAskForTheSame(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		opts []llms.CallOption
+		want string
+		fits bool
+	}{
+		"nothing asked":           {nil, "", true},
+		"JSON mode":               {[]llms.CallOption{llms.WithJSONMode()}, ResponseMIMETypeJson, true},
+		"the JSON type":           {[]llms.CallOption{llms.WithResponseMIMEType(ResponseMIMETypeJson)}, ResponseMIMETypeJson, true},
+		"another type":            {[]llms.CallOption{llms.WithResponseMIMEType("text/x.enum")}, "text/x.enum", true},
+		"both":                    {[]llms.CallOption{llms.WithJSONMode(), llms.WithResponseMIMEType(ResponseMIMETypeJson)}, ResponseMIMETypeJson, true},
+		"JSON mode, another type": {[]llms.CallOption{llms.WithJSONMode(), llms.WithResponseMIMEType("text/x.enum")}, "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var opts llms.CallOptions
+			for _, opt := range tc.opts {
+				opt(&opts)
+			}
+			var config genai.GenerateContentConfig
+			err := applyGoogleResponseFormat(&config, &opts)
+
+			require.Equal(t, tc.fits, err == nil, "%v", err)
+			if tc.fits {
+				assert.Equal(t, tc.want, config.ResponseMIMEType)
+			}
 		})
 	}
 }

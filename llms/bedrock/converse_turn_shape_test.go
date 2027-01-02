@@ -109,6 +109,25 @@ func TestAnEmptyAssistantTurnNeverReachesConverse(t *testing.T) {
 			history: []llms.MessageContent{first, {Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{llms.TextContent{}}}, second},
 			want:    []string{"user: text first, text second"},
 		},
+		"a blank text": {
+			history: []llms.MessageContent{first, llms.TextParts(llms.ChatMessageTypeAI, "\n\n"), second},
+			want:    []string{"user: text first, text second"},
+		},
+		"a blank text with a cache marker": {
+			history: []llms.MessageContent{first, {Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+				bedrock.WithCacheControl(llms.TextPart(" "), bedrock.EphemeralCache()),
+			}}, second},
+			want: []string{"user: text first, text second, cache"},
+		},
+		"a blank text between a thought and a call": {
+			history: []llms.MessageContent{first, {Role: llms.ChatMessageTypeAI, Parts: []llms.ContentPart{
+				llms.TextPartWithReasoning("\n\n", reasoning.FromBlocks([]reasoning.Block{
+					{Text: "plan", Signature: []byte("s1")}, {Text: "again", Signature: []byte("s2"), AfterTexts: 1},
+				})),
+				llms.ToolCall{ID: "A", Type: "function", FunctionCall: &llms.FunctionCall{Name: "lookup", Arguments: `{"q":"A"}`}},
+			}}, second},
+			want: []string{"user: text first", "assistant: thought plan/s1, thought again/s2, tool A", "user: text second"},
+		},
 		"a turn with no parts": {
 			history: []llms.MessageContent{first, {Role: llms.ChatMessageTypeAI}, second},
 			want:    []string{"user: text first, text second"},

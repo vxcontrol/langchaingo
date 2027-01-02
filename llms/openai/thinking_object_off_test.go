@@ -18,7 +18,7 @@ func TestDisablingThinkingWhereTheEffortTokenDoesNotReachTheVendor(t *testing.T)
 	t.Parallel()
 
 	for _, model := range []string{
-		"glm-5.1", "glm-5.2", "glm-4.6", "minimax-m3", "kimi-k2.6",
+		"glm-5.1", "glm-5.2", "glm-4.6", "kimi-k2.6",
 		"deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash", "deepseek/deepseek-flash",
 		"zai/glm-5.2", "deepseek/deepseek-v4-pro",
 	} {
@@ -42,6 +42,9 @@ func TestDisablingThinkingOnAHostThatServesTheFamilyUnderItsOwnName(t *testing.T
 		{"dashscope/glm-5.2", map[string]any{"enable_thinking": false}},
 		{"dashscope/deepseek-v4-pro", map[string]any{"enable_thinking": false}},
 		{"dashscope/deepseek-v4-flash-0731", map[string]any{"enable_thinking": false}},
+		{"dashscope/deepseek-v3.2", map[string]any{"enable_thinking": false}},
+		{"dashscope/deepseek-v3.2-exp", map[string]any{"enable_thinking": false}},
+		{"dashscope/deepseek-v3.1", map[string]any{"enable_thinking": false}},
 		{"mistral/zai-glm-5-2", map[string]any{}},
 		{"zai-glm-5-2", map[string]any{}},
 	} {
@@ -92,6 +95,8 @@ func TestDashScopeHostGetsTheGuestWireForNamesWithoutTheRoutePrefix(t *testing.T
 		{gatewayBaseURL, "dashscope/kimi/kimi-k2.6", budget, map[string]any{"thinking_budget": float64(2048)}},
 		{dashScopeBaseURL, "kimi-k2.6", budget,
 			map[string]any{"thinking_budget": float64(2048), "enable_thinking": true}},
+		{dashScopeBaseURL, "kimi-k2.8", budget,
+			map[string]any{"thinking_budget": float64(2048), "enable_thinking": true}},
 		{dashScopeBaseURL, "glm-5.1", llms.WithReasoning(llms.ReasoningHigh, 0),
 			map[string]any{"reasoning_effort": "high"}},
 		{zai, "glm-5.2", off, map[string]any{"thinking": map[string]any{"type": "disabled"}}},
@@ -107,6 +112,27 @@ func TestDashScopeHostGetsTheGuestWireForNamesWithoutTheRoutePrefix(t *testing.T
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("reasoning fields on the wire = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeepSeekV3GetsTheModelStudioFlagOnlyOnModelStudio(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		baseURL, model string
+		want           bool
+	}{
+		{dashScopeBaseURL, "deepseek-v3.2", true},
+		{gatewayBaseURL, "dashscope/deepseek-v3.1", true},
+		{"http://api.deepseek.com", "deepseek-v3.2", false},
+		{gatewayBaseURL, "deepseek/deepseek-v3.2", false},
+	} {
+		t.Run(tc.baseURL+" "+tc.model, func(t *testing.T) {
+			body, _ := sendToHost(t, tc.baseURL, tc.model, llms.WithReasoningDisabled())
+			if _, got := body["enable_thinking"]; got != tc.want {
+				t.Errorf("enable_thinking on the wire = %v, want %v (body %v)", got, tc.want, body)
 			}
 		})
 	}
@@ -128,7 +154,7 @@ func TestDisablingThinkingOnAModelThatOnlyThinks(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	llm, err := New(WithBaseURL(srv.URL), WithToken("test"), WithModel("qwen3.8-2.4t-a95b"))
+	llm, err := New(WithBaseURL(srv.URL), WithToken("test"), WithModel("dashscope/qwen3.8-2.4t-a95b"))
 	if err != nil {
 		t.Fatalf("New() error: %v", err)
 	}

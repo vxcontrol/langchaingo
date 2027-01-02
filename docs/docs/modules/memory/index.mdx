@@ -37,9 +37,6 @@ Maintains a sliding window of recent messages. Useful when you want to limit con
 ### Token Buffer Memory
 Manages memory based on token count rather than message count. Provides precise control over context size for LLM token limits.
 
-### Summary Memory
-Automatically summarizes older conversation history while keeping recent messages intact. Balances context preservation with memory efficiency.
-
 ### Chat Message History
 Provides a lower-level interface for managing individual chat messages. Useful for custom memory implementations.
 
@@ -49,8 +46,8 @@ LangChainGo memory can persist to various backends:
 
 - **In-Memory**: Fast, temporary storage (default)
 - **File-based**: Simple persistence to local files
-- **Database**: SQL or NoSQL database integration
-- **Redis**: High-performance, distributed memory storage
+- **Database**: SQLite (`memory/sqlite3`), MongoDB (`memory/mongo`), AlloyDB (`memory/alloydb`) and Cloud SQL (`memory/cloudsql`)
+- **Zep**: The Zep memory service (`memory/zep`)
 - **Custom**: Implement your own storage backend
 
 ## Memory Integration Patterns

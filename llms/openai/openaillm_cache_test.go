@@ -100,6 +100,7 @@ func TestOpenAI_ImplicitCaching_IdenticalRequests_NonReasoning(t *testing.T) {
 
 	// Assert: Request 2 MUST have cached tokens for identical request
 	assert.Greater(t, c2, 0, "Request 2 (identical) must have cached tokens")
+	assert.Equal(t, c2, r2.Choices[0].GenerationInfo["CacheReadInputTokens"])
 	// Note: OpenAI does not return cache_write_tokens, so CacheCreationInputTokens is always 0
 
 	// Verify content is not empty
@@ -960,7 +961,7 @@ func TestOpenAI_ImplicitCaching_Conversation_Streaming_Reasoning(t *testing.T) {
 // already covered by the shared test matrix in multicontent_test.go:
 //
 //  1. REASONING IS ALWAYS ON:
-//     - grok-4.5 / grok-4.3 always reason; reasoning_effort defaults to "high"
+//     - grok-4.5 always reasons; reasoning_effort defaults to "high"
 //       when omitted and cannot be disabled.
 //     - reasoning_effort accepts "low" / "medium" / "high" and is sent as a
 //       top-level field (this library's legacy, non-modern reasoning format),
@@ -1097,6 +1098,7 @@ func TestXAI_ImplicitCaching_Streaming(t *testing.T) {
 	assert.Contains(t, choice1.Content, "19", "Response should contain the answer 19")
 	assert.Greater(t, rr1, 0, "Request 1 (streaming) should return reasoning tokens")
 	assert.NotEmpty(t, s1.String(), "Streamed content should not be empty")
+	assert.NotEmpty(t, r1Reasoning.String(), "Streamed thinking should not be empty")
 
 	// Wait for cache to be established (only in recording mode).
 	if os.Getenv("HTTPRR_RECORD") != "" {

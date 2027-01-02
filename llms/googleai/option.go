@@ -30,16 +30,23 @@ type Options struct {
 
 	BaseURL string
 
-	credentialsFile string
-	credentialsJSON []byte
+	credentialsFile       string
+	credentialsJSON       []byte
+	apiKeyFromEnvironment bool
 
 	unhonoredOnREST []string
+
+	// ownClientOptions counts what the With* options appended; New refuses any
+	// ClientOptions beyond it, because the GenAI SDK cannot carry them.
+	ownClientOptions int
 
 	// Set by the WithDefault* sampling options, so a configured zero still reaches
 	// the wire.
 	temperatureFromCaller bool
 	topKFromCaller        bool
 	topPFromCaller        bool
+
+	noModelLookup bool
 }
 
 func DefaultOptions() Options {
@@ -59,6 +66,7 @@ func (o *Options) EnsureAuthPresent() {
 	if o.APIKey == "" && !hasAuthOptions(o.ClientOptions) {
 		if key := os.Getenv("GOOGLE_API_KEY"); key != "" {
 			WithAPIKey(key)(o)
+			o.apiKeyFromEnvironment = true
 		}
 	}
 }
@@ -71,6 +79,7 @@ func WithAPIKey(apiKey string) Option {
 	return func(opts *Options) {
 		opts.APIKey = apiKey
 		opts.ClientOptions = append(opts.ClientOptions, option.WithAPIKey(apiKey))
+		opts.ownClientOptions++
 	}
 }
 
@@ -84,6 +93,7 @@ func WithCredentialsJSON(credentialsJSON []byte) Option {
 		}
 		opts.credentialsJSON = credentialsJSON
 		opts.ClientOptions = append(opts.ClientOptions, option.WithCredentialsJSON(credentialsJSON))
+		opts.ownClientOptions++
 	}
 }
 
@@ -97,6 +107,7 @@ func WithCredentialsFile(credentialsFile string) Option {
 		}
 		opts.credentialsFile = credentialsFile
 		opts.ClientOptions = append(opts.ClientOptions, option.WithCredentialsFile(credentialsFile))
+		opts.ownClientOptions++
 	}
 }
 
@@ -106,43 +117,43 @@ func WithRest() Option {
 	return func(*Options) {}
 }
 
-// WithGRPCClient append a ClientOption that uses the provided gRPC client to
-// make requests.
-// This is useful for gemini clients.
+// WithGRPCClient is accepted for compatibility: the Google GenAI SDK speaks REST
+// only, so New refuses it with ErrOptionNotHonored.
 func WithGRPCClient(grpcClient *grpc.ClientConn) Option {
 	return func(opts *Options) {
 		opts.unhonoredOnREST = append(opts.unhonoredOnREST, "WithGRPCClient")
 		opts.ClientOptions = append(opts.ClientOptions, option.WithGRPCConn(grpcClient))
+		opts.ownClientOptions++
 	}
 }
 
-// WithEndpoint append a ClientOption that uses the provided endpoint to
-// make requests.
-// This is useful for gemini clients.
+// WithEndpoint sends the requests of both backends to endpoint.
 func WithEndpoint(endpoint string) Option {
 	return func(opts *Options) {
 		opts.BaseURL = endpoint
-		opts.ClientOptions = append(opts.ClientOptions, option.WithEndpoint(endpoint))
 	}
 }
 
-// WithHTTPClient append a ClientOption that uses the provided HTTP client to
-// make requests.
-// This is useful for vertex clients.
+// WithHTTPClient makes the client send every request through httpClient. As
+// with option.WithHTTPClient, it takes precedence over the credential options
+// and application default credentials: on the Vertex backend the client must
+// authenticate its own requests. Give it httputil.CheckRedirect: net/http alone
+// carries the API key to whatever host a redirect names.
 func WithHTTPClient(httpClient *http.Client) Option {
 	return func(opts *Options) {
 		opts.HTTPClient = httpClient
 		opts.ClientOptions = append(opts.ClientOptions, option.WithHTTPClient(httpClient))
+		opts.ownClientOptions++
 	}
 }
 
-// WithGRPCConn appends a ClientOption that uses the provided gRPC client connection to
-// make requests.
-// This is useful for testing embeddings in vertex clients.
+// WithGRPCConn is accepted for compatibility: the Google GenAI SDK speaks REST
+// only, so New refuses it with ErrOptionNotHonored.
 func WithGRPCConn(conn *grpc.ClientConn) Option {
 	return func(opts *Options) {
 		opts.unhonoredOnREST = append(opts.unhonoredOnREST, "WithGRPCConn")
 		opts.ClientOptions = append(opts.ClientOptions, option.WithGRPCConn(conn))
+		opts.ownClientOptions++
 	}
 }
 
@@ -233,7 +244,7 @@ func WithCachedContent(name string) llms.CallOption {
 		if o.Metadata == nil {
 			o.Metadata = make(map[string]any)
 		}
-		o.Metadata["CachedContentName"] = name
+		o.Metadata["googleai:cached_content"] = name
 	}
 }
 
@@ -275,4 +286,12 @@ func hasAuthOptions(opts []option.ClientOption) bool {
 		}
 	}
 	return false
+}
+
+// WithoutModelLookup keeps the client from asking the Gemini API what a model the
+// tables do not list supports; such a model then follows the tables alone.
+func WithoutModelLookup() Option {
+	return func(o *Options) {
+		o.noModelLookup = true
+	}
 }

@@ -40,6 +40,9 @@ func GenerateFromSinglePrompt(ctx context.Context, llm Model, prompt string, opt
 
 	resp, err := llm.GenerateContent(ctx, []MessageContent{msg}, options...)
 	if err != nil {
+		if resp != nil && len(resp.Choices) > 0 {
+			return resp.Choices[0].Content, err
+		}
 		return "", err
 	}
 

@@ -10,19 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"strings"
-	"time"
 
+	"github.com/vxcontrol/langchaingo/internal/streamend"
+	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
-)
-
-const (
-	// The Anthropic API enforces strict rate limits, especially for users on the initial (free or low-tier) plans.
-	// As a result, HTTP 429 (Too Many Requests) errors are frequently encountered.
-	maxSendingRetries = 10
-	retryInterval     = 10 * time.Second
 )
 
 var (
@@ -40,6 +35,8 @@ var (
 	ErrContentIndexOutOfRange     = fmt.Errorf("content index out of range")
 	ErrFailedCastToTextContent    = fmt.Errorf("failed to cast content to TextContent")
 	ErrInvalidFieldType           = fmt.Errorf("invalid field type")
+
+	errStreamEnded = errors.New("stream ended by an error event")
 )
 
 const (
@@ -114,8 +111,9 @@ type Tool struct {
 }
 
 type ToolChoice struct {
-	Type string `json:"type"`
-	Name string `json:"name,omitempty"`
+	Type                   string `json:"type"`
+	Name                   string `json:"name,omitempty"`
+	DisableParallelToolUse bool   `json:"disable_parallel_tool_use,omitempty"`
 }
 
 // CacheControl represents Anthropic's prompt caching configuration.
@@ -161,8 +159,9 @@ func (ic ImageContent) GetType() string {
 
 type ImageSource struct {
 	Type      string `json:"type"`
-	MediaType string `json:"media_type"`
-	Data      string `json:"data"`
+	MediaType string `json:"media_type,omitempty"`
+	Data      string `json:"data,omitempty"`
+	URL       string `json:"url,omitempty"`
 }
 
 type ThinkingContent struct {
@@ -182,6 +181,16 @@ func (rtc RedactedThinkingContent) GetType() string {
 	return EventTypeRedactedThinking
 }
 
+// UnknownContent holds the place of a block this client cannot read: the blocks after it
+// are addressed by their index.
+type UnknownContent struct {
+	Type string `json:"type"`
+}
+
+func (uc UnknownContent) GetType() string {
+	return uc.Type
+}
+
 func (tc ThinkingContent) GetType() string {
 	return tc.Type
 }
@@ -195,6 +204,21 @@ type ToolUseContent struct {
 	Signature    string                 `json:"signature,omitempty"`
 
 	rawStreamInput string
+	streamOpen     bool
+}
+
+// DropUnfinishedToolUses removes the tool_use blocks that never reached their
+// content_block_stop or whose input does not parse, so a partial answer carries
+// no half-sent call.
+func (m *MessageResponsePayload) DropUnfinishedToolUses() {
+	kept := m.Content[:0]
+	for _, content := range m.Content {
+		if tuc, ok := content.(*ToolUseContent); ok && tuc.streamOpen {
+			continue
+		}
+		kept = append(kept, content)
+	}
+	m.Content = kept
 }
 
 func (tuc *ToolUseContent) AppendStreamChunk(chunk string) {
@@ -211,6 +235,15 @@ func (tuc *ToolUseContent) DecodeStream() error {
 	}
 
 	return decodeExactNumbers([]byte(tuc.rawStreamInput), &tuc.Input)
+}
+
+// Arguments is the input as JSON, or a streamed input as it came when it does not parse.
+func (tuc *ToolUseContent) Arguments() (string, error) {
+	if tuc.DecodeStream() != nil {
+		return tuc.rawStreamInput, nil
+	}
+	arguments, err := json.Marshal(tuc.Input)
+	return string(arguments), err
 }
 
 func decodeExactNumbers(data []byte, v any) error {
@@ -251,7 +284,11 @@ type MessageResponsePayload struct {
 	StopSequence string       `json:"stop_sequence"`
 	StopDetails  *StopDetails `json:"stop_details,omitempty"`
 	Type         string       `json:"type"`
-	Usage        struct {
+	Error        *struct {
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+	Usage struct {
 		InputTokens              int `json:"input_tokens"`
 		OutputTokens             int `json:"output_tokens"`
 		CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
@@ -266,6 +303,14 @@ type MessageResponsePayload struct {
 		ServiceTier string `json:"service_tier,omitempty"`
 		Speed       string `json:"speed,omitempty"`
 	} `json:"usage"`
+}
+
+// providerError reads an error a proxy sent under HTTP 200.
+func (m *MessageResponsePayload) providerError() error {
+	if m.Type != "error" || m.Error == nil {
+		return nil
+	}
+	return &llms.StreamError{Message: m.Error.Message, Type: m.Error.Type}
 }
 
 func (m *MessageResponsePayload) UnmarshalJSON(data []byte) error {
@@ -325,7 +370,7 @@ func parseContentBlock(raw []byte) (Content, error) {
 		}
 		return rtc, nil
 	default:
-		return nil, fmt.Errorf("unknown content type: %s\n%v", typeStruct.Type, string(raw)) //nolint:err113
+		return &UnknownContent{Type: typeStruct.Type}, nil
 	}
 }
 
@@ -354,25 +399,9 @@ func (c *Client) createMessage(ctx context.Context, payload *messagePayload, bet
 		return nil, fmt.Errorf("marshal payload: %w", err)
 	}
 
-	var resp *http.Response
-	for range maxSendingRetries {
-		resp, err = c.doWithHeaders(ctx, "/messages", payloadBytes, betaHeaders)
-		if err != nil {
-			return nil, fmt.Errorf("send request: %w", err)
-		}
-
-		if resp.StatusCode == http.StatusTooManyRequests {
-			resp.Body.Close() // avoid memory leaks
-
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(retryInterval):
-				continue
-			}
-		}
-
-		break
+	resp, err := c.doWithHeaders(ctx, "/messages", payloadBytes, betaHeaders)
+	if err != nil {
+		return nil, fmt.Errorf("send request: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -387,6 +416,9 @@ func (c *Client) createMessage(ctx context.Context, payload *messagePayload, bet
 	var response MessageResponsePayload
 	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		return nil, fmt.Errorf("parse response: %w", err)
+	}
+	if err := response.providerError(); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -415,8 +447,26 @@ func parseStreamingMessageResponse(
 		defer close(eventChan)
 		defer streaming.CallWithDone(ctx, payload.StreamingFunc) //nolint:errcheck
 
-		var response MessageResponsePayload
-		for scanner.Scan() {
+		var (
+			response MessageResponsePayload
+			stopped  bool
+		)
+		endStream := func() {
+			if stopped {
+				return
+			}
+			partial := response
+			if partial.StopReason != "" { // message_delta, the last event that says anything, has come
+				eventChan <- MessageEvent{Response: &partial}
+				return
+			}
+			var readErr error
+			if err := scanner.Err(); err != nil {
+				readErr = fmt.Errorf("issue scanning response: %w", err)
+			}
+			eventChan <- MessageEvent{Response: &partial, Err: streamend.Incomplete(ctx, readErr)}
+		}
+		for ctx.Err() == nil && scanner.Scan() {
 			line := scanner.Text()
 			if line == "" {
 				continue
@@ -424,56 +474,76 @@ func parseStreamingMessageResponse(
 			if !strings.HasPrefix(line, "data:") {
 				// it's happening when the server answer is not a streaming response
 				// we need to parse the response as a normal response and return it
-				if err := parseMessageResponse(ctx, line, payload, eventChan); err != nil {
+				sent, err := parseMessageResponse(ctx, line, payload, eventChan)
+				if err != nil {
 					eventChan <- MessageEvent{
 						Response: nil,
 						Err:      fmt.Errorf("failed to parse stream message response: %w", err),
 					}
 					return
 				}
+				stopped = stopped || sent
 				continue
 			}
-			data := strings.TrimPrefix(line, "data: ")
+			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 			event, err := parseStreamEvent(data)
 			if err != nil {
+				if !scanner.Scan() {
+					endStream()
+					return
+				}
 				partial := response
 				eventChan <- MessageEvent{Response: &partial, Err: fmt.Errorf("failed to parse stream event: %w", err)}
 				return
 			}
+			if eventType, _ := event["type"].(string); eventType == "message_stop" {
+				stopped = true
+			}
 			response, err = processStreamEvent(ctx, event, payload, response, eventChan)
+			if errors.Is(err, errStreamEnded) {
+				return
+			}
 			if err != nil {
 				partial := response
 				eventChan <- MessageEvent{Response: &partial, Err: fmt.Errorf("failed to process stream event: %w", err)}
 				return
 			}
+			if stopped {
+				return
+			}
 		}
-		if err := scanner.Err(); err != nil {
-			partial := response
-			eventChan <- MessageEvent{Response: &partial, Err: fmt.Errorf("issue scanning response: %w", err)}
-		}
+		endStream()
 	}()
 
-	var lastResponse *MessageResponsePayload
+	var (
+		lastResponse *MessageResponsePayload
+		streamErr    error
+	)
 	for event := range eventChan {
 		if event.Err != nil {
 			if event.Response != nil {
 				lastResponse = event.Response
 			}
-			return lastResponse, event.Err
+			streamErr = event.Err
+			continue
 		}
 		lastResponse = event.Response
 	}
-	return lastResponse, nil
+	return lastResponse, streamErr
 }
 
 func parseMessageResponse(ctx context.Context, line string,
 	payload *messagePayload, eventChan chan<- MessageEvent,
-) error {
+) (bool, error) {
 	var response MessageResponsePayload
 	if err := json.Unmarshal([]byte(line), &response); err != nil {
 		// skip line if it's not a valid json as a message response
 		// it's happening when custom server is used with the same API as anthropic
-		return nil //nolint:nilerr
+		return false, nil //nolint:nilerr
+	}
+	if err := response.providerError(); err != nil {
+		eventChan <- MessageEvent{Err: err}
+		return true, nil
 	}
 
 	for _, content := range response.Content {
@@ -481,26 +551,26 @@ func parseMessageResponse(ctx context.Context, line string,
 		case *ThinkingContent:
 			reasoning := &reasoning.ContentReasoning{Content: cv.Thinking}
 			if err := streaming.CallWithReasoning(ctx, payload.StreamingFunc, reasoning); err != nil {
-				return fmt.Errorf("streaming func returned an error: %w", err)
+				return false, fmt.Errorf("streaming func returned an error: %w", err)
 			}
 		case *TextContent:
 			if err := streaming.CallWithText(ctx, payload.StreamingFunc, cv.Text); err != nil {
-				return fmt.Errorf("streaming func returned an error: %w", err)
+				return false, fmt.Errorf("streaming func returned an error: %w", err)
 			}
 		case *ToolUseContent:
 			toolArgs, err := json.Marshal(cv.Input)
 			if err != nil {
-				return fmt.Errorf("failed to marshal tool use input: %w", err)
+				return false, fmt.Errorf("failed to marshal tool use input: %w", err)
 			}
 			toolCall := streaming.NewToolCall(cv.ID, cv.Name, string(toolArgs))
 			if err := streaming.CallWithToolCall(ctx, payload.StreamingFunc, toolCall); err != nil {
-				return fmt.Errorf("streaming func returned an error: %w", err)
+				return false, fmt.Errorf("streaming func returned an error: %w", err)
 			}
 		}
 	}
 
 	eventChan <- MessageEvent{Response: &response, Err: nil}
-	return nil
+	return true, nil
 }
 
 func parseStreamEvent(data string) (map[string]interface{}, error) {
@@ -515,6 +585,9 @@ func processStreamEvent(ctx context.Context, event map[string]interface{}, paylo
 	if !ok {
 		return response, ErrInvalidEventType
 	}
+	if index, ok := event["index"].(float64); ok && (index < 0 || index > math.MaxInt32) {
+		return response, fmt.Errorf("%w: %w", llms.ErrStreamFailed, ErrContentIndexOutOfRange)
+	}
 
 	switch eventType {
 	case "message_start":
@@ -524,7 +597,7 @@ func processStreamEvent(ctx context.Context, event map[string]interface{}, paylo
 	case "content_block_delta":
 		return handleContentBlockDeltaEvent(ctx, event, response, payload)
 	case "content_block_stop":
-		return handleContentBlockStopEvent(response)
+		return handleContentBlockStopEvent(event, response)
 	case "message_delta":
 		return handleMessageDeltaEvent(event, response)
 	case "message_stop":
@@ -533,7 +606,8 @@ func processStreamEvent(ctx context.Context, event map[string]interface{}, paylo
 		// Nothing to do here
 	case "error":
 		partial := response
-		eventChan <- MessageEvent{Response: &partial, Err: fmt.Errorf("received error event: %v", event)}
+		eventChan <- MessageEvent{Response: &partial, Err: streamError(event)}
+		return response, errStreamEnded
 	default:
 		log.Printf("unknown event type: %s - %v", eventType, event)
 	}
@@ -562,6 +636,8 @@ func handleMessageStartEvent(event map[string]interface{}, response MessageRespo
 	response.Role = getString(message, "role")
 	response.Type = getString(message, "type")
 	response.Usage.InputTokens = int(inputTokens)
+	response.Usage.ServiceTier = getString(usage, "service_tier")
+	response.Usage.Speed = getString(usage, "speed")
 
 	// Capture cache token information if present
 	if cacheCreationTokens, err := getFloat64(usage, "cache_creation_input_tokens"); err == nil {
@@ -569,6 +645,12 @@ func handleMessageStartEvent(event map[string]interface{}, response MessageRespo
 	}
 	if cacheReadTokens, err := getFloat64(usage, "cache_read_input_tokens"); err == nil {
 		response.Usage.CacheReadInputTokens = int(cacheReadTokens)
+	}
+	if split, ok := usage["cache_creation"].(map[string]interface{}); ok {
+		fiveMinutes, _ := getFloat64(split, "ephemeral_5m_input_tokens")
+		oneHour, _ := getFloat64(split, "ephemeral_1h_input_tokens")
+		response.Usage.CacheCreation.Ephemeral5mInputTokens = int(fiveMinutes)
+		response.Usage.CacheCreation.Ephemeral1hInputTokens = int(oneHour)
 	}
 
 	return response, nil
@@ -585,9 +667,6 @@ func handleContentBlockStartEvent(event map[string]interface{}, response Message
 	if !ok {
 		return response, ErrInvalidContentBlockField
 	}
-	if getString(cb, "type") == "" {
-		return response, fmt.Errorf("%w: content block type is empty", ErrInvalidDeltaField)
-	}
 
 	if len(response.Content) <= index {
 		switch eventType := getString(cb, "type"); eventType {
@@ -598,10 +677,11 @@ func handleContentBlockStartEvent(event map[string]interface{}, response Message
 			})
 		case EventTypeToolUse:
 			response.Content = append(response.Content, &ToolUseContent{
-				Type:  eventType,
-				ID:    getString(cb, "id"),
-				Name:  getString(cb, "name"),
-				Input: getMap(cb, "input"),
+				Type:       eventType,
+				ID:         getString(cb, "id"),
+				Name:       getString(cb, "name"),
+				Input:      getMap(cb, "input"),
+				streamOpen: true,
 			})
 		case EventTypeThinking:
 			response.Content = append(response.Content, &ThinkingContent{
@@ -615,7 +695,7 @@ func handleContentBlockStartEvent(event map[string]interface{}, response Message
 				Data: getString(cb, "data"),
 			})
 		default:
-			return response, fmt.Errorf("unknown content block type: %s", eventType)
+			response.Content = append(response.Content, &UnknownContent{Type: eventType})
 		}
 	}
 
@@ -639,6 +719,11 @@ func handleContentBlockDeltaEvent(ctx context.Context, event map[string]interfac
 	if !ok {
 		return response, ErrInvalidDeltaTypeField
 	}
+	if len(response.Content) > index {
+		if _, unknown := response.Content[index].(*UnknownContent); unknown {
+			return response, nil
+		}
+	}
 
 	var err error
 
@@ -651,12 +736,7 @@ func handleContentBlockDeltaEvent(ctx context.Context, event map[string]interfac
 		response, err = handleThinkingDelta(ctx, delta, response, index, payload)
 	case EventDeltaTypeSignatureDelta:
 		response, err = handleSignatureDelta(ctx, delta, response, index, payload)
-	default:
-		return response, fmt.Errorf("unknown delta type: %s", deltaType)
-	}
-
-	if err != nil {
-		return response, err
+	default: // a piece of a kind this client cannot read
 	}
 
 	return response, err
@@ -768,19 +848,10 @@ func handleSignatureDelta(_ context.Context, delta map[string]interface{},
 	return response, nil // no need to inform about this delta event
 }
 
-func handleContentBlockStopEvent(response MessageResponsePayload) (MessageResponsePayload, error) {
-	for _, content := range response.Content {
-		if content == nil {
-			continue
-		}
-		tuc, ok := content.(*ToolUseContent)
-		if !ok {
-			continue
-		}
-
-		err := tuc.DecodeStream()
-		if err != nil {
-			return response, fmt.Errorf("error decoding stream tool data: %w", err)
+func handleContentBlockStopEvent(event map[string]interface{}, response MessageResponsePayload) (MessageResponsePayload, error) { //nolint:lll
+	if index, ok := event["index"].(float64); ok && int(index) < len(response.Content) {
+		if tuc, ok := response.Content[int(index)].(*ToolUseContent); ok {
+			tuc.streamOpen = tuc.DecodeStream() != nil
 		}
 	}
 
@@ -855,4 +926,16 @@ func getMap(m map[string]interface{}, key string) map[string]interface{} {
 
 func getIntPointer(i int) *int {
 	return &i
+}
+
+func streamError(event map[string]any) error {
+	failure, _ := event["error"].(map[string]any)
+	details, _ := failure["details"].(map[string]any)
+	message, named := failure["message"].(string)
+	if !named {
+		message = fmt.Sprintf("received error event: %v", event)
+	}
+	kind, _ := failure["type"].(string)
+	code, _ := details["error_code"].(string)
+	return &llms.StreamError{Message: message, Type: kind, Code: code}
 }

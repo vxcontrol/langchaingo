@@ -3,14 +3,21 @@ package openaiclient
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
+	"unicode"
 
+	"github.com/vxcontrol/langchaingo/internal/streamend"
+	"github.com/vxcontrol/langchaingo/internal/toolcall"
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 	"github.com/vxcontrol/langchaingo/llms"
 	"github.com/vxcontrol/langchaingo/llms/reasoning"
 	"github.com/vxcontrol/langchaingo/llms/streaming"
@@ -55,6 +62,7 @@ type ChatRequest struct {
 	TopP                *float64         `json:"top_p,omitempty"`
 	MinP                *float64         `json:"min_p,omitempty"`
 	EnableThinking      *bool            `json:"enable_thinking,omitempty"`
+	ChatTemplateKwargs  map[string]any   `json:"chat_template_kwargs,omitempty"`
 	ThinkingBudget      *int             `json:"thinking_budget,omitempty"`
 	Thinking            *ThinkingOptions `json:"thinking,omitempty"`
 	MaxTokens           *int             `json:"max_tokens,omitempty"`
@@ -67,6 +75,10 @@ type ChatRequest struct {
 	RepetitionPenalty   *float64         `json:"repetition_penalty,omitempty"`
 	Verbosity           *string          `json:"verbosity,omitempty"`
 	Seed                *int             `json:"seed,omitempty"`
+	RandomSeed          *int             `json:"random_seed,omitempty"`
+	PromptCacheKey      string           `json:"prompt_cache_key,omitempty"`
+
+	PromptCacheOptions *PromptCacheOptions `json:"prompt_cache_options,omitempty"`
 
 	// ReasoningEffort enables reasoning mode for models that support it.
 	// Set this field when you want to use the legacy reasoning configuration.
@@ -188,6 +200,20 @@ type ToolChoice struct {
 type ToolFunction struct {
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
+}
+
+func (f *ToolFunction) UnmarshalJSON(data []byte) error {
+	var function struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	_ = json.Unmarshal(data, &function)
+	f.Name = function.Name
+	// Mistral documents the arguments as an object or a string.
+	if err := json.Unmarshal(function.Arguments, &f.Arguments); err != nil {
+		f.Arguments = string(function.Arguments)
+	}
+	return nil
 }
 
 // ToolCall is a call to a tool.
@@ -332,6 +358,33 @@ type ChatMessage struct { //nolint:musttag
 	// KeepsEmptyReasoning sends reasoning_content even when it is empty, for a
 	// vendor that refuses an assistant turn without the field. Requests only.
 	KeepsEmptyReasoning bool
+
+	ThinkingBlocks []ThinkingBlock `json:"thinking_blocks,omitempty"`
+
+	// ReasoningItems is LiteLLM's field for the reasoning items of a call it handed
+	// to the Responses API.
+	ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
+}
+
+type ThinkingBlock struct {
+	Type      string `json:"type"`
+	Thinking  string `json:"thinking,omitempty"`
+	Signature string `json:"signature,omitempty"`
+	Data      string `json:"data,omitempty"`
+}
+
+func (b ThinkingBlock) MarshalJSON() ([]byte, error) {
+	if b.Type == "redacted_thinking" {
+		return json.Marshal(struct {
+			Type string `json:"type"`
+			Data string `json:"data"`
+		}{b.Type, b.Data})
+	}
+	return json.Marshal(struct {
+		Type      string `json:"type"`
+		Thinking  string `json:"thinking"`
+		Signature string `json:"signature,omitempty"`
+	}{b.Type, b.Thinking, b.Signature})
 }
 
 type contentChunk struct {
@@ -349,9 +402,7 @@ func decodeContent(raw json.RawMessage) (text, thinking string, err error) {
 		return text, "", err
 	}
 	var chunks []contentChunk
-	if err := json.Unmarshal(raw, &chunks); err != nil {
-		return "", "", err
-	}
+	err = json.Unmarshal(raw, &chunks)
 	var answer, thought strings.Builder
 	for _, chunk := range chunks {
 		switch chunk.Type {
@@ -363,7 +414,10 @@ func decodeContent(raw json.RawMessage) (text, thinking string, err error) {
 			}
 		}
 	}
-	return answer.String(), thought.String(), nil
+	if answer.Len()+thought.Len() > 0 {
+		err = nil
+	}
+	return answer.String(), thought.String(), err
 }
 
 func (m ChatMessage) contentAfterThinking() []any {
@@ -397,6 +451,7 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 		m.MultiContent = nil
 	}
 	if len(m.MultiContent) > 0 {
+		m.MultiContent = chatContent(m.MultiContent)
 		msg := struct {
 			Role         string             `json:"role"`
 			Content      string             `json:"-"`
@@ -421,6 +476,9 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 			Thinking string `json:"-"`
 
 			KeepsEmptyReasoning bool `json:"-"`
+
+			ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+			ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 		}(m)
 		if msg.ReasoningContent == "" && msg.Reasoning != "" {
 			msg.ReasoningContent = msg.Reasoning
@@ -450,6 +508,9 @@ func (m ChatMessage) MarshalJSON() ([]byte, error) {
 		Thinking string `json:"-"`
 
 		KeepsEmptyReasoning bool `json:"-"`
+
+		ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+		ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 	}(m)
 	if msg.ReasoningContent == "" && msg.Reasoning != "" {
 		msg.ReasoningContent = msg.Reasoning
@@ -466,6 +527,17 @@ func marshalRequestMessage(msg any, emptyReasoning bool) ([]byte, error) {
 		return out, err
 	}
 	return append(out[:len(out)-1], `,"reasoning_content":""}`...), nil
+}
+
+func chatContent(parts []llms.ContentPart) []llms.ContentPart {
+	content := make([]llms.ContentPart, len(parts))
+	for i, part := range parts {
+		if text, isText := part.(llms.TextContent); isText {
+			part = llms.TextContent{Text: text.Text}
+		}
+		content[i] = part
+	}
+	return content
 }
 
 func isSingleTextContent(parts []llms.ContentPart) (string, bool) {
@@ -500,20 +572,37 @@ func (m *ChatMessage) UnmarshalJSON(data []byte) error {
 		Thinking string `json:"-"`
 
 		KeepsEmptyReasoning bool `json:"-"`
+
+		ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+		ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
 	}
 	var msg struct {
 		fields
-		Content json.RawMessage `json:"content"`
+		Content        json.RawMessage `json:"content"`
+		ToolCalls      json.RawMessage `json:"tool_calls"`
+		FunctionCall   json.RawMessage `json:"function_call"`
+		ThinkingBlocks json.RawMessage `json:"thinking_blocks"`
+		ReasoningItems json.RawMessage `json:"reasoning_items"`
 	}
-	if err := json.Unmarshal(data, &msg); err != nil {
-		return err
+	if err := exceptMistyped(json.Unmarshal(data, &msg)); err != nil {
+		return unreadable("message", err)
 	}
 	text, thinking, err := decodeContent(msg.Content)
 	if err != nil {
-		return err
+		return unreadable("content", err)
 	}
 	*m = ChatMessage(msg.fields)
 	m.Content = text
+	err = json.Unmarshal(msg.ToolCalls, &m.ToolCalls)
+	isUnnamed := slices.ContainsFunc(m.ToolCalls, func(call ToolCall) bool { return call.Function.Name == "" })
+	if len(msg.ToolCalls) > 0 && err != nil && (exceptMistyped(err) != nil || isUnnamed) {
+		return unreadable("tool_calls", err)
+	}
+	if err := json.Unmarshal(msg.FunctionCall, &m.FunctionCall); len(msg.FunctionCall) > 0 && err != nil {
+		return unreadable("function_call", err)
+	}
+	_ = json.Unmarshal(msg.ThinkingBlocks, &m.ThinkingBlocks)
+	_ = json.Unmarshal(msg.ReasoningItems, &m.ReasoningItems)
 	if m.ReasoningContent == "" {
 		m.ReasoningContent = m.Reasoning
 	}
@@ -554,7 +643,17 @@ const (
 	FinishReasonToolCalls     FinishReason = "tool_calls"
 	FinishReasonContentFilter FinishReason = "content_filter"
 	FinishReasonNull          FinishReason = "null"
+	FinishReasonError         FinishReason = "error"
+
+	FinishReasonAborted                    FinishReason = "aborted"
+	FinishReasonAbort                      FinishReason = "abort" // vLLM and SGLang
+	FinishReasonInsufficientSystemResource FinishReason = "insufficient_system_resource"
+	FinishReasonNetworkError               FinishReason = "network_error"
 )
+
+var interruptedFinishReasons = []FinishReason{
+	FinishReasonError, FinishReasonAborted, FinishReasonAbort, FinishReasonInsufficientSystemResource, FinishReasonNetworkError,
+}
 
 func (r FinishReason) MarshalJSON() ([]byte, error) {
 	if r == FinishReasonNull || r == "" {
@@ -565,18 +664,25 @@ func (r FinishReason) MarshalJSON() ([]byte, error) {
 
 // ChatCompletionChoice is a choice in a chat response.
 type ChatCompletionChoice struct {
-	Index        int          `json:"index"`
-	Message      ChatMessage  `json:"message"`
-	FinishReason FinishReason `json:"finish_reason"`
-	LogProbs     *LogProbs    `json:"logprobs,omitempty"`
+	Index        int            `json:"index"`
+	Message      ChatMessage    `json:"message"`
+	FinishReason FinishReason   `json:"finish_reason"`
+	LogProbs     *LogProbs      `json:"logprobs,omitempty"`
+	Error        *providerError `json:"error,omitempty"`
+
+	Delta     json.RawMessage             `json:"delta,omitempty"`
+	Reasoning *reasoning.ContentReasoning `json:"-"`
+	Parts     []llms.ContentPart          `json:"-"`
 }
 
 // ChatUsage is the usage of a chat completion request.
 type ChatUsage struct {
-	PromptTokens        int `json:"prompt_tokens"`
-	CompletionTokens    int `json:"completion_tokens"`
-	TotalTokens         int `json:"total_tokens"`
-	PromptTokensDetails struct {
+	PromptTokens             int `json:"prompt_tokens"`
+	CompletionTokens         int `json:"completion_tokens"`
+	TotalTokens              int `json:"total_tokens"`
+	PromptCacheHitTokens     int `json:"prompt_cache_hit_tokens,omitempty"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	PromptTokensDetails      struct {
 		CachedTokens     int `json:"cached_tokens"`
 		CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
 		AudioTokens      int `json:"audio_tokens,omitempty"`
@@ -602,13 +708,34 @@ type ChatCompletionResponse struct {
 	Object            string                  `json:"object,omitempty"`
 	Usage             ChatUsage               `json:"usage,omitempty"`
 	SystemFingerprint string                  `json:"system_fingerprint"`
+	Error             *providerError          `json:"error,omitempty"`
+	BaseResp          json.RawMessage         `json:"base_resp,omitempty"`
+	UsageLost         bool                    `json:"-"`
+	flatError
+}
+
+func (r *ChatCompletionResponse) providerError() error {
+	if err := cmp.Or(r.Error.asError(), miniMaxError(r.BaseResp), r.asError(r.Object)); err != nil {
+		return err
+	}
+	for _, choice := range r.Choices {
+		if err := choice.Error.asError(); err != nil {
+			return err
+		}
+		if slices.Contains(interruptedFinishReasons, choice.FinishReason) {
+			return fmt.Errorf("%w: finish_reason %q", llms.ErrStreamFailed, choice.FinishReason)
+		}
+	}
+	return nil
 }
 
 type Usage struct {
-	PromptTokens        int `json:"prompt_tokens"`
-	CompletionTokens    int `json:"completion_tokens"`
-	TotalTokens         int `json:"total_tokens"`
-	PromptTokensDetails struct {
+	PromptTokens             int `json:"prompt_tokens"`
+	CompletionTokens         int `json:"completion_tokens"`
+	TotalTokens              int `json:"total_tokens"`
+	PromptCacheHitTokens     int `json:"prompt_cache_hit_tokens,omitempty"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	PromptTokensDetails      struct {
 		CachedTokens     int `json:"cached_tokens"`
 		CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
 		AudioTokens      int `json:"audio_tokens"`
@@ -638,14 +765,18 @@ type StreamedChatResponseChunkDelta struct {
 	Content      string        `json:"content,omitempty"`
 	FunctionCall *FunctionCall `json:"function_call,omitempty"`
 	// ToolCalls is a list of tools that were called in the message.
-	ToolCalls []*StreamedToolCall `json:"tool_calls,omitempty"`
-	// This field is only used with the deepseek-reasoner model and represents the reasoning contents of the assistant message before the final answer.
-	ReasoningContent string `json:"reasoning_content,omitempty"`
+	ToolCalls        []*StreamedToolCall `json:"tool_calls,omitempty"`
+	ReasoningContent string              `json:"reasoning_content,omitempty"`
 	// Fallback field for reasoning content (it depends on the model and the provider)
 	Reasoning string `json:"reasoning,omitempty"`
 	// Refusal streams in when the model declines under Structured Outputs; it must
 	// be accumulated and surfaced separately from Content, never validated as JSON.
 	Refusal string `json:"refusal,omitempty"`
+
+	ThinkingBlocks []ThinkingBlock          `json:"thinking_blocks,omitempty"`
+	ReasoningItems []ResponsesReasoningItem `json:"reasoning_items,omitempty"`
+
+	contentErr error
 }
 
 func (d *StreamedChatResponseChunkDelta) UnmarshalJSON(data []byte) error {
@@ -654,15 +785,10 @@ func (d *StreamedChatResponseChunkDelta) UnmarshalJSON(data []byte) error {
 		fields
 		Content json.RawMessage `json:"content"`
 	}
-	if err := json.Unmarshal(data, &delta); err != nil {
-		return err
-	}
+	_ = json.Unmarshal(data, &delta)
 	text, thinking, err := decodeContent(delta.Content)
-	if err != nil {
-		return err
-	}
 	*d = StreamedChatResponseChunkDelta(delta.fields)
-	d.Content = text
+	d.Content, d.contentErr = text, err
 	if d.ReasoningContent == "" {
 		d.ReasoningContent = thinking
 	}
@@ -674,6 +800,7 @@ type StreamedChatResponseChunk struct {
 	Index        int                             `json:"index"`
 	FinishReason FinishReason                    `json:"finish_reason,omitempty"`
 	Delta        *StreamedChatResponseChunkDelta `json:"delta,omitempty"`
+	Error        *providerError                  `json:"error,omitempty"`
 }
 
 // StreamedChatResponsePayload is a SSE paylaod from the stream.
@@ -687,8 +814,109 @@ type StreamedChatResponsePayload struct {
 	// An optional field that will only be present when you set stream_options: {"include_usage": true} in your request.
 	// When present, it contains a null value except for the last chunk which contains the token usage statistics
 	// for the entire request.
-	Usage *Usage `json:"usage,omitempty"`
-	Error error  `json:"-"` // use for error handling only
+	Usage      *Usage          `json:"usage,omitempty"`
+	ErrorEvent *providerError  `json:"error,omitempty"`
+	BaseResp   json.RawMessage `json:"base_resp,omitempty"`
+	Error      error           `json:"-"` // use for error handling only
+	flatError
+	final   bool
+	readErr error
+}
+
+// flatError is a failure that is the whole object, {"object":"error","message":…}, the
+// way Mistral and vLLM write one.
+type flatError struct {
+	Message json.RawMessage `json:"message,omitempty"`
+	Type    json.RawMessage `json:"type,omitempty"`
+	Code    json.RawMessage `json:"code,omitempty"`
+}
+
+func (e flatError) asError(object string) error {
+	if object != "error" {
+		return nil
+	}
+	return &llms.StreamError{Message: errorCode(e.Message), Type: errorCode(e.Type), Code: errorCode(e.Code)}
+}
+
+type providerError struct {
+	Message  string          `json:"message"`
+	Type     string          `json:"type"`
+	Code     json.RawMessage `json:"code"`
+	Metadata struct {
+		Raw json.RawMessage `json:"raw"`
+	} `json:"metadata"`
+}
+
+// said adds the words of the provider behind OpenRouter, whose own message is the same for
+// every refusal of one.
+func (e *providerError) said() string {
+	raw := errorCode(e.Metadata.Raw)
+	if raw == "" {
+		return e.Message
+	}
+	var behind struct {
+		Error providerError `json:"error"`
+	}
+	_ = json.Unmarshal([]byte(raw), &behind)
+	return e.Message + ": " + cmp.Or(behind.Error.said(), raw)
+}
+
+func (e *providerError) UnmarshalJSON(data []byte) error {
+	var value any
+	if err := json.Unmarshal(data, &value); err != nil || saysNothing(value) {
+		return err
+	}
+	if message, isText := value.(string); isText {
+		e.Message = message
+		return nil
+	}
+	type object providerError
+	_ = json.Unmarshal(data, (*object)(e))
+	e.Message = cmp.Or(e.Message, string(data))
+	return nil
+}
+
+func saysNothing(value any) bool {
+	switch value := value.(type) {
+	case map[string]any:
+		for _, field := range value {
+			if !saysNothing(field) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		return len(value) == 0
+	}
+	return value == nil || value == "" || value == false || value == 0.0
+}
+
+func (e *providerError) asError() error {
+	if e == nil || e.Message == "" {
+		return nil
+	}
+	return &llms.StreamError{Message: e.said(), Type: e.Type, Code: errorCode(e.Code)}
+}
+
+func miniMaxError(baseResp json.RawMessage) error {
+	var status struct {
+		Code    json.RawMessage `json:"status_code"`
+		Message string          `json:"status_msg"`
+	}
+	_ = json.Unmarshal(baseResp, &status)
+	code := errorCode(status.Code)
+	if code == "" || code == "0" {
+		return nil
+	}
+	return &llms.StreamError{Message: status.Message, Code: code}
+}
+
+func errorCode(raw json.RawMessage) string {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return string(raw)
+	}
+	return text
 }
 
 // FunctionDefinition is a definition of a function that can be called by the model.
@@ -701,6 +929,30 @@ type FunctionDefinition struct {
 	Parameters any `json:"parameters"`
 	// Strict is a flag to enable structured output mode.
 	Strict bool `json:"strict,omitempty"`
+
+	CacheControl *CacheControl `json:"cache_control,omitempty"`
+}
+
+type PromptCacheOptions struct {
+	Mode string `json:"mode,omitempty"`
+}
+
+type CacheControl struct {
+	Type string `json:"type"`
+	TTL  string `json:"ttl,omitempty"`
+}
+
+type CachedText struct {
+	llms.TextContent
+	CacheControl *CacheControl
+}
+
+func (c CachedText) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Type         string        `json:"type"`
+		Text         string        `json:"text"`
+		CacheControl *CacheControl `json:"cache_control,omitempty"`
+	}{"text", c.Text, c.CacheControl})
 }
 
 // FunctionCallBehavior is the behavior to use when calling functions.
@@ -765,7 +1017,7 @@ func (c *Client) createChat(ctx context.Context, payload *ChatRequest) (*ChatCom
 	body := bytes.NewReader(payloadBytes)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.buildURL("/chat/completions", payload.Model), body)
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 
 	c.setHeaders(req)
@@ -778,13 +1030,75 @@ func (c *Client) createChat(ctx context.Context, payload *ChatRequest) (*ChatCom
 	defer r.Body.Close()
 
 	if r.StatusCode != http.StatusOK {
-		return nil, statusError(r.StatusCode, r.Body)
+		return nil, statusError(r)
 	}
-	if payload.Stream {
+	answer := bufio.NewReader(r.Body)
+	if payload.Stream && !startsJSONObject(answer) {
+		r.Body = io.NopCloser(answer)
 		return parseStreamingChatResponse(ctx, r, payload)
 	}
 
-	return parseChatResponse(r.Body)
+	response, err := parseChatResponse(answer)
+	if err != nil {
+		_ = streaming.CallWithDone(ctx, payload.StreamingFunc)
+		return nil, err
+	}
+	if err := response.providerError(); err != nil || !payload.Stream {
+		_ = streaming.CallWithDone(ctx, payload.StreamingFunc)
+		return response, err
+	}
+	return response, callWithWholeAnswer(ctx, response, payload.StreamingFunc)
+}
+
+// startsJSONObject tells an answer a host sent whole, whatever the request asked
+// for, from a stream of events.
+func startsJSONObject(answer *bufio.Reader) bool {
+	for {
+		first, err := answer.ReadByte()
+		if err != nil {
+			return false
+		}
+		if unicode.IsSpace(rune(first)) {
+			continue
+		}
+		return answer.UnreadByte() == nil && first == '{'
+	}
+}
+
+func callWithWholeAnswer(ctx context.Context, response *ChatCompletionResponse, callback streaming.Callback) error {
+	defer streaming.CallWithDone(ctx, callback) //nolint:errcheck
+
+	for _, choice := range response.Choices {
+		if err := callWithText(ctx, callback, choice.Message.ReasoningContent, choice.Message.Content); err != nil {
+			return err
+		}
+		for _, call := range choice.Message.ToolCalls {
+			if err := callWithToolCall(ctx, callback, call.ID, call.Function.Name, call.Function.Arguments); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func callWithText(ctx context.Context, callback streaming.Callback, thought, text string) error {
+	if err := streaming.CallWithReasoning(ctx, callback, &reasoning.ContentReasoning{Content: thought}); err != nil {
+		return fmt.Errorf("streaming reasoning func returned an error: %w", err)
+	}
+	if err := streaming.CallWithText(ctx, callback, text); err != nil {
+		return fmt.Errorf("streaming text func returned an error: %w", err)
+	}
+	return nil
+}
+
+func callWithToolCall(ctx context.Context, callback streaming.Callback, id, name, arguments string) error {
+	if id == "" || name == "" {
+		return nil
+	}
+	if err := streaming.CallWithToolCall(ctx, callback, streaming.NewToolCall(id, name, arguments)); err != nil {
+		return fmt.Errorf("streaming tool call func returned an error: %w", err)
+	}
+	return nil
 }
 
 func mergeExtraBody(payload []byte, extraBody map[string]any) ([]byte, error) {
@@ -798,6 +1112,27 @@ func mergeExtraBody(payload []byte, extraBody map[string]any) ([]byte, error) {
 	return mergeJSON(payload, extra)
 }
 
+// MergedValue merges extra over base the way mergeExtraBody does on the wire.
+func MergedValue(base, extra any) any {
+	baseJSON, err := json.Marshal(base)
+	if err != nil {
+		return extra
+	}
+	extraJSON, err := json.Marshal(extra)
+	if err != nil {
+		return extra
+	}
+	merged, err := mergeJSON(baseJSON, extraJSON)
+	if err != nil {
+		return extra
+	}
+	var value any
+	if err := json.Unmarshal(merged, &value); err != nil {
+		return extra
+	}
+	return value
+}
+
 func mergeJSON(base, extra json.RawMessage) (json.RawMessage, error) {
 	baseFields, baseIsObject := jsonObject(base)
 	extraFields, extraIsObject := jsonObject(extra)
@@ -805,6 +1140,10 @@ func mergeJSON(base, extra json.RawMessage) (json.RawMessage, error) {
 		return extra, nil
 	}
 	for key, value := range extraFields {
+		if key == "schema" {
+			baseFields[key] = value
+			continue
+		}
 		merged, err := mergeJSON(baseFields[key], value)
 		if err != nil {
 			return nil, err
@@ -830,17 +1169,35 @@ func jsonObject(value json.RawMessage) (map[string]json.RawMessage, bool) {
 
 func parseChatResponse(body io.Reader) (*ChatCompletionResponse, error) {
 	var response ChatCompletionResponse
-	if err := json.NewDecoder(body).Decode(&response); err != nil {
+	err := json.NewDecoder(body).Decode(&response)
+	if len(response.Choices) > 0 {
+		err = exceptMistyped(err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("error decoding response: %w", err)
 	}
 
+	response.Choices = slices.DeleteFunc(response.Choices, func(choice *ChatCompletionChoice) bool {
+		return choice == nil || choice.Delta != nil && reflect.ValueOf(choice.Message).IsZero()
+	})
+
 	// Try to restore reasoning content (some model providers don't return reasoning content)
 	for _, choice := range response.Choices {
+		choice.Message.ToolCalls = slices.DeleteFunc(choice.Message.ToolCalls, func(call ToolCall) bool {
+			return call.ID == "" && call.Function.Name == ""
+		})
+		for i := range choice.Message.ToolCalls {
+			choice.Message.ToolCalls[i].ID = cmp.Or(choice.Message.ToolCalls[i].ID, toolcall.NewID())
+		}
 		if choice.Message.ReasoningContent == "" {
 			choice.Message.ReasoningContent = choice.Message.Reasoning
 		}
 		if choice.Message.ReasoningContent == "" {
-			choice.Message.ReasoningContent, choice.Message.Content = reasoning.SplitContent(choice.Message.Content)
+			split := reasoning.SplitContent
+			if choice.FinishReason == FinishReasonLength {
+				split = reasoning.SplitCutContent
+			}
+			choice.Message.ReasoningContent, choice.Message.Content = split(choice.Message.Content)
 		}
 	}
 
@@ -850,6 +1207,7 @@ func parseChatResponse(body io.Reader) (*ChatCompletionResponse, error) {
 const (
 	initialStreamBuffer = 64 * 1024
 	maxStreamLine       = 8 * 1024 * 1024
+	maxStreamIndex      = 1023
 )
 
 func parseStreamingChatResponse(
@@ -895,35 +1253,43 @@ func parseStreamingChatResponse(
 
 			data := strings.TrimPrefix(line, "data:") // here use `data:` instead of `data: ` for compatibility
 			data = strings.TrimSpace(data)
-			if data == "[DONE]" {
-				return
-			}
-			if !looksLikeJSONObject(data) {
-				continue
-			}
+			for data != "" {
+				if data == "[DONE]" {
+					select {
+					case <-producerCtx.Done():
+					case responseChan <- StreamedChatResponsePayload{final: true}:
+					}
+					return
+				}
+				if !looksLikeJSONObject(data) {
+					break
+				}
 
-			var streamPayload StreamedChatResponsePayload
-			err := json.NewDecoder(bytes.NewReader([]byte(data))).Decode(&streamPayload)
-			if err != nil {
-				// Skip non-JSON data values that some providers might send
-				// This could happen if the data field contains non-JSON content
-				continue
-			}
+				var streamPayload StreamedChatResponsePayload
+				rest, ok := decodeEvent(data, &streamPayload)
+				if !ok {
+					break
+				}
+				data = rest
+				streamPayload.Error = cmp.Or(streamPayload.ErrorEvent.asError(), miniMaxError(streamPayload.BaseResp),
+					streamPayload.asError(streamPayload.Object))
 
-			// Non-blocking send with context check
-			select {
-			case <-producerCtx.Done():
-				return
-			case responseChan <- streamPayload:
+				// Non-blocking send with context check
+				select {
+				case <-producerCtx.Done():
+					return
+				case responseChan <- streamPayload:
+				}
+				if streamPayload.Error != nil {
+					return
+				}
 			}
 		}
 		if err := scanner.Err(); err != nil {
 			select {
 			case <-producerCtx.Done():
-				return
-			case responseChan <- StreamedChatResponsePayload{Error: fmt.Errorf("error reading streaming response: %w", err)}:
+			case responseChan <- StreamedChatResponsePayload{readErr: fmt.Errorf("error reading streaming response: %w", err)}:
 			}
-			return
 		}
 	}()
 
@@ -934,8 +1300,33 @@ func parseStreamingChatResponse(
 // looksLikeJSONObject must not parse the chunk: whether it really parses is
 // answered by the decode that follows.
 func looksLikeJSONObject(data string) bool {
-	data = strings.Trim(data, " \n\r\t")
-	return strings.HasPrefix(data, "{") && strings.HasSuffix(data, "}")
+	return strings.HasPrefix(data, "{")
+}
+
+// unreadable hides the type of err from exceptMistyped: what the model said is no field to
+// go on without.
+func unreadable(field string, err error) error {
+	return fmt.Errorf("unreadable %s: %s", field, err.Error())
+}
+
+// exceptMistyped drops the error of a field of another type than the documented one, such
+// as a number sent as a string: it costs only itself.
+func exceptMistyped(err error) error {
+	var mistyped *json.UnmarshalTypeError
+	if errors.As(err, &mistyped) && mistyped.Field != "" {
+		return nil
+	}
+	return err
+}
+
+// decodeEvent keeps what it can of an event. The rest of the line may hold the next one.
+func decodeEvent(data string, event any) (rest string, ok bool) {
+	decoder := json.NewDecoder(strings.NewReader(data))
+	if err := exceptMistyped(decoder.Decode(event)); err != nil {
+		return "", false
+	}
+	rest = strings.TrimSpace(data[decoder.InputOffset():])
+	return strings.TrimSpace(strings.TrimPrefix(rest, "data:")), true
 }
 
 //nolint:gocognit,cyclop
@@ -947,38 +1338,56 @@ func combineStreamingChatResponse(
 	defer streaming.CallWithDone(ctx, payload.StreamingFunc) //nolint:errcheck
 
 	var (
-		response          ChatCompletionResponse
-		splitters         []reasoning.ChunkContentSplitter
-		accums            []*streamedText
-		toolCallNameCache = make(map[string]string) // Cache tool call names by ID for streaming
+		response ChatCompletionResponse
+		accums   []*streamedText
 	)
 
-	var streamErr error
+	var (
+		streamErr error
+		readErr   error
+		completed bool
+		usageSeen bool
+	)
 
 DoStream:
 	for streamResponse := range responseChan {
+		if streamResponse.final {
+			completed = true
+			continue
+		}
+		if streamResponse.readErr != nil {
+			readErr = streamResponse.readErr
+			continue
+		}
+		updateChatUsage(&response.Usage, streamResponse.Usage)
+		if counts := streamResponse.Usage; counts != nil {
+			usageSeen = usageSeen || counts.PromptTokens+counts.CompletionTokens+counts.TotalTokens > 0
+		}
+
 		if streamResponse.Error != nil {
 			streamErr = streamResponse.Error
 			break DoStream
 		}
-
-		updateChatUsage(&response.Usage, streamResponse.Usage)
-
 		if len(streamResponse.Choices) == 0 {
 			continue
 		}
 
 		for _, choice := range streamResponse.Choices {
+			if choice.Index < 0 || choice.Index > maxStreamIndex {
+				streamErr = fmt.Errorf("%w: invalid choice index %d", llms.ErrStreamFailed, choice.Index)
+				break DoStream
+			}
+			if streamErr = choice.Error.asError(); streamErr != nil {
+				break DoStream
+			}
 			// Grow response.Choices slice to the length of the streamResponse.Choices
 			for idx := range choice.Index + 1 {
 				if len(response.Choices) <= idx {
 					response.Choices = append(response.Choices, &ChatCompletionChoice{})
-					splitters = append(splitters, reasoning.NewChunkContentSplitter())
-					accums = append(accums, &streamedText{})
+					accums = append(accums, &streamedText{splitter: reasoning.NewChunkContentSplitter()})
 				}
 			}
 			// Get current updatable values
-			splitter := splitters[choice.Index]
 			responseChoice := response.Choices[choice.Index]
 
 			if choice.FinishReason != "" { // Update to last non-empty finish reason
@@ -987,40 +1396,43 @@ DoStream:
 			if choice.Delta == nil { // Unexpected case, skip
 				continue
 			}
+			if choice.Delta.contentErr != nil {
+				streamErr = fmt.Errorf("%w: unreadable content: %w", llms.ErrStreamFailed, choice.Delta.contentErr)
+				break DoStream
+			}
 
-			content, reasoningContent := getChunkContent(choice, splitter)
 			accum := accums[choice.Index]
+			content, reasoningContent := accum.split(choice.Delta)
 			accum.content.WriteString(content)
 			accum.reasoningContent.WriteString(reasoningContent)
 			accum.refusal.WriteString(choice.Delta.Refusal)
+			accum.addThinkingBlocks(choice.Delta.ThinkingBlocks)
+			accum.reasoningItems = append(accum.reasoningItems, choice.Delta.ReasoningItems...)
 
-			reasoning := &reasoning.ContentReasoning{Content: reasoningContent}
-			if err := streaming.CallWithReasoning(ctx, payload.StreamingFunc, reasoning); err != nil {
-				streamErr = fmt.Errorf("streaming reasoning func returned an error: %w", err)
-				break DoStream
-			}
-			if err := streaming.CallWithText(ctx, payload.StreamingFunc, content); err != nil {
-				streamErr = fmt.Errorf("streaming text func returned an error: %w", err)
+			if streamErr = callWithText(ctx, payload.StreamingFunc, reasoningContent, content); streamErr != nil {
 				break DoStream
 			}
 
 			if choice.Delta.FunctionCall != nil {
 				functionCall := choice.Delta.FunctionCall
 				updateFunctionCall(&responseChoice.Message, functionCall)
-
-				toolCall := streaming.NewToolCall("", functionCall.Name, functionCall.Arguments)
-				if err := streaming.CallWithToolCall(ctx, payload.StreamingFunc, toolCall); err != nil {
-					streamErr = fmt.Errorf("streaming tool call func returned an error: %w", err)
-					break DoStream
-				}
 			}
 
-			for _, toolCall := range choice.Delta.ToolCalls {
-				updateToolCall(&responseChoice.Message, toolCall, toolCallNameCache)
+			for i, toolCall := range choice.Delta.ToolCalls {
+				if toolCall == nil {
+					continue
+				}
+				if i > 0 && toolCall.Index == nil && toolCall.Function.Name != "" && lastIsWhole(responseChoice.Message.ToolCalls, toolCall) {
+					responseChoice.Message.ToolCalls = append(responseChoice.Message.ToolCalls, ToolCall{})
+				}
+				if toolCall.Index != nil && (*toolCall.Index < 0 || *toolCall.Index > maxStreamIndex) {
+					streamErr = fmt.Errorf("%w: invalid tool call index %d", llms.ErrStreamFailed, *toolCall.Index)
+					break DoStream
+				}
+				accum.updateToolCall(&responseChoice.Message, toolCall)
 
-				toolCall := streaming.NewToolCall(toolCall.ID, toolCall.Function.Name, toolCall.Function.Arguments)
-				if err := streaming.CallWithToolCall(ctx, payload.StreamingFunc, toolCall); err != nil {
-					streamErr = fmt.Errorf("streaming tool call func returned an error: %w", err)
+				streamErr = callWithToolCall(ctx, payload.StreamingFunc, toolCall.ID, toolCall.Function.Name, toolCall.Function.Arguments)
+				if streamErr != nil {
 					break DoStream
 				}
 			}
@@ -1028,47 +1440,118 @@ DoStream:
 	}
 
 	for idx, accum := range accums {
+		text, thought := accum.endSplit()
+		accum.content.WriteString(text)
+		accum.reasoningContent.WriteString(thought)
 		accum.flushInto(&response.Choices[idx].Message)
+		if streamErr == nil {
+			streamErr = callWithText(ctx, payload.StreamingFunc, thought, text)
+		}
 	}
 
 	removeEmptyToolCalls(&response)
+	for _, choice := range response.Choices {
+		for i := range choice.Message.ToolCalls {
+			call := &choice.Message.ToolCalls[i]
+			if call.ID != "" {
+				continue
+			}
+			call.ID = toolcall.NewID()
+			if streamErr == nil {
+				streamErr = callWithToolCall(ctx, payload.StreamingFunc, call.ID, call.Function.Name, call.Function.Arguments)
+			}
+		}
+	}
+
+	if streamErr == nil {
+		streamErr = streamEndError(ctx, completed, readErr, &response)
+		response.UsageLost = streamErr == nil && !completed && !usageSeen
+	}
 
 	return &response, streamErr
 }
 
+func streamEndError(ctx context.Context, completed bool, readErr error, response *ChatCompletionResponse) error {
+	if err := response.providerError(); err != nil {
+		return err
+	}
+	finished := len(response.Choices) > 0
+	for _, choice := range response.Choices {
+		if choice.FinishReason == "" || choice.FinishReason == FinishReasonNull {
+			finished = false
+		}
+	}
+	if completed || finished {
+		return nil
+	}
+	return streamend.Incomplete(ctx, readErr)
+}
+
 // streamedText collects one choice's text across deltas.
 type streamedText struct {
+	splitter         reasoning.ChunkContentSplitter
 	content          strings.Builder
 	reasoningContent strings.Builder
 	refusal          strings.Builder
+	thinkingBlocks   []ThinkingBlock
+	reasoningItems   []ResponsesReasoningItem
+	// callAt holds where the call the server numbers so stands in the answer.
+	callAt map[int]int
+	// idsHold and idsChange are what the pieces have shown of the server: one id for all
+	// pieces of a call, or an id for each.
+	idsHold, idsChange bool
+}
+
+func (t *streamedText) addThinkingBlocks(blocks []ThinkingBlock) {
+	for _, block := range blocks {
+		if block.Type == "redacted_thinking" {
+			t.thinkingBlocks = append(t.thinkingBlocks, block)
+			continue
+		}
+		last := len(t.thinkingBlocks) - 1
+		if last < 0 || t.thinkingBlocks[last].Type != "thinking" || t.thinkingBlocks[last].Signature != "" {
+			t.thinkingBlocks = append(t.thinkingBlocks, ThinkingBlock{Type: "thinking"})
+			last++
+		}
+		t.thinkingBlocks[last].Thinking += block.Thinking
+		if block.Signature != "" {
+			t.thinkingBlocks[last].Signature = block.Signature
+		}
+	}
 }
 
 func (t *streamedText) flushInto(msg *ChatMessage) {
 	msg.Content = t.content.String()
 	msg.ReasoningContent = t.reasoningContent.String()
 	msg.Refusal = t.refusal.String()
+	msg.ThinkingBlocks = t.thinkingBlocks
+	msg.ReasoningItems = t.reasoningItems
 }
 
-func getChunkContent(choice StreamedChatResponseChunk, splitter reasoning.ChunkContentSplitter) (string, string) {
-	content := choice.Delta.Content
-	reasoningContent := choice.Delta.ReasoningContent
-
-	// Fallback to legacy reasoning field if reasoningContent is empty
-	if reasoningContent == "" {
-		reasoningContent = choice.Delta.Reasoning
+func (t *streamedText) split(delta *StreamedChatResponseChunkDelta) (text, thought string) {
+	own := cmp.Or(delta.ReasoningContent, delta.Reasoning)
+	if own == "" {
+		return t.splitter.Split(delta.Content)
 	}
+	text, thought = t.endSplit()
+	t.splitter.KeepInnerTags(delta.Content)
+	return text + delta.Content, thought + own
+}
 
-	// If reasoning content is received separately from the main content, just return it
-	if reasoningContent != "" {
-		return content, reasoningContent
+func (t *streamedText) endSplit() (text, thought string) {
+	text, thought = t.splitter.Flush()
+	if quoted := t.splitter.Quoted(); quoted != "" {
+		_, taken, _ := strings.Cut(quoted, ">")
+		kept := strings.TrimSuffix(t.reasoningContent.String()+thought, taken)
+		t.reasoningContent.Reset()
+		t.reasoningContent.WriteString(kept)
+		text, thought = quoted, ""
 	}
-
-	// Try to split the content into content and reasoning content
-	return splitter.Split(content)
+	return text, thought
 }
 
 func updateChatUsage(chatUsage *ChatUsage, streamUsage *Usage) {
-	if streamUsage == nil {
+	if streamUsage == nil || *streamUsage == (Usage{}) {
 		return
 	}
 
@@ -1078,6 +1561,8 @@ func updateChatUsage(chatUsage *ChatUsage, streamUsage *Usage) {
 	chatUsage.PromptTokensDetails.AudioTokens = streamUsage.PromptTokensDetails.AudioTokens
 	chatUsage.PromptTokensDetails.CachedTokens = streamUsage.PromptTokensDetails.CachedTokens
 	chatUsage.PromptTokensDetails.CacheWriteTokens = streamUsage.PromptTokensDetails.CacheWriteTokens
+	chatUsage.PromptCacheHitTokens = streamUsage.PromptCacheHitTokens
+	chatUsage.CacheCreationInputTokens = streamUsage.CacheCreationInputTokens
 	chatUsage.CompletionTokensDetails.AudioTokens = streamUsage.CompletionTokensDetails.AudioTokens
 	chatUsage.CompletionTokensDetails.AcceptedPredictionTokens = streamUsage.CompletionTokensDetails.AcceptedPredictionTokens
 	chatUsage.CompletionTokensDetails.RejectedPredictionTokens = streamUsage.CompletionTokensDetails.RejectedPredictionTokens
@@ -1094,70 +1579,143 @@ func updateFunctionCall(message *ChatMessage, functionCall *FunctionCall) {
 	}
 }
 
-func updateToolCall(message *ChatMessage, delta *StreamedToolCall, nameCache map[string]string) {
-	if delta == nil || nameCache == nil {
-		return
+func (t *streamedText) updateToolCall(message *ChatMessage, delta *StreamedToolCall) {
+	position := len(message.ToolCalls) - 1
+	if delta.Index != nil {
+		position = t.placeOf(message, delta)
+	} else if opensCall(message.ToolCalls, delta) {
+		message.ToolCalls = append(message.ToolCalls, ToolCall{})
+		position++
+	}
+	if position < 0 {
+		return // a piece that names nothing, ahead of every call
 	}
 
-	// If index is not set, update the last tool call by rules
-	if delta.Index == nil {
-		// An identifying chunk (ID + name) starts a new tool call. Type is optional
-		// since some providers omit it; requiring it would drop the whole call.
-		if delta.ID != "" && delta.Function.Name != "" {
-			message.ToolCalls = append(message.ToolCalls, ToolCall{})
+	call := &message.ToolCalls[position]
+	isHeard := call.ID != "" && call.Function.Name != ""
+	if delta.Function.Name == "" || delta.ID == "" && call.ID != "" {
+		call.Function.Arguments += delta.Function.Arguments
+	} else {
+		whole := withMoreArguments(call.Function.Arguments, delta.Function.Arguments)
+		delta.Function.Arguments = whole[len(call.Function.Arguments):]
+		call.Function.Arguments = whole
+	}
+	call.ID = cmp.Or(call.ID, delta.ID)
+	call.Type = cmp.Or(call.Type, delta.Type)
+	call.Function.Name = cmp.Or(call.Function.Name, delta.Function.Name)
+	if !isHeard {
+		delta.Function.Arguments = call.Function.Arguments
+	}
+	delta.ID, delta.Type, delta.Function.Name = call.ID, call.Type, call.Function.Name
+}
+
+// placeOf returns the position of a numbered call. A server that numbers every call 0 opens
+// the next one under a number that is taken.
+func (t *streamedText) placeOf(message *ChatMessage, delta *StreamedToolCall) int {
+	number := *delta.Index
+	position, taken := t.callAt[number]
+	if taken && t.goesOn(message.ToolCalls[position], delta) {
+		t.idsChange = true
+		return position
+	}
+	if taken && !opensCall(message.ToolCalls[position:position+1], delta) {
+		t.idsHold = true
+		return position
+	}
+	position = number
+	for _, other := range t.callAt {
+		if taken || other == number {
+			position = len(message.ToolCalls)
 		}
-		// Get the index of the last tool call
-		lastIdx := len(message.ToolCalls) - 1
-		delta.Index = &lastIdx
 	}
-
-	// Grow the tool calls slice to the length of the index
-	for idx := range *delta.Index + 1 {
-		if len(message.ToolCalls) <= idx {
-			message.ToolCalls = append(message.ToolCalls, ToolCall{})
-		}
+	for len(message.ToolCalls) <= position {
+		message.ToolCalls = append(message.ToolCalls, ToolCall{})
 	}
-
-	// A leading non-identifying chunk (no index, no ID/name) targets index -1 with
-	// no tool call to attach to; drop it rather than panic on ToolCalls[-1].
-	if *delta.Index < 0 {
-		return
+	if t.callAt == nil {
+		t.callAt = map[int]int{}
 	}
+	t.callAt[number] = position
+	return position
+}
 
-	// Get current tool call which is being updated
-	toolCall := &message.ToolCalls[*delta.Index]
+func (t *streamedText) goesOn(call ToolCall, delta *StreamedToolCall) bool {
+	if t.idsHold || call.Function.Name != delta.Function.Name || !differ(call.ID, delta.ID) {
+		return false
+	}
+	arrived, chunk := call.Function.Arguments, delta.Function.Arguments
+	isOpen := arrived != "" && !isWhole(arrived)
+	if chunk == "" {
+		return isOpen || t.idsChange
+	}
+	return isOpen && (strings.HasPrefix(chunk, arrived) || !isClosed(chunk) || isBegun(arrived+chunk))
+}
 
-	switch {
-	case delta.ID != "" && delta.Function.Name != "":
-		// Identifying chunk: set fields (Type optional) and start arguments.
-		toolCall.ID = delta.ID
-		if delta.Type != "" {
-			toolCall.Type = delta.Type
-		}
-		toolCall.Function.Name = delta.Function.Name
-		toolCall.Function.Arguments = delta.Function.Arguments
-		// Cache the tool call name by ID for subsequent chunks
-		nameCache[delta.ID] = delta.Function.Name
-	case delta.ID == "":
-		// Standard continuation: no ID in subsequent chunks (most providers). Append
-		// arguments and complete the fields from the stored tool call.
-		toolCall.Function.Arguments += delta.Function.Arguments
-		delta.Function.Name = toolCall.Function.Name
-		delta.ID = toolCall.ID
-		delta.Type = toolCall.Type
-	default:
-		// ID present but name missing (some providers omit the name on subsequent
-		// chunks). Append arguments regardless so the bytes are never dropped;
-		// restore the name from cache when we have it.
-		toolCall.Function.Arguments += delta.Function.Arguments
-		delta.Type = toolCall.Type
-		if cachedName, ok := nameCache[delta.ID]; ok {
-			delta.Function.Name = cachedName
+func isClosed(arguments string) bool {
+	text := strings.TrimSpace(arguments)
+	return strings.HasPrefix(text, "{") && strings.HasSuffix(text, "}")
+}
+
+func isBegun(arguments string) bool {
+	err := json.NewDecoder(strings.NewReader(arguments)).Decode(new(json.RawMessage))
+	return err == nil || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// isWhole parses an object only once it is closed: a call grows by pieces of a few bytes.
+func isWhole(arguments string) bool {
+	text := strings.TrimSpace(arguments)
+	return (!strings.HasPrefix(text, "{") || strings.HasSuffix(text, "}")) && json.Valid([]byte(text))
+}
+
+func lastIsWhole(calls []ToolCall, next *StreamedToolCall) bool {
+	if len(calls) == 0 {
+		return true
+	}
+	arrived := calls[len(calls)-1].Function.Arguments
+	return isWhole(arrived) || arrived == "" && next.Function.Arguments == ""
+}
+
+func namesAnother(call ToolCall, delta *StreamedToolCall) bool {
+	return delta.Function.Name != "" && differ(call.ID, delta.ID) || differ(call.Function.Name, delta.Function.Name)
+}
+
+func opensCall(calls []ToolCall, delta *StreamedToolCall) bool {
+	if len(calls) == 0 {
+		return delta.ID != "" || delta.Function.Name != ""
+	}
+	last := calls[len(calls)-1]
+	if namesAnother(last, delta) {
+		return true
+	}
+	if delta.ID != "" || delta.Function.Name == "" || !isWhole(last.Function.Arguments) {
+		return false
+	}
+	return !isWhole(withMoreArguments(last.Function.Arguments, delta.Function.Arguments))
+}
+
+func differ(arrived, chunk string) bool {
+	return arrived != "" && chunk != "" && arrived != chunk
+}
+
+// withMoreArguments adds a chunk of a provider that names the call in each of them:
+// some send the next piece, others all the arguments so far or the whole call again.
+func withMoreArguments(arrived, chunk string) string {
+	if strings.HasPrefix(chunk, arrived) {
+		return chunk
+	}
+	return arrived + chunk
+}
+
+func dropUnfinishedToolCalls(response *ChatCompletionResponse) {
+	for _, choice := range response.Choices {
+		choice.Message.ToolCalls = slices.DeleteFunc(choice.Message.ToolCalls, func(toolCall ToolCall) bool {
+			return !json.Valid([]byte(toolCall.Function.Arguments))
+		})
+		if call := choice.Message.FunctionCall; call != nil && !json.Valid([]byte(call.Arguments)) {
+			choice.Message.FunctionCall = nil
 		}
 	}
 }
 
-// some providers starts streaming tool calls since the first index number istead of zero
 func removeEmptyToolCalls(response *ChatCompletionResponse) {
 	for _, choice := range response.Choices {
 		if len(choice.Message.ToolCalls) == 0 {
@@ -1165,11 +1723,25 @@ func removeEmptyToolCalls(response *ChatCompletionResponse) {
 		}
 		toolCalls := make([]ToolCall, 0, len(choice.Message.ToolCalls))
 		for _, toolCall := range choice.Message.ToolCalls {
-			if toolCall.ID == "" || toolCall.Function.Name == "" {
+			if toolCall.ID == "" && toolCall.Function.Name == "" {
 				continue
 			}
 			toolCalls = append(toolCalls, toolCall)
 		}
 		choice.Message.ToolCalls = toolCalls
 	}
+}
+
+func (u *ChatUsage) CachedInputTokens() int {
+	if u.PromptTokensDetails.CachedTokens > 0 {
+		return u.PromptTokensDetails.CachedTokens
+	}
+	return u.PromptCacheHitTokens
+}
+
+func (u *ChatUsage) CacheWriteInputTokens() int {
+	if u.PromptTokensDetails.CacheWriteTokens > 0 {
+		return u.PromptTokensDetails.CacheWriteTokens
+	}
+	return u.CacheCreationInputTokens
 }

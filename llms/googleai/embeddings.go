@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"google.golang.org/genai"
+
+	"github.com/vxcontrol/langchaingo/internal/vendorerr"
 )
 
 var (
@@ -57,7 +59,7 @@ func (g *GoogleAI) processEmbeddingBatch(ctx context.Context, texts []string) ([
 
 	response, err := g.client.Models.EmbedContent(ctx, g.opts.DefaultEmbeddingModel, contents, nil)
 	if err != nil {
-		return nil, err
+		return nil, vendorerr.Unsent(err)
 	}
 
 	results := make([][]float32, 0, len(response.Embeddings))
