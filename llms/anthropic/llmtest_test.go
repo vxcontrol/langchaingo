@@ -1,22 +1,31 @@
 package anthropic
 
 import (
+	"cmp"
 	"os"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/vxcontrol/langchaingo/httputil"
+	"github.com/vxcontrol/langchaingo/internal/httprr"
 	"github.com/vxcontrol/langchaingo/testing/llmtest"
 )
 
 func TestLLM(t *testing.T) {
-	if os.Getenv("ANTHROPIC_API_KEY") == "" {
-		t.Skip("ANTHROPIC_API_KEY not set")
+	httprr.SkipIfRecordingMissing(t)
+	transport := httputil.DefaultTransport
+	if base := os.Getenv("ANTHROPIC_BASE_URL"); base != "" {
+		transport = &httputil.ApiKeyTransport{Transport: transport, BaseURL: base}
+	}
+	rr := httprr.OpenForTest(t, transport)
+	token := "test-api-key"
+	if rr.Recording() {
+		token = cmp.Or(os.Getenv(tokenEnvVarName), token)
 	}
 
-	llm, err := New(WithModel("claude-haiku-4-5"))
-	if err != nil {
-		t.Fatalf("Failed to create Anthropic LLM: %v", err)
-	}
+	llm, err := New(WithModel("claude-haiku-4-5"), WithToken(token), WithHTTPClient(rr.Client()))
+	require.NoError(t, err)
 
-	// Test with automatic capability discovery
 	llmtest.TestLLM(t, llm)
 }

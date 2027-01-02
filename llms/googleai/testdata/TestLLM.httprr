@@ -1,0 +1,458 @@
+httprr trace v1
+744 1775
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 424
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"Reply with 'Hello' and nothing else"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
+Content-Length: 1184
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=981
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "Hello",
+            "thoughtSignature": "Eq0DCqoDAVjVB3tEihJ1bKlfm3kKA/GBk1nJjSUDDgLWauOonQjHvJebYzzu1VCgBB0eD7Qe0MJB3q+KlvCpNWKIBoPmeCiNkeXGyFgw2bqdNS5tbHSMvWWqepSSroDuxPEkrfqeW98yxBYJZDAW6AHlEdOswhXR8xNGSWugM8Hfzmqckn9ovaAeiCsHd5hW7BF8Y4zl//WzbtPBCo8KJIxsSDLfULVQHS/AGjmtaDY/Q0vvjaNVavjXohaGrC6dpLlc4Rq+uJjXBCb48Nk+Y6RgWZAAtrq15Zig6eV1bWGEqHQV141BnTdQCvhxF6nRjDDX6kgFg4grvcjLuIBQGIDN0cFpiYe0CyZrz0fM7p4lyID2nf8eUD0gpadAQuSQtrxm8qZW5b799H+EBOJe9PLTAFogC1UHIQWKc+UYww3bQS1UcJWLV3G2MJBDPiHQ4ud1EmGJMrCz7Wal/zRz2Hxe5EQRSHcBZE8fxJzR0O/AOkCj1MYvfHeYEP7S9BEmWSCX0O3Uc1il3cHWEhy3+eJpPYwlXckwB0VXRjr0j9hOgkF4EmECsmjIDnj2nr7/"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 9,
+    "candidatesTokenCount": 1,
+    "totalTokenCount": 72,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 9
+      }
+    ],
+    "thoughtsTokenCount": 62,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "R5g4a5DLK4Hcxs0Pzctv"
+}
+836 1107
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 516
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"test"}],"role":"user"}],"generationConfig":{"maxOutputTokens":1},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Test tool","name":"test_tool","parametersJsonSchema":{"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 517
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=987
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": ""
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "MAX_TOKENS",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 25,
+    "totalTokenCount": 25,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 25
+      }
+    ],
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "R5g4a9KZLKOuvdIPwf7RyQI"
+}
+741 1885
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 421
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"Reply with 'OK' and nothing else"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
+Content-Length: 1293
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:12 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=1244
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "OK",
+            "thoughtSignature": "Ev4DCvsDAVjVB3s+A+Qgi/nBknYcgOoaAERkA20HwUDrxJzIskfB1ZwQbLAwaVSbyZ02GBCfj9QTCBch7rnHvvIxqF93QaPQUgzoEVfzXSzcgjWr1jniOtfxb88qqfUjf9KU+zwGsSAuIGp5976vZefOwVbR6wKl9fWFP3bEZJfTdBxcq/HhAUokeHsEM9fRbTiQx0vDe9O9TylitmEMU83RHMyRLbqTcfDRyBb0jVMdmUnzV3+zzLXylhKXazqMcc31gXMLO6v+ijtNtgowr09C3V5SSxZ5hl+1gG8UGLmrN2uVGK/Nk4ohi9j06XN9WNe2StrwCqHR8wQn+Y//yohCiMcqf6j28rzF+aO6M+uiRI5DrQlWr419UZ5Frc2bdlbwh9K1x8iHBxBvcrfbrPTX0GwkxeaXXtQgkYjc1Dqi1xvwsWr/yiO+oKyHrIVIdibiXk24a+ln/SrRkH7t2p2HgWuPTZDaNNV8q0Qkr2xP+6Joix2GV8OsQvfrFfAvUde+L10vTd/Fyoq0C39Ir2bK8yLuN8cHK021Rh9ftbDH0cAPnOV4QccDxZII7xYvU8IFIiXbpAhoud+QY27Yoo/t07nxkBCZRZ5Ae3LbBu2v3/XS1sE6PcYNOqcqqOKx0Gu8xNvA6zgSP1ICN4/DC/fEkKHToFHsKJ/HwiKz3J4i"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 9,
+    "candidatesTokenCount": 1,
+    "totalTokenCount": 100,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 9
+      }
+    ],
+    "thoughtsTokenCount": 90,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "R5g4a8SFLITdxs0P1PnhmQE"
+}
+1978 1724
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 1657
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"Say 'OK'"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"systemInstruction":{"parts":[{"text":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. "}],"role":"system"}}HTTP/2.0 200 OK
+Content-Length: 1132
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:15 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=1126
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "OK",
+            "thoughtSignature": "EoEDCv4CAVjVB3sA6Bp3jYTrOoXINeMqJSjUMam+6roEo3TpfY7caXaQakdP0yDeyfcZrnzHLTt5TM8sV4OBkkAQeanNQkNY5moCmKF+GPxYdxUuqwYP9S8fP/zW2uGjuXJC1vOh8a24pngwzVqwX7k4xcCPfo6gWN4vfwGJ48Hkn6CIE9iDoGb1/28JQ+aMVXK4akkSRQvPc7V9fx+H1JR7t0vMDyrsJxWWvdiwYwAPniCajgbDXrVIGuiopGJkb9rIa1s9+OI8da930wwABZJd6e5LfljpQLzrCxL8wEo4vqgQVWtMp8XHxtqm1w2UTrwflbz5vcy0AiyaweBPrk6PKRvqsl4MsBheuKOOgV2J23vGBh6PmBNMsCHcqrusAIqZA8mY+Y80Le4TL99PHLeesSWshQ+gs9ok6zMgMEX0pH07Jr6DH+7x+fLw2Huiv5BRCoRbrs/rAU0xc+DamqJ/8spXQUfYO46pXArzv0j8j2q3jH/3f5WLI0AbpXOjtWaFlg=="
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 257,
+    "candidatesTokenCount": 1,
+    "totalTokenCount": 311,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 257
+      }
+    ],
+    "thoughtsTokenCount": 53,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "Spg4a_KwCMi-vdIPmPiDGQ"
+}
+998 1944
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 678
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"What's the weather in San Francisco?"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"tools":[{"functionDeclarations":[{"description":"Get the weather for a location","name":"get_weather","parametersJsonSchema":{"properties":{"location":{"description":"The city and country","type":"string"}},"required":["location"],"type":"object"}}]}]}HTTP/2.0 200 OK
+Content-Length: 1352
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:15 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=1331
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "functionCall": {
+              "name": "get_weather",
+              "args": {
+                "location": "San Francisco"
+              },
+              "id": "call_6677597934628416454"
+            },
+            "thoughtSignature": "Eu0CCuoCAVjVB3uANBwZmhPDK7+0waUANw+NnCqla6Ij/VAA5WsVNzXpmuxjyamxaKdZ7o4cP9PAE5Z6YFPS1kpq57fxmpjW8k9cZevddnSe3JGfH518tzKofmD2uluIs3im4bm9ChXPZbm19cNA6IpJPn0+WqXc+xY78l4sME9BMh6wobGpUk9Etg6l3fJT6/ubc20gSkc8GUHraZOnpSa3mgSdR4wYimDZgOSAZo9tGm64M/xeB7pZ+FOCZUfk1c49ybaTbP/Y1khYA6+khKDAn4TgIwnfksieTobC0OmWLXIqdYvTL03vou0+6Ng3hWhEirdeV8WoXtoBpeKqolCwD9PIFvBVwRvZvzks6oVjrpfIljvbJKfos9B4KMtHehzJgsCSps484ic7cXDe9jpUtJXxaN0aC4Bma+CIuyJcQ6MCp1ME98ZycEHjgUqifiwU4H8l6Yy1gTZHdq9O56XYNLjyhmReeqs1KZQBd1E="
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0,
+      "finishMessage": "Model generated function call(s)."
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 62,
+    "candidatesTokenCount": 17,
+    "totalTokenCount": 126,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 62
+      }
+    ],
+    "thoughtsTokenCount": 47,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "Spg4a57MCfn7xs0P2bP1oQ0"
+}
+740 2644
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:streamGenerateContent?alt=sse HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 406
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"Count from 1 to 3"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
+Content-Length: 2089
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Disposition: attachment
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: text/event-stream
+Date: Sat, 02 Jan 2027 06:25:15 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=1874
+Strict-Transport-Security: max-age=31536000
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+data: {"candidates": [{"content": {"parts": [{"text": "1, 2, "}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 8,"candidatesTokenCount": 6,"totalTokenCount": 157,"promptTokensDetails": [{"modality": "TEXT","tokenCount": 8}],"thoughtsTokenCount": 143,"serviceTier": "standard"},"modelVersion": "gemini-3.6-flash","responseId": "Spg4a4rXB_Daxs0PxvK0gA8"}
+
+data: {"candidates": [{"content": {"parts": [{"text": "3"}],"role": "model"},"index": 0}],"usageMetadata": {"promptTokenCount": 8,"candidatesTokenCount": 7,"totalTokenCount": 158,"promptTokensDetails": [{"modality": "TEXT","tokenCount": 8}],"thoughtsTokenCount": 143,"serviceTier": "standard"},"modelVersion": "gemini-3.6-flash","responseId": "Spg4a4rXB_Daxs0PxvK0gA8"}
+
+data: {"candidates": [{"content": {"parts": [{"text": "","thoughtSignature": "Eq4FCqsFAVjVB3tjV5u5+0qyYotFop+dz8ptkqs0a9Kn3VAlwuBuc5Mf4H1Ka/RY7Mw0NQz8Otq2dcr//E81wSaiA0LocQTxG+oCoVKKK0o1yZKCqMC1KNmPM/HhqxkygiJlY30vbqpGcE5SwfxSVzZBveple/ZfpqFV/jIlbO6ZrtcdD1uFAml/6MOF3C4DIGjMdaMehuEMWrlueoqEP8Vy8j5KiRXacviZTKZ4FE8i69dFMSzfXm3NEmD9LuLUlFQkJ1gd+ILOCLpsy9L4bQ9bnxHlYL3HNvC+G5ZnsuAXUCCYLMpWvYCfu9Y59WkHGYlU1UkZWPrhJ2P0g4SpeuAFUn7J2Klwp7F8MePvY4X+s7ciP1vhTd0zHIIf70lHct1LTc8K2lI287iNujjbfVPYhc2NEmurh8g8yQiAz5LPvEYHlCOkUKN70gdukJ3CqUdcst2jh9RBAHA6IZ9tblaAe5iR7oNWPg13R60RNiidA7m3552gSDnFQ96CEgBVQyR3wcNPskx0iZHrfyVqjEQYt3lf1/ltB+7OEUSp0h/PBVscGAIS8wbg3HQKjU6EiIJn7zsggCX9ED0lyJZ7EncAg9qyfL49KX+ML1zaHUAvV1azVtMmu21jriWz4ImebGW6bNbVsEtccg/8ixnl/eQ7KD1porlDKi5/ORWeiE6w+9GDIcPthfdo2bwDALfqs+RBf1H08ohET2k2V6sFou0PiCDEBdX+78wzwi2+ysUUqfx0B9YvahTuJ1djc/cfVcMg1TPy5cBHGyKK3JnQSzguM7FCqJ5M/2171kwR7I8I/YfiBaNYjEosX/HyFFn0MG2D4l4VKjyXREvg1xq+vXGIagDcG8Bz2QpkudZqoaO8zS80Mym/IgDaOwGT8K63LWCiYFV4gVzYObXZ2zPyQFA="}],"role": "model"},"finishReason": "STOP","index": 0}],"usageMetadata": {"promptTokenCount": 8,"candidatesTokenCount": 7,"totalTokenCount": 158,"promptTokensDetails": [{"modality": "TEXT","tokenCount": 8}],"thoughtsTokenCount": 143,"serviceTier": "standard"},"modelVersion": "gemini-3.6-flash","responseId": "Spg4a4rXB_Daxs0PxvK0gA8"}
+
+719 2001
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 399
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"Count to 5"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}]}HTTP/2.0 200 OK
+Content-Length: 1409
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:16 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=2032
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "1, 2, 3, 4, 5",
+            "thoughtSignature": "EssECsgEAVjVB3v5JA4kMZ6r67hynuzspnxH6ZPYYjvpMLN6tGD5O4pOKG4B1b5Y17y3gIH9sCWW/vQIbvqN/+dlQH+30XkLyvKOSYvr7QVKhhh3mdYZjkSRAL9KCyabV0YmqhY2vD39RNo/8R/SH89KbPIw1v5qqC8UE0WJxi07XXaTu824UGiRApcE6AVcxSJ1snGmpVdlYVIkgF6jWYaYHMA3MzoeEj0JxZA9JJFndY2IYU8IYVnU0R2InC2UohD7QVOhprhkbVkoLNqFYcnS65pxWZBUQC/5UX54VicZvCfoM+HMgSP/fa/sY+uR+S1z/aai9CPhX1Ad1OAi9ndKiXHtLHfeafLLmW7e4HFe0t37tBz2IhKUO/PR+gAp2BUf3ipqiNv0tNcq12HyYHTJGChuPyDLQ0qizm0gmLkzFl6X1yJTUZwrFyb4wxYxU0jAwHJvoBdrdHhrh4DgR0VuwrpRb19aBny1be2+iFnNaFvVTNevoz0JedwKq4xc9wPrR5W10pE/9ZoHVM0OdNOor4/fSBJ07rYgZc0+Jtn/w7IWrCdisOLTu+WP4UiX52P90lvvCxqkorV/qtbqwqKMO05I6XeD0I2zvws/uai6huo/bxORbfbhq6q5KkiPav6+/ePcvyJjpsafMC9MLQj6lrSgBbL8HP1tuVS2XDskbkm2BOhkX52WFDayLzp8cL321HeTkPLybiBH0IKJyV/9pdFIO/elcHkxYT9O8cHAzJgZHc55VDm6PakO72OjEEShmCwvkSlZkGZFGU0="
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 5,
+    "candidatesTokenCount": 13,
+    "totalTokenCount": 178,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 5
+      }
+    ],
+    "thoughtsTokenCount": 160,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "Spg4a-GXFJaK7M8PocrCCQ"
+}
+1978 1736
+POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent HTTP/1.1
+Host: generativelanguage.googleapis.com
+User-Agent: langchaingo-httprr
+Content-Length: 1657
+Content-Type: application/json
+X-Goog-Api-Client: google-genai-sdk/X.XX.X gl-go/goX.XX.X
+X-Goog-Api-Key: test-api-key
+
+{"contents":[{"parts":[{"text":"Say 'OK'"}],"role":"user"}],"generationConfig":{"maxOutputTokens":512},"safetySettings":[{"category":"HARM_CATEGORY_DANGEROUS_CONTENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_HATE_SPEECH","threshold":"BLOCK_NONE"},{"category":"HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold":"BLOCK_NONE"}],"systemInstruction":{"parts":[{"text":"This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. This is cached context. "}],"role":"system"}}HTTP/2.0 200 OK
+Content-Length: 1145
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Content-Security-Policy: frame-ancestors 'none'
+Content-Type: application/json; charset=UTF-8
+Date: Sat, 02 Jan 2027 06:25:17 GMT
+Server: nginx
+Server-Timing: gfet4t7; dur=964
+Strict-Transport-Security: max-age=31536000
+Vary: Accept-Encoding
+Vary: Origin, X-Origin, Referer
+X-Content-Type-Options: nosniff
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-Frame-Options: SAMEORIGIN
+X-Gemini-Service-Tier: standard
+X-Xss-Protection: 0
+X-Xss-Protection: 1; mode=block
+
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "OK",
+            "thoughtSignature": "EooDCocDAVjVB3snHPMyNoH1WrqKfoHjHYtYxW76V+WEb5DFS4EmFXgPl2C8W/Lp/pZNgLu8RJDYPex7i7ZB0/7udk2idCHKyg7YYAU8JdHHEAI8PouEXKri0JfKKnwNz9sOxcH8u4O3lcjbSmBGlWiv/hlpf4PRuXBt/kbmqFz2cHldCWknfsKA6zznxcbTPyJyBE/wvdojJUVOwLDtifMPNGBgxdafqOPHuOBSMTjlON7CWP8QMxlQAt15IbXJ9McEHdhDz4afIkO7cJRa9mxHibMPdx0mphH1f4s/2DW0blAVllxWPtqT+12gd1X9x5vtQ2baKXKdi+VjxFdVmNgKfHzllWuQWxV4m13qrVe0J3beyIhTiZ4EClKibuwxfrlh7XskDKtB61ZC44DoWUSpBU/HUlNMRb7PeCVt33A5oe4SkNBTDeDcHBt+JS5GoUxuZdCuX6StSrB6GJ431jpwLUax9Ts+XsmwS9WQMeI1NfZr3udTnD5v2NoDqsiNZAD8+Jyane5gjIxIiw=="
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 257,
+    "candidatesTokenCount": 1,
+    "totalTokenCount": 315,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 257
+      }
+    ],
+    "thoughtsTokenCount": 57,
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "TJg4a-vPJZ6lkdUPwenWqAo"
+}
